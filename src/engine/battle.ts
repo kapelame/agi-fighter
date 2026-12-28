@@ -1,0 +1,1900 @@
+import { fighters, type Move, type Special } from '../data/fighters.ts'
+import { summons } from '../data/summons.ts'
+import { partnerStep } from './partner.ts'
+import { CPU } from './ai.ts'
+import { occupied, signature } from './signatures.ts'
+
+// All durations are simulation frames. The renderer and the AI see the same world.
+const slot = { a: 0, b: 1, c: 2, d: 3 } as const
+type SpecialKey = keyof typeof slot
+type Action = 'lp' | 'lk' | 'hp' | 'hk' | SpecialKey
+const isSpecial = (key: string): key is SpecialKey => key in slot
+type Button = Action | 'summon' | 'up'
+export type TeamMode = 'solo' | 'rival' | 'coop'
+type Mode = 'ai' | 'vs' | 'training'
+type Direction = 1 | -1
+type Level = 'high' | 'mid' | 'low'
+export type Strike = {
+  damage: number
+  stun: number
+  push: number
+  launch: number
+  level?: Level
+  bypass?: boolean
+  heavy?: boolean
+  basic?: boolean
+  status?: 'fracture' | 'slow' | 'jam'
+  partner?: boolean
+  root?: number
+  pull?: boolean
+  mark?: boolean
+  pro?: boolean
+  dir?: number
+  fold?: boolean
+  agree?: boolean
+  laugh?: boolean
+  refund?: number
+}
+type Shot = [string, number, number, number, number, number, number, Strike, number, string?]
+type Snapshot = {
+  x: number
+  y: number
+  z: number
+  dir: Direction
+  pose: string
+  phase: number
+  events: Array<
+    { attack: Strike; hitbox: Move['hitbox'] } | { scroll: number; attack: Strike } | { shot: Shot }
+  >
+}
+export type Effect = {
+  z: number
+  x: number
+  y: number
+  age: number
+  life: number
+  owner: number
+  mate?: boolean
+  targetMate?: boolean
+  kind: string
+  dir: number
+  durability?: number
+  vx?: number
+  vy?: number
+  projectile?: boolean
+  // Mutable script state lives on each effect so a correction can rewind it.
+  returning?: boolean
+  swept?: boolean
+  removed?: number
+  grabbed?: boolean
+  text?: string
+  pose?: string
+  phase?: number
+  // Optional per-effect script, called only on simulation ticks.
+  update?: (effect: Effect, p: Player, target: Player) => void
+}
+export const skillCooldowns = [90, 120, 150, 240]
+export const partnerHP = [560, 640, 510, 620, 500, 600, 530, 590, 500]
+const GROUND = 590
+const clamp = (x: number, a = 62, b = 1218) => Math.max(a, Math.min(x, b))
+const actions: Button[] = ['up', 'lp', 'lk', 'hp', 'hk', 'a', 'b', 'c', 'd', 'summon']
+const swing = { lp: 'jab', hp: 'cross', lk: 'lowkick', hk: 'highkick' }
+const priorities = { lp: 1, lk: 2, hp: 3, hk: 3, a: 4, b: 4, c: 4, d: 4, summon: 5, up: 0 }
+
+export class Player {
+  index: number
+  id: number
+  x: number
+  y = GROUND
+  // X and Z locate the feet. Y stays vertical for jumps and knockups.
+  z = 0
+  model = false
+  mate = false
+  pilot?: 0 | 1
+  fracture = 0
+  slow = 0
+  jam = 0
+  fallen = false
+  lastAttacker = -1
+  ally?: Player
+  partnerAge = 0
+  partnerWait = 0
+  cooldowns = [0, 0, 0, 0]
+  runningBlow = false
+  get maxHp() {
+    return this.model ? partnerHP[this.id] : this.data.hp
+  }
+  vx = 0
+  vy = 0
+  dir: Direction
+  hp: number
+  meter = 25
+  pose = 'idle'
+  frame = 0
+  phase = 0
+  flash = 0
+  impactLevel: Level = 'mid'
+  freezeAtHit = 0
+  combo = 0
+  comboClock = 0
+  comboSource = -1
+  // The HUD streak is cosmetic. Count loss of control on the defender,
+  // including short gaps which are too small to start a normal response.
+  pressureAge = 0
+  pressureHits = 0
+  pressureMoves = 0
+  consecutiveJabs = 0
+  retreatUntil = -1
+  lastSource = -1
+  freeTicks = 0
+  protection = 0
+  escapes = 0
+  get locked() {
+    return !!(this.stun || this.root || this.guardstun || this.throwAge)
+  }
+  get canEscape() {
+    return (
+      this.locked &&
+      (this.pressureHits >= 2 || (this.pressureAge >= 16 && (this.root > 0 || this.guardstun > 0)))
+    )
+  }
+  clearPressure() {
+    this.pressureAge = this.pressureHits = this.pressureMoves = this.freeTicks = 0
+    this.lastSource = this.retreatUntil = -1
+    this.consecutiveJabs = 0
+  }
+  move: Action | null = null
+  moveAge = 0
+  // The next unrestricted attack can start a few ticks after movement returns.
+  attackRest = 0
+  stepProgress = 0
+  started = false
+  sequence = 0
+  lastSpecial = 0
+  specialTimer = 0
+  agree = 0
+  busy = 0
+  rewind = 0
+  thinking = 0
+  coffee = 0
+  caffeine = 0
+  laugh = 0
+  mesh = 0
+  connected = false
+  contacts = 0
+  hits = 0
+  inv = 0
+  stun = 0
+  guardstun = 0
+  dash = 0
+  root = 0
+  silence = 0
+  meal = 0
+  assist = 0
+  mark = 0
+  haste = 0
+  pro = 0
+  armor = 0
+  shield = 0
+  reward = 0
+  reflect = 0
+  nextBoost = false
+  boosted = false
+  intercept = false
+  drain = 0
+  follow = 0
+  recovery = 0
+  throwAge = 0
+  dashDir = 0
+  airDir = 0
+  jumping = false
+  landing = 0
+  cast = 0
+  guard = false
+  crouch = false
+  mistake = 0
+  trace: Snapshot[] = []
+  recorded: Snapshot['events'] = []
+  held = new Set<string>()
+  buffer: { key: Button; until: number }[] = []
+  dashUntil = 0
+  taps = [-999, -999]
+  dashRequest = 0
+  constructor(id: number, index: number) {
+    this.id = id
+    this.index = index
+    this.x = index === 0 ? 335 : 945
+    this.dir = index === 0 ? 1 : -1
+    this.hp = this.data.hp
+  }
+  get data() {
+    return fighters[this.id]
+  }
+  get skill(): Special | undefined {
+    return this.move && isSpecial(this.move) ? this.data.specials[slot[this.move]] : undefined
+  }
+  get attack(): Move | undefined {
+    if (!this.move) return undefined
+    return isSpecial(this.move) ? this.skill : this.data.basics[this.move]
+  }
+  get releaseFrame() {
+    const m = this.attack!
+    return m.startup + m.active + (this.skill ? m.recovery : Math.floor(m.recovery * 0.75))
+  }
+  get grounded() {
+    return this.y >= GROUND
+  }
+  get back() {
+    return this.dir === 1 ? 'left' : 'right'
+  }
+  get speed() {
+    return (
+      (this.slow ? 0.75 : 1) *
+      (this.haste ? 1.13 : 1) *
+      (this.pro ? 1.25 : 1) *
+      (this.caffeine ? 1.18 : 1) *
+      this.data.speed
+    )
+  }
+  get recordsAttacks() {
+    return this.data.specials.some((s) => s.technique === 'rhythm')
+  }
+  get statuses(): string[] {
+    const b: string[] = []
+    if (this.protection) b.push('脱身保护')
+
+    if (this.fracture) b.push('破甲')
+    if (this.slow) b.push('减速')
+    if (this.jam) b.push('封能')
+    if (this.silence) b.push('沉默')
+    if (this.agree) b.push('附和')
+    if (this.busy) b.push('缓存')
+    if (this.rewind) b.push('回档')
+    if (this.thinking) b.push('思考')
+    if (this.coffee) b.push('待取餐')
+    if (this.caffeine) b.push('咖啡因')
+    if (this.laugh) b.push('笑场')
+    if (this.mesh) b.push('3D 墙')
+    if (this.root) b.push('定身')
+    if (this.mark) b.push('Z 易伤')
+    if (this.armor) b.push('霸体')
+    if (this.shield) b.push('宪法护盾')
+    if (this.drain) b.push('算力吞噬')
+    if (this.haste) b.push('双瞳同步')
+    if (this.meal) b.push('带薪干饭')
+    if (this.follow) b.push('代打中')
+    if (this.recordsAttacks && this.assist) b.push('回放中')
+    if (this.reflect) b.push('太极反弹')
+    if (this.nextBoost) b.push('最优解')
+    if (this.reward) b.push('RL ×' + this.reward)
+    if (this.pro) b.push('超频')
+    return b
+  }
+  anim(pose: string, phase = 0) {
+    if (this.pose !== pose) {
+      this.pose = pose
+      this.frame = 0
+    }
+    this.phase = clamp(phase, 0, 1)
+  }
+  stopAttack() {
+    this.move = null
+    this.runningBlow = false
+    this.moveAge = this.stepProgress = 0
+    this.started = false
+    this.connected = false
+    this.dash = 0
+    this.armor = 0
+    this.shield = 0
+    this.boosted = false
+  }
+}
+
+export class Battle {
+  players!: [Player, Player]
+  mode: Mode
+  sound: (name: string) => void
+  tick = 0
+  shake = 0
+  round = 1
+  wins = [0, 0]
+  state: 'intro' | 'fight' | 'cutin' | 'ko' | 'end' = 'intro'
+  age = 0
+  summoner = 0
+  winner = -1
+  private practiceMode = 0
+  get dummy() {
+    return this.practiceMode
+  }
+  set dummy(value: number) {
+    if (this.mode === 'training' && this.practiceMode !== value) {
+      this.players[1].meter = value === 2 ? 25 : 100
+    }
+    this.practiceMode = value
+  }
+  effects: Effect[] = []
+  hitstop = 0
+  mates?: [Player, Player]
+  private bots: CPU[] = []
+  private rng = 47
+  get roster(): Player[] {
+    return this.mates ? [...this.players, ...this.mates] : this.players
+  }
+  get caster() {
+    return this.roster[this.summoner]
+  }
+  private get living() {
+    return this.roster.filter((p) => !p.fallen)
+  }
+  private cpu!: CPU
+  private difficulty: number
+  private clock = 0
+  private deferred: { frame: number; run: () => void }[] = []
+  private ids: [number, number]
+  get time() {
+    return this.mode === 'training' ? 99 : Math.max(0, 99 - Math.floor(this.clock / 60))
+  }
+  constructor(
+    ids: [number, number],
+    mode: Mode,
+    difficulty: number,
+    sound: (name: string) => void = () => {},
+    private mateIds?: [number, number],
+    public teamMode?: TeamMode,
+  ) {
+    this.ids = ids
+    this.mode = mode
+    this.sound = sound
+    this.difficulty = difficulty
+    this.start()
+  }
+  /** One-shot rewind point for an unconfirmed network frame. Effect callbacks
+   * keep references to the original fighters and emitters. Restore those same
+   * objects, including the previous round's objects if we crossed its boundary.
+   * Replay samples and scheduled commands are immutable once appended. */
+  checkpoint(): () => void {
+    if (this.mode !== 'vs') throw new Error('Only two-controller battles can rewind')
+    const saved = {
+      ...this,
+      wins: this.wins.slice(),
+      effects: this.effects.slice(),
+      deferred: this.deferred.slice(),
+    }
+    const undoAI = this.bots.map((cpu) => cpu.checkpoint())
+    const actors = this.roster.flatMap((p) => (p.ally ? [p, p.ally] : [p]))
+    const players = actors.map((p) => ({
+      ...p,
+      cooldowns: p.cooldowns.slice(),
+      held: new Set(p.held),
+      buffer: p.buffer.map((b) => ({ ...b })),
+      taps: p.taps.slice(),
+      trace: p.trace.slice(),
+      recorded: p.recorded.slice(),
+    }))
+    const effects = this.effects.map((e) => ({ ...e }))
+    return () => {
+      Object.assign(this, saved)
+      for (const restore of undoAI) restore()
+      for (let i = 0; i < players.length; i++) Object.assign(actors[i], players[i])
+      for (let i = 0; i < effects.length; i++) {
+        const effect = this.effects[i],
+          data = effects[i]
+        // Remove optional fields added by the discarded branch.
+        for (const k of Object.keys(effect)) if (!(k in data)) delete effect[k as keyof Effect]
+        Object.assign(effect, data)
+      }
+    }
+  }
+  private start() {
+    this.players = [new Player(this.ids[0], 0), new Player(this.ids[1], 1)]
+    this.cpu = new CPU(this.difficulty)
+    this.players[0].pilot = 0
+    if (this.mode === 'vs' && (!this.teamMode || this.teamMode === 'rival')) this.players[1].pilot = 1
+    if (this.teamMode && this.mateIds) {
+      this.mates = [new Player(this.mateIds[0], 0), new Player(this.mateIds[1], 1)]
+      this.rng = 0x763a4200 + this.round
+      this.bots = Array.from(
+        { length: 4 },
+        () =>
+          new CPU(this.difficulty, () => {
+            this.rng = (Math.imul(this.rng, 1664525) + 1013904223) >>> 0
+            return this.rng / 4294967296
+          }),
+      )
+      for (const i of [0, 1] as const) {
+        const p = this.players[i],
+          m = this.mates[i]
+        p.z = 42
+        m.z = -44
+        m.x = p.x - p.dir * 104
+        m.mate = true
+        if (!i && this.teamMode === 'coop') m.pilot = 1
+      }
+    }
+    this.effects = []
+    this.deferred = []
+    this.hitstop = this.shake = this.tick = this.clock = this.age = 0
+    this.winner = -1
+    this.state = 'intro'
+    if (this.mode === 'training') {
+      this.players[0].meter = 100
+      this.players[1].meter = this.dummy === 2 ? 25 : 100
+      this.state = 'fight'
+      this.players[0].x = 476
+      this.players[1].x = 804
+    } else this.sound('round')
+  }
+  resetTraining() {
+    if (this.mode === 'training') this.start()
+  }
+  opponent(p: Player, x = p.x, z = p.z): Player {
+    const q = this.players[1 - p.index],
+      r = this.mates?.[1 - p.index]
+    if (!r || r.fallen || r.hp <= 0) return q
+    if (q.fallen || q.hp <= 0) return r
+    const distance = (f: Player) => Math.hypot(x - f.x, (z - f.z) * 2.5) + (Math.abs(z - f.z) > 34 ? 85 : 0)
+    return distance(r) < distance(q) ? r : q
+  }
+  private voice(p: Player, line: number) {
+    this.sound('voice:' + (p.id + (p.model ? 9 : 0)) + ':' + line + ':' + p.index)
+  }
+  private fx(p: Player, kind: string, x: number, y: number, life: number, extra: Partial<Effect> = {}) {
+    const e: Effect = { owner: p.index, mate: p.mate, kind, x, y, z: p.z, dir: p.dir, age: 0, life, ...extra }
+    this.effects.push(e)
+    return e
+  }
+  private label(p: Player, text: string) {
+    this.fx(p, 'label', clamp(p.x, 166, 1114), Math.max(190, p.y - 285), 54, { text })
+  }
+  private after(ticks: number, run: () => void) {
+    if (ticks === 0) run()
+    else this.deferred.push({ frame: this.clock + ticks, run })
+  }
+  private add(p: Player, n: number) {
+    if (n > 0 && p.jam) n *= 0.5
+    if (p.meter < 100 && p.meter + n >= 100) this.sound('ready')
+    p.meter = clamp(p.meter + n, 0, 100)
+  }
+  private input(p: Player, keys: Set<string>) {
+    // Queue actual press edges in order. Two followups are enough for a fast
+    // jab → low kick → cross, while an old whiff cannot fire a long macro.
+    for (const key of actions) {
+      if (!keys.has(key) || p.held.has(key)) continue
+      if (p.buffer.length >= 3) p.buffer.shift()
+      // A second jab tapped as soon as its key is released must survive
+      // through the new repeat window. Keep other early whiffs short.
+      const keep = key === 'lp' && p.move === 'lp' ? 12 : 10
+      p.buffer.push({ key, until: this.clock + Math.max(keep, p.cast) })
+    }
+    for (const [i, key] of ['left', 'right'].entries()) {
+      if (keys.has(key) && !p.held.has(key)) {
+        if (this.clock - p.taps[i] <= 14) {
+          p.dashRequest = i ? 1 : -1
+          p.dashUntil = this.clock + 5
+        }
+        p.taps[i] = this.clock
+      }
+    }
+    if (p.locked && keys.has(p.x < this.opponent(p).x ? 'left' : 'right')) p.retreatUntil = this.clock + 6
+    p.held = new Set(keys)
+  }
+  private controllers(inputs: [Set<string>, Set<string>]) {
+    for (const p of this.roster) if (p.pilot !== undefined && !p.fallen) this.input(p, inputs[p.pilot])
+  }
+  step(inputs: [Set<string>, Set<string>]) {
+    if (this.state === 'end') return
+    this.shake = Math.max(0, this.shake - 0.7)
+    if (this.state === 'ko') {
+      this.age++
+      if (this.age % 3 === 0 || this.age > 72) {
+        this.tick++
+        for (const p of this.living) {
+          p.frame++
+          p.flash = Math.max(0, p.flash - 1)
+          this.physics(p)
+          p.phase = Math.min(1, p.frame / 18)
+        }
+        this.effects = this.effects.filter((e) => ++e.age < e.life)
+      }
+      if (this.age >= 125) {
+        if (this.winner >= 0 && this.wins[this.winner] >= 2) {
+          this.state = 'end'
+          this.age = 0
+        } else {
+          this.round++
+          this.start()
+        }
+      }
+      return
+    }
+    if (this.state === 'intro') {
+      if (this.age < 65) {
+        this.tick++
+        this.age++
+        for (const p of this.living) p.frame++
+        if (this.age >= 60) this.controllers(inputs)
+        return
+      }
+      // Execute the first move on the very frame FIGHT! appears.
+      this.state = 'fight'
+      this.age = -1
+      this.sound('fight')
+    }
+    if (this.state === 'cutin') {
+      this.age++
+      if (this.age >= 67) this.controllers(inputs)
+      if (this.age >= 72) {
+        this.state = 'fight'
+        this.age = 0
+        this.castAssist(this.caster)
+      }
+      return
+    }
+    const [one, two] = this.players
+    this.controllers(inputs)
+    if (this.hitstop > 0) {
+      this.hitstop--
+      return
+    }
+    this.tick++
+    this.age++
+    this.clock++
+    if (this.mates) {
+      this.roster.forEach((p, i) => {
+        if (!p.fallen && p.pilot === undefined)
+          this.input(p, this.bots[i].act(p, this.opponent(p), this.effects))
+      })
+    } else if (this.mode === 'ai' || (this.mode === 'training' && this.dummy === 2)) {
+      this.input(two, this.cpu.act(two, one, this.effects))
+    } else if (this.mode === 'training') {
+      const keys = new Set<string>()
+      if (this.dummy === 1) {
+        keys.add(two.back)
+        if (
+          (one.move === 'lk' && one.grounded) ||
+          this.effects.some(
+            (e) =>
+              e.kind === 'car' ||
+              e.kind === 'vacuum' ||
+              e.kind === 'banana' ||
+              (e.kind === 'slides' && e.text === '3'),
+          )
+        )
+          keys.add('down')
+      }
+      this.input(two, keys)
+    }
+    // Resolve both defenders' escape requests before either new attack.
+    for (const p of this.living) this.resolvePressure(p)
+    for (const p of this.living) this.advance(p)
+    for (const p of this.living) {
+      this.act(p)
+      if ((this.state as string) === 'cutin') return
+    }
+    for (const p of this.living) this.physics(p)
+    const active = this.living
+    for (let i = 0; i < active.length; i++)
+      for (let j = i + 1; j < active.length; j++) {
+        const a = active[i],
+          b = active[j]
+        if (a.index !== b.index) this.separate(a, b)
+        else if (Math.abs(a.x - b.x) < 82 && Math.abs(a.z - b.z) < 39) {
+          const dir = a.z >= b.z ? 1 : -1
+          a.z = clamp(a.z + dir * 2, -88, 88)
+          b.z = clamp(b.z - dir * 2, -88, 88)
+        }
+      }
+    for (const p of active) if (p.ally) this.drivePartner(p, p.ally)
+    const due = this.deferred.filter((job) => job.frame <= this.clock)
+    this.deferred = this.deferred.filter((job) => job.frame > this.clock)
+    for (const job of due) job.run()
+    // Effects added by another effect or a melee attack begin on the following tick.
+    for (const e of this.effects.slice()) {
+      const p = e.mate && this.mates ? this.mates[e.owner] : this.players[e.owner]
+      if (++e.age <= e.life) e.update?.(e, p, this.opponent(p, e.x, e.z))
+    }
+    // Resolve both normal hitboxes from the same frame before applying
+    // hitstun. A simultaneous exchange should not inherently favor 1P.
+    const normals: [Player, Strike, Player][] = []
+    const order = active
+      .slice()
+      .sort(
+        (p, q) => Number(q.skill?.technique === 'constitution') - Number(p.skill?.technique === 'constitution'),
+      )
+    for (const p of order) if (p.move && p.hp > 0) this.execute(p, normals)
+    for (const [p, a, q] of normals) this.land(p, a, q)
+    for (const p of active) if (p.ally) this.partnerHit(p, p.ally)
+    this.effects = this.effects.filter((e) => e.age < e.life)
+    for (const p of this.living) {
+      if (p.meal && --p.meal === 0) {
+        p.hp = Math.min(p.hp + Math.round(p.data.hp * 0.2), p.data.hp)
+        this.add(p, 40)
+        this.sound('heal')
+        this.label(p, 'HP +20%   算力 +40%')
+      }
+      if (p.recordsAttacks) {
+        p.trace.push({ x: p.x, y: p.y, z: p.z, dir: p.dir, pose: p.pose, phase: p.phase, events: p.recorded })
+        if (p.trace.length > 240) p.trace.shift()
+        p.recorded = []
+      }
+      if (this.mode === 'training') {
+        if (!p.assist && !p.cast && (p.index === 0 || this.dummy !== 2)) p.meter = 100
+        p.hp = Math.max(1, p.hp)
+        if (!p.recovery && !p.stun && !p.root) p.hp = p.data.hp
+      }
+    }
+    if (this.mates) {
+      for (const p of active)
+        if (p.hp <= 0) {
+          const survivor = p.mate ? this.players[p.index] : this.mates[p.index]
+          p.fallen = true
+          p.specialTimer = p.combo = p.comboClock = 0
+          this.effects = this.effects.filter(
+            (e) =>
+              e.owner !== p.index ||
+              e.mate !== p.mate ||
+              ['hit', 'heavy', 'blast', 'dust', 'label'].includes(e.kind),
+          )
+          p.stopAttack()
+          p.ally = undefined
+          this.fx(p, 'blast', p.x, p.y - 90, 26)
+          this.label(p, p.data.short + ' 退场')
+          if (p.pilot !== undefined && survivor.hp > 0 && survivor.pilot === undefined) {
+            survivor.pilot = p.pilot
+            survivor.buffer = []
+            survivor.held.clear()
+            survivor.taps = [-999, -999]
+            this.label(survivor, p.pilot + 1 + 'P 接管')
+          }
+          p.pilot = undefined
+        }
+      if (!this.time || this.teamHealth(0) === 0 || this.teamHealth(1) === 0) this.ko()
+    } else if (this.mode !== 'training' && (one.hp <= 0 || two.hp <= 0 || this.time === 0)) this.ko()
+  }
+  teamHealth(i: number) {
+    const p = this.players[i],
+      mate = this.mates?.[i]
+    return mate ? (p.hp + mate.hp) / (p.maxHp + mate.maxHp) : p.hp / p.maxHp
+  }
+  private ko() {
+    const delta = this.teamHealth(0) - this.teamHealth(1)
+    this.winner = delta > 0 ? 0 : delta < 0 ? 1 : -1
+    if (this.winner >= 0) this.wins[this.winner]++
+    this.state = 'ko'
+    this.age = 0
+    this.shake = 15
+    this.sound('ko')
+    const victor = this.living.find((p) => p.index === this.winner)
+    if (victor) this.voice(victor, 3)
+    this.effects = this.effects.filter((e) => ['hit', 'heavy', 'blast', 'dust'].includes(e.kind))
+    for (const p of this.living) {
+      p.stopAttack()
+      p.throwAge = 0
+      p.anim(p.index === this.winner ? 'win' : 'ko')
+      if (p.index !== this.winner && !p.hp) {
+        p.vy = -11
+        p.vx = -p.dir * 9
+      }
+    }
+  }
+  private resolvePressure(p: Player) {
+    const attacker = this.roster[p.lastAttacker] ?? this.opponent(p)
+    if (!p.locked) {
+      if (p.pressureAge && ++p.freeTicks >= 10) p.clearPressure()
+      return
+    }
+    p.freeTicks = 0
+    p.pressureAge++
+    const back = p.x < attacker.x ? 'left' : 'right'
+    const jump = p.held.has('up') || p.buffer.some((b) => b.key === 'up' && b.until >= this.clock)
+    const manual = p.canEscape && (jump || p.held.has(back) || p.retreatUntil >= this.clock)
+    // A fixed multi-hit move counts as one action. An unopposed assist can
+    // finish its scripted beats, but layering attacks removes that allowance.
+    const solo = p.pressureMoves <= 1
+    const recording = solo && attacker.id === 6 && attacker.assist > 0
+    const scripted = solo && (attacker.assist > 0 || p.pressureHits >= 4)
+    const limit = recording ? 96 : scripted ? 58 : solo && p.root ? 48 : 42
+    if (!manual && p.consecutiveJabs < 3 && p.pressureMoves < 4 && p.pressureAge < limit) return
+    p.clearPressure()
+    p.escapes++
+    p.stun = p.guardstun = p.root = p.throwAge = p.flash = p.cast = 0
+    p.dashRequest = p.landing = 0
+    p.taps = [-999, -999]
+    // No stored attack or stale double-tap should spend the escape window.
+    p.buffer.length = 0
+    if (jump && p.grounded) p.buffer.push({ key: 'up', until: this.clock + 1 })
+    p.protection = 25 // decremented once below, then 24 playable ticks
+    p.inv = Math.max(p.inv, p.protection)
+    p.vy = p.grounded ? 0 : Math.max(0, p.vy)
+    p.airDir = 0
+    p.dir = p.x < attacker.x ? 1 : -1
+    p.vx = -p.dir * 5
+    attacker.combo = attacker.comboClock = 0
+    attacker.connected = false
+    if (Math.abs(attacker.x - p.x) < 265 && Math.abs(attacker.z - p.z) < 55) {
+      // The attacker takes the larger share of pushback near a wall.
+      const room = p.dir === 1 ? p.x - 62 : 1218 - p.x
+      attacker.vx = p.dir * (room < 55 ? 21 : 15)
+    }
+    this.fx(p, 'perfect', p.x, p.y - 111, 19)
+    this.fx(p, 'dust', p.x, p.y, 12)
+    this.label(p, manual ? '脱身！' : '连段保护')
+    this.sound('perfect')
+  }
+  private advance(p: Player) {
+    const q = this.opponent(p)
+    p.frame++
+    for (let i = 0; i < 4; i++) if (p.cooldowns[i]) p.cooldowns[i]--
+    for (const key of [
+      'flash',
+      'attackRest',
+      'fracture',
+      'slow',
+      'jam',
+      'protection',
+      'landing',
+      'stun',
+      'guardstun',
+      'inv',
+      'root',
+      'silence',
+      'mark',
+      'haste',
+      'pro',
+      'follow',
+      'reflect',
+      'assist',
+      'recovery',
+      'mistake',
+      'cast',
+      'specialTimer',
+      'throwAge',
+      'busy',
+      'rewind',
+      'laugh',
+      'coffee',
+      'caffeine',
+      'mesh',
+      'thinking',
+      'agree',
+    ] as const) {
+      if (p[key] > 0) p[key]--
+    }
+    if (p.comboClock > 0 && --p.comboClock === 0) p.combo = 0
+    if (!p.follow) p.intercept = false
+    if (p.drain > 0 && --p.drain % 60 === 0) {
+      const n = Math.min(q.meter, 15)
+      this.add(q, -n)
+      this.add(p, n)
+      if (n > 0) this.label(p, '+' + Math.round(n) + '%')
+    }
+    if (!p.move && !p.stun && !p.root && !p.dash && !p.guardstun) p.dir = p.x <= q.x ? 1 : -1
+    if (this.clock % 60 === 0) this.add(p, 1)
+    if (p.move) {
+      const m = p.attack!
+      const speed = (1 + 0.1 * p.reward) * (p.haste ? 1.13 : 1) * (p.laugh ? 0.75 : 1)
+      // Camera cuts and speculative punches use delayed callbacks. Once
+      // released, keep the actor on their clock even under a speed buff.
+      const scheduled = ['longtake', 'decode', 'slides'].includes(p.skill?.technique ?? '')
+      const before = p.moveAge
+      const delta = speed * (p.pro && p.moveAge >= m.startup + m.active ? 2 : 1)
+      if (scheduled && !p.started) p.moveAge = Math.min(m.startup, p.moveAge + delta)
+      else if (scheduled && (p.moveAge < m.startup + m.active || p.skill?.technique === 'slides')) p.moveAge++
+      else p.moveAge += delta
+      // Count from the original movement window, even when no direction is
+      // held. Walking, guarding or dashing cannot skip the extra spacing.
+      if (before < p.releaseFrame && p.moveAge >= p.releaseFrame) {
+        p.attackRest = p.move === 'hp' || p.move === 'hk' ? 5 : 4
+      }
+      if (p.moveAge >= m.startup + m.active + m.recovery) p.stopAttack()
+    }
+    p.guard = p.crouch = false
+  }
+  private act(p: Player) {
+    const q = this.opponent(p)
+    const dash = this.clock <= p.dashUntil ? p.dashRequest : 0
+    if (!dash) p.dashRequest = 0
+    const x = Number(p.held.has('right')) - Number(p.held.has('left'))
+    const z = Number(p.held.has('south')) - Number(p.held.has('north'))
+    const diagonal = x && z ? 0.75 : 1
+    const low = p.held.has('down')
+    if (p.stun || p.root) {
+      p.anim('hit')
+      return
+    }
+    if (p.guardstun) {
+      p.guard = true
+      p.crouch = low
+      p.anim(low ? 'lowguard' : 'guard')
+      return
+    }
+    if (p.cast || p.meal) {
+      p.anim('cast', 0.45)
+      return
+    }
+    if (p.buffer.length) p.buffer = p.buffer.filter((press) => press.until >= this.clock)
+    // A confirmed hit can still link to a stronger move. Leave three extra
+    // frames of follow-through before the next strike, four for repeat jabs.
+    for (let i = 0; i < p.buffer.length; i++) {
+      const { key: k } = p.buffer[i]
+      if (k === 'up' && !p.grounded) continue
+      if (p.move) {
+        const m = p.move,
+          skill = p.skill
+        const lastBeat = skill?.cancelToNormal ? (skill.count! - 1) * skill.spacing! : 0
+        const link =
+          p.connected &&
+          p.moveAge >= p.attack!.startup + lastBeat + 4 &&
+          (priorities[k] > priorities[m] ||
+            (skill?.cancelToNormal && p.contacts === skill.count && k !== 'up' && !isSpecial(k)) ||
+            (k === 'lp' && m === 'lp' && p.moveAge >= 13))
+        if (!link) {
+          if (p.moveAge < p.releaseFrame || (k !== 'up' && p.attackRest)) continue
+          p.stopAttack()
+        }
+      } else if (k !== 'up' && p.attackRest) continue
+      p.buffer.splice(0, i + 1)
+      i = -1
+      if (k === 'up') {
+        p.vy = -21.5
+        p.jumping = true
+        p.landing = p.dashRequest = 0
+        p.airDir = x
+        p.dash = 0
+        this.sound('jump')
+        this.fx(p, 'dust', p.x, GROUND, 16)
+        break
+      }
+      const special = isSpecial(k) ? p.data.specials[slot[k]] : undefined
+      if (isSpecial(k) && p.cooldowns[slot[k]] > 0) {
+        if (p.cooldowns[slot[k]] <= 9) {
+          p.buffer.unshift({ key: k, until: this.clock + 9 })
+          break
+        }
+        if (!p.mistake) {
+          this.label(p, '冷却 ' + (p.cooldowns[slot[k]] / 60).toFixed(1) + 's')
+          p.mistake = 24
+        }
+        continue
+      }
+      if (k === 'summon' && p.ally && (p.ally.hp > 0 || p.ally.pose === 'ko')) {
+        if (!p.mistake) {
+          this.label(p, '队友在场')
+          p.mistake = 32
+        }
+        continue
+      }
+      const cost = k === 'summon' ? 100 : (special?.cost ?? 0)
+      if (special && occupied(p, special)) {
+        if (!p.mistake) {
+          this.label(p, '正在运行')
+          p.mistake = 30
+        }
+        continue
+      }
+      if (cost && (p.silence || p.meter < cost || (k === 'summon' && p.assist > 0))) {
+        if (!p.mistake) {
+          this.label(p, p.silence ? '沉默中' : p.assist && k === 'summon' ? '助战中' : '需要 ' + cost + '%')
+          p.mistake = 45
+        }
+        continue
+      }
+      // Starting an attack spends remaining escape protection.
+      if (p.protection) {
+        if (p.inv === p.protection) p.inv = 0
+        p.protection = 0
+      }
+      this.add(p, -cost)
+      if (p.connected) {
+        // The next explicit input survives its predecessor's startup.
+        for (const press of p.buffer) press.until = Math.max(press.until, this.clock + 10)
+      }
+      const runningBlow = k === 'hp' && p.dash > 0 && p.dashDir === p.dir
+      p.stopAttack()
+      p.runningBlow = runningBlow
+      if (runningBlow) this.fx(p, 'dust', p.x - p.dir * 30, p.y, 19)
+      p.attackRest = 0
+      p.dashRequest = 0
+      p.frame = 0
+      if (k === 'summon') {
+        this.summoner = p.index + (p.mate ? 2 : 0)
+        this.state = 'cutin'
+        this.age = 0
+        p.cast = 12
+        for (const fighter of this.roster) {
+          fighter.buffer.length = 0
+          fighter.dashRequest = 0
+          fighter.taps = [-999, -999]
+        }
+        p.anim('cast', 0.45)
+        this.sound('summon')
+        this.voice(p, 2)
+        return
+      }
+      p.move = k
+      p.hits = p.contacts = 0
+      p.sequence++
+      if (special && isSpecial(k)) {
+        p.lastSpecial = slot[k]
+        if (this.mode !== 'training' || (p.index === 1 && this.dummy === 2))
+          p.cooldowns[p.lastSpecial] = skillCooldowns[p.lastSpecial]
+        p.specialTimer = 100
+        this.sound('special')
+        this.voice(p, p.lastSpecial % 2)
+        p.boosted = p.nextBoost && special.damage > 0
+        if (p.boosted) p.nextBoost = false
+        const spec = special
+        p.inv = Math.max(p.inv, spec.inv ?? 0)
+        p.armor = spec.armor ?? 0
+        if (spec.retreat) {
+          p.vx = -p.dir * spec.retreat
+          this.label(p, 'THINK')
+        }
+      } else if (!isSpecial(k)) this.sound(p.grounded ? swing[k] : 'air')
+      break
+    }
+    if (p.move && (x || z || low || dash) && p.moveAge >= p.releaseFrame) p.stopAttack()
+    if (p.move) {
+      const m = p.attack!
+      const t = p.moveAge - m.startup
+      p.anim(
+        m.pose,
+        t < 0
+          ? (0.45 * p.moveAge) / m.startup
+          : t < m.active
+            ? 0.45 + (t / m.active) * 0.1
+            : 0.55 + (0.45 * (t - m.active)) / m.recovery,
+      )
+      const skill = p.skill
+      if (skill) {
+        if (t >= 0 && t < m.active) {
+          // A shoulder check stops at impact. A flurry can chase the next
+          // blow but never slides through a blocking or cornered opponent.
+          if (skill.lunge && (!p.contacts || skill.spacing)) {
+            const gap = (q.x - p.x) * p.dir
+            p.x += p.dir * clamp(gap - 124, 0, skill.lunge)
+          }
+          if (skill.spacing) p.phase = 0.45 + ((t % skill.spacing) / skill.spacing) * 0.54
+        }
+      } else if (!p.grounded) {
+        // A jump attack must not get a second ground step on landing.
+        p.stepProgress = 1
+        this.steerAir(p, x)
+      } else {
+        p.crouch = !!m.lowProfile && t < m.active
+        if (m.step && p.stepProgress < 1) {
+          // Integrate the step by pose progress so haste and slowdown
+          // change timing, never total distance. Stop at close quarters.
+          const u = Math.min(1, (p.moveAge + 1) / m.startup)
+          const progress = u * (0.5 + 0.5 * u)
+          const travel = (progress - p.stepProgress) * (m.step + (p.runningBlow ? 42 : 0))
+          p.stepProgress = progress
+          p.x += p.dir * Math.min(travel, Math.max(0, (q.x - p.x) * p.dir - 120))
+        }
+      }
+      return
+    }
+    if (p.grounded && p.vy >= 0) {
+      p.dashRequest = 0
+      if (dash && !p.dash) {
+        p.dash = 12
+        p.dashDir = dash
+        this.sound('dash')
+        this.fx(p, 'dust', p.x, GROUND, 15, { dir: dash })
+      }
+      if (p.dash) {
+        p.dash--
+        p.x += p.dashDir * p.speed * 2.6 * (z ? 0.84 : 1)
+        p.z = clamp(p.z + z * p.speed * 0.95, -88, 88)
+        p.anim('dash')
+        return
+      }
+      p.guard = x === -p.dir
+      p.crouch = low
+      if (!low && !(this.mode === 'training' && p.index === 1 && this.dummy === 1)) {
+        p.x += p.speed * x * diagonal * (p.guard ? 0.64 : 1)
+        p.z = clamp(p.z + z * p.speed * 0.62 * diagonal, -88, 88)
+      }
+      const threatened =
+        q.move !== null || q.assist > 0 || this.effects.some((e) => e.projectile && e.owner !== p.index)
+      if (p.guard && (low || threatened)) p.anim(low ? 'lowguard' : 'guard')
+      else p.anim(low ? 'crouch' : x || z ? 'walk' : 'idle')
+    } else {
+      this.steerAir(p, x)
+      p.anim('jump', clamp(0.5 + p.vy / 45, 0, 1))
+    }
+  }
+  private steerAir(p: Player, x: number) {
+    // Keep jump momentum through a punch or kick, with light air control.
+    p.airDir = x ? p.airDir * 0.88 + x * 0.12 : p.airDir * 0.975
+    p.x += p.speed * p.airDir
+    const axis = Number(p.held.has('south')) - Number(p.held.has('north'))
+    p.z = clamp(p.z + axis * p.speed * 0.33, -88, 88)
+  }
+  private physics(p: Player) {
+    if (p.throwAge) {
+      const q = this.roster[p.lastAttacker] ?? this.opponent(p)
+      const theta = (p.throwAge / 14) * Math.PI
+      p.x = clamp(q.x - Math.cos(theta) * 105 * q.dir)
+      p.z = q.z
+      p.y = GROUND - 240 * Math.sin(theta)
+      if (p.throwAge === 1) {
+        p.y = GROUND
+        p.vx = -q.dir * 11
+        p.vy = -7
+        this.fx(p, 'dust', p.x, GROUND, 20)
+        this.shake = 10
+        this.sound('heavy')
+      }
+      return
+    }
+    p.x = clamp(p.x + p.vx)
+    p.vx *= p.grounded ? 0.825 : 0.91
+    if (Math.abs(p.vx) < 0.1) p.vx = 0
+    p.y = clamp(p.y + p.vy, 272, GROUND)
+    if (p.y === 272) p.vy = Math.max(0, p.vy)
+    p.vy = p.grounded ? 0 : p.vy + 1
+    if (p.grounded) {
+      p.airDir = 0
+      if (p.jumping && !p.stun && !p.throwAge && this.state === 'fight') {
+        p.landing = 5
+        if (p.pose === 'jump') p.anim('idle')
+        this.sound('land')
+        this.fx(p, 'dust', p.x, GROUND, 11)
+      }
+      p.jumping = false
+    }
+  }
+  private separate(a: Player, b: Player) {
+    if (Math.abs(a.y - b.y) > 146 || a.throwAge || b.throwAge) return
+    // Leave room for both stances even when the opponent is at the wall.
+    const dz = Math.abs(a.z - b.z)
+    if (dz >= 48) return
+    const space =
+      Math.max(120, (a.data.hurtbox.width + b.data.hurtbox.width) / 2) * Math.sqrt(1 - (dz / 48) ** 2)
+    const dist = Math.abs(b.x - a.x)
+    if (dist >= space) return
+    const [left, right] = a.x < b.x ? [a, b] : [b, a]
+    left.x = clamp(left.x - (space - dist) / 2, 62, 1218 - space)
+    right.x = left.x + space
+  }
+
+  // A common hit resolver for normals, throws, projectiles, timed bursts and replays.
+  // Returns true for an actual hit (not a block or counter).
+  private strike(p: Player, a: Strike, q = this.opponent(p)): boolean {
+    if (p.fallen || q.fallen) return false
+    if (q.inv || q.hp <= 0) return false
+    const dir = a.dir ?? (p.x < q.x ? 1 : -1)
+    const impactX = q.x - dir * clamp(Math.abs(p.x - q.x) - 130, 3, 34)
+    const impactY = q.y - (a.level === 'low' ? 60 : a.level === 'high' ? 166 : q.crouch ? 93 : 145)
+    if (q.meal) {
+      q.meal = q.assist = q.cast = 0
+      q.inv = 20
+      const helper = this.effects.find((e) => e.owner === q.index && e.mate === q.mate && e.kind === 'assist')
+      if (helper) helper.life = 0
+      this.label(q, '打扰干饭！')
+      this.fx(q, 'whale', p.x, GROUND - 110, 54)
+      this.strike(q, { damage: 330, stun: 35, push: 24, launch: 17, bypass: true, heavy: true }, p)
+      return false
+    }
+    if (q.shield && !a.bypass) {
+      const counter = q.skill!
+      q.stopAttack()
+      q.inv = 12
+      this.fx(q, 'perfect', impactX, impactY, 22)
+      this.label(q, '反震！')
+      this.strike(q, { ...counter, bypass: true, heavy: true, status: 'fracture' }, p)
+      return false
+    }
+    const back = dir > 0 ? 'right' : 'left'
+    const guard =
+      q.grounded &&
+      !q.move &&
+      !q.cast &&
+      !q.dash &&
+      !q.root &&
+      !q.stun &&
+      q.held.has(back) &&
+      (q.guard || dir === q.dir)
+    const blocked = guard && !a.bypass && (a.level === 'low' ? q.crouch : a.level === 'high' ? !q.crouch : true)
+    if (blocked) {
+      p.combo = p.comboClock = 0
+      const perfect = this.clock - q.taps[dir > 0 ? 1 : 0] <= 6
+      q.guardstun = perfect ? 5 : 11
+      q.anim(q.crouch ? 'lowguard' : 'guard')
+      q.vx = dir * a.push * (perfect ? 0.09 : 0.48)
+      if (!perfect && !a.basic) {
+        q.hp = Math.max(1, q.hp - Math.ceil(a.damage * 0.075))
+        q.recovery = 120
+      }
+      this.add(q, perfect ? 19 : 5)
+      if (a.basic) this.add(p, 5 * p.data.gain)
+      this.sound(perfect ? 'perfect' : 'block')
+      this.fx(q, perfect ? 'perfect' : 'block', impactX, impactY, 18)
+      if (perfect) this.label(q, 'JUST GUARD')
+      this.hitstop = Math.max(this.hitstop, perfect ? 6 : 3)
+      this.shake = Math.max(this.shake, 3)
+      return false
+    }
+    if (guard && a.bypass) {
+      this.sound('break')
+      this.label(q, '破防！')
+    }
+    const heavy = a.heavy || a.damage >= 75
+    const defense = a.basic ? (1 + p.data.power / 100) * (1 - q.data.defense / 100) : 1
+    const base = Math.max(1, Math.round(a.damage * defense * (q.mark ? 1.25 : 1) * (q.fracture ? 1.12 : 1)))
+    if (a.status && base > 0) {
+      const duration = a.status === 'slow' ? 75 : 90
+      q[a.status] = Math.max(q[a.status], Math.round(duration * (1 - q.data.tenacity / 100)))
+    }
+    q.lastAttacker = p.index + (p.mate ? 2 : 0)
+    q.hp = Math.max(0, q.hp - base)
+    q.recovery = 120
+    q.flash = 4
+    // Do not extend the on-screen combo with a new attack after a
+    // playable gap. A returning projectile still belongs to its original cast.
+    if (!q.pressureAge && p.comboSource !== p.sequence) p.combo = 0
+    p.comboSource = p.sequence
+    p.combo++
+    p.comboClock = 42
+    this.hitstop = Math.max(this.hitstop, heavy ? 7 : 4)
+    q.freezeAtHit = this.hitstop
+    q.impactLevel = a.level ?? 'mid'
+    this.shake = Math.max(this.shake, heavy ? 8 : 4)
+    this.sound(heavy ? 'heavy' : 'hit')
+    this.fx(p, heavy ? 'heavy' : 'hit', impactX, impactY, heavy ? 13 : 9, { dir, z: q.z })
+    if (a.basic) this.add(p, (heavy ? 16 : 12) * p.data.gain)
+    this.add(q, (heavy ? 10 : 6) * q.data.gain)
+    if (a.mark) q.mark = 180
+    if (a.laugh) q.laugh = 120
+    if (a.refund) this.add(p, a.refund)
+    if (a.agree) q.agree = 180
+    else if (q.agree) {
+      q.agree = 0
+      this.after(9, () => {
+        this.label(q, '+1')
+        this.strike(p, { damage: a.damage / 2, stun: 12, push: 4, launch: 2 }, q)
+      })
+    }
+    if (a.pro && p.id === 8) p.pro = 300
+    if (q.armor && !a.bypass) {
+      q.armor = 0
+      this.label(q, '霸体')
+      return true
+    }
+    const source = p.sequence * 4 + (p.mate ? 1 : 0) + (a.partner ? 2 : 0)
+    if (q.lastSource !== source) q.pressureMoves++
+    q.lastSource = source
+    q.consecutiveJabs = a.basic && p.move === 'lp' ? q.consecutiveJabs + 1 : 0
+    q.pressureHits++
+    q.freeTicks = 0
+    q.stopAttack()
+    q.jumping = false
+    q.landing = q.dashRequest = 0
+    // Preserve a recent jump request across a second hit, including hitstop.
+    q.buffer = q.buffer.filter((b) => b.key === 'up' && b.until >= this.clock)
+    q.guard = q.crouch = false
+    q.guardstun = q.cast = q.throwAge = 0
+    q.stun = Math.max(q.stun, a.stun)
+    q.root = Math.max(q.root, a.root ?? 0)
+    q.anim('hit')
+    q.frame = 0
+    q.vx = dir * a.push
+    if (a.launch) q.vy = -a.launch
+    if (a.pull) {
+      q.z = p.z
+      q.vx = q.vy = 0
+      q.y = GROUND
+      q.x = clamp(p.x + dir * 120)
+    }
+    if (a.fold) {
+      q.throwAge = 14
+      this.fx(p, 'fold', q.x, q.y - 115, 23, { z: q.z, targetMate: q.mate })
+    }
+    // A cornered defender has no room for pushback. The attacker recoils instead.
+    if (a.basic && (q.x <= 63 || q.x >= 1217)) p.vx = -dir * Math.max(5, a.push * 0.65)
+    return true
+  }
+  private overlaps(q: Player, x: number, y: number, w: number, h: number) {
+    return (
+      Math.abs(x - q.x) <= w + q.data.hurtbox.width / 2 &&
+      y - h <= q.y &&
+      y + h >= q.y - q.data.hurtbox.height * (q.crouch ? 0.62 : 1)
+    )
+  }
+  private melee(
+    p: Player,
+    x: number,
+    y: number,
+    dir: number,
+    box: Move['hitbox'],
+    z = p.z,
+    target = this.opponent(p),
+    thickness = 32,
+  ) {
+    return (
+      Math.abs(z - target.z) <= thickness &&
+      this.overlaps(
+        target,
+        x + (dir * box.reach) / 2,
+        y - (box.top + box.bottom) / 2,
+        box.reach / 2,
+        (box.top - box.bottom) / 2,
+      )
+    )
+  }
+  private missile(
+    p: Player,
+    kind: string,
+    x: number,
+    y: number,
+    vx: number,
+    life: number,
+    w: number,
+    h: number,
+    a: Strike,
+    vy = 0,
+    text?: string,
+    replay = false,
+    z = p.z,
+  ) {
+    if (p.recordsAttacks && !replay && (kind === 'slides' || kind === 'needle'))
+      p.recorded.push({ shot: [kind, x, y, vx, life, w, h, a, vy, text] })
+    const e = this.fx(p, kind, x, y, life, { z, vx, vy, text, projectile: true, dir: vx >= 0 ? 1 : -1 })
+    e.update = (f, owner, target) => {
+      if (kind === 'cube') {
+        f.z += clamp(target.z - f.z, -2.1, 2.1)
+        f.vx = clamp((target.x - f.x) * 0.17, -14, 14)
+        f.vy = clamp((target.y - 115 - f.y) * 0.17, -11, 11)
+      }
+      f.x += f.vx!
+      f.y += f.vy!
+      if (kind === 'vacuum' && !f.returning && ((f.x - target.x) * f.dir >= 145 || f.x <= 28 || f.x >= 1252)) {
+        f.dir *= -1
+        f.vx = -f.vx!
+        f.returning = true
+        f.swept = false
+      }
+      if (kind === 'bomb') {
+        f.vy! += 1.05
+        if (f.y > GROUND - 21) {
+          f.y = GROUND - 21
+          f.vy = -9
+        }
+      }
+      if (f.x < -135 || f.x > 1415 || f.y < -140 || f.y > GROUND + 80) {
+        f.life = 0
+        return
+      }
+      if (!target.busy && !target.reflect && !target.intercept && !target.mesh) {
+        for (const foe of this.mates ? this.living : [target]) {
+          const buddy = foe.ally
+          if (foe.index === owner.index || !buddy || buddy.hp <= 0 || buddy.partnerAge < 35 || buddy.inv)
+            continue
+          if (Math.abs(buddy.z - f.z) > 34 || !this.overlaps(buddy, f.x, f.y, w, h)) continue
+          this.hurtPartner(owner, buddy, a.damage, a.level)
+          f.life = 0
+          return
+        }
+      }
+      if (target.mesh) {
+        const wall = this.effects.find(
+          (t) => t.owner === target.index && t.mate === target.mate && t.kind === 'mesh' && t.life > 0,
+        )
+        if (
+          wall &&
+          Math.abs(wall.z - f.z) < 47 &&
+          Math.abs(wall.x - f.x) <= w + 35 &&
+          Math.abs(wall.y - f.y) <= h + 104
+        ) {
+          f.life = 0
+          wall.durability = (wall.durability ?? 2) - 1
+          if (!wall.durability) {
+            wall.life = 0
+            target.mesh = 0
+          }
+          this.fx(target, 'block', f.x, f.y, 19, { z: f.z })
+          this.sound('block')
+          return
+        }
+      }
+      const width = kind === 'matrix' || kind === 'prism' ? 50 : 34
+      const aligned = Math.abs(f.z - target.z) <= width
+      if (aligned && this.overlaps(target, f.x, f.y, w + 55, h + 55)) {
+        if (target.busy) {
+          target.busy = 0
+          f.life = 0
+          this.add(target, 30)
+          this.label(target, '缓存命中 +30%')
+          this.fx(target, 'perfect', f.x, f.y, 19)
+          this.sound('perfect')
+          return
+        }
+        if (target.reflect) {
+          f.owner = target.index
+          f.mate = target.mate
+          f.vx = -f.vx!
+          f.dir *= -1
+          if (kind === 'vacuum') {
+            f.returning = true
+            f.swept = false
+          }
+          f.age = 0
+          f.x = target.x + f.dir * (w + 103)
+          // A falling attack needs a new trajectory, not just inverted X.
+          if (kind === 'packet' || kind === 'text') {
+            f.dir = owner.x < target.x ? -1 : 1
+            f.x = target.x + f.dir * (w + 103)
+            const travel = clamp(Math.abs(owner.x - f.x) / 18, 5, Math.max(6, f.life - 1))
+            f.vx = (owner.x - f.x) / travel
+            f.vy = (owner.y - 115 - f.y) / travel
+          }
+          this.fx(target, 'perfect', f.x, f.y, 15)
+          this.sound('perfect')
+          return
+        }
+        if (target.intercept) {
+          target.intercept = false
+          f.life = 0
+          this.fx(target, 'block', f.x, f.y, 18)
+          this.sound('block')
+          return
+        }
+      }
+      if (aligned && this.overlaps(target, f.x, f.y, w, h) && !target.inv) {
+        if (kind === 'vacuum' && !f.returning) {
+          if (!f.swept) this.strike(owner, { ...a, dir: f.dir }, target)
+          f.swept = true
+          return
+        }
+        f.life = 0
+        if (kind === 'bomb') this.fx(owner, 'blast', f.x, f.y, 20, { z: f.z })
+        this.strike(owner, { ...a, dir: f.dir }, target)
+      } else if (kind === 'bomb' && f.age === f.life) {
+        this.fx(owner, 'blast', f.x, f.y, 20, { z: f.z })
+        if (Math.abs(f.z - target.z) <= 56 && this.overlaps(target, f.x, f.y, 95, 95))
+          this.strike(owner, { ...a, dir: f.dir }, target)
+      }
+    }
+    return e
+  }
+  private falling(p: Player, kind: 'go' | 'scroll', x: number, attack: Strike, z = this.opponent(p).z) {
+    const go = kind === 'go'
+    const e = this.fx(p, kind, x, GROUND, go ? 44 : 33, { z })
+    e.update = (f, owner, target) => {
+      if (f.age !== (go ? 30 : 18) || Math.abs(target.z - f.z) > 42) return
+      this.shake = Math.max(5, this.shake)
+      if (this.overlaps(target, f.x, GROUND - 140, go ? 85 : 115, 140)) this.strike(owner, attack, target)
+    }
+  }
+  private execute(p: Player, normals: [Player, Strike, Player][]) {
+    const m = p.attack!
+    const t = p.moveAge - m.startup
+    if (t < 0 || t >= m.active) return
+    const q = this.opponent(p)
+    const skill = p.skill
+    const basic = !skill
+    const a: Strike = {
+      damage: m.damage * (p.boosted ? 1.4 : 1),
+      push: m.push,
+      stun: m.stun,
+      launch: m.launch,
+      basic,
+      status: p.move === 'a' ? 'fracture' : p.move === 'b' ? 'slow' : p.move === 'd' ? 'jam' : undefined,
+      pull: basic && p.grounded && m.pull,
+      bypass: p.boosted,
+      level: !p.grounded || p.move === 'hk' ? 'high' : p.move === 'lk' ? 'low' : 'mid',
+    }
+    if (skill) {
+      // The first active frame instantiates each single-shot skill once.
+      const tech = skill.technique
+      if (!p.started) {
+        p.started = true
+        if (p.move === 'c' || p.move === 'd') {
+          p.contacts++
+          signature({
+            p,
+            q,
+            skill,
+            attack: a,
+            fx: (...args) => this.fx(p, ...args),
+            shot: (...args) => this.missile(p, ...args),
+            hit: (attack) => this.strike(p, { status: a.status, ...attack }, q),
+            add: (player, n) => this.add(player, n),
+            label: (player, text) => this.label(player, text),
+            sound: (key) => this.sound(key),
+            after: (n, action) => this.after(n, action),
+          })
+          return
+        }
+        switch (tech) {
+          case 'funding':
+            this.missile(p, 'wave', p.x + 60 * p.dir, p.y - 115, 17 * p.dir, 77, 55, 46, a)
+            p.contacts++
+            return
+          case 'uppercut':
+            p.vy = -15
+            p.vx = p.dir * 7
+            break
+          case 'constitution': {
+            p.shield = 1
+            const e = this.fx(p, 'shield', p.x, p.y - 115, 35)
+            e.update = (f, owner) => {
+              f.x = owner.x
+              f.z = owner.z
+              f.y = owner.y - 115
+              if (!owner.shield || f.age === f.life) {
+                owner.shield = 0
+                f.life = 0
+              }
+            }
+            p.contacts++
+            return
+          }
+          case 'beam':
+            this.fx(p, 'beam', p.x, p.y - 115, 14)
+            break
+          case 'go':
+            this.falling(p, 'go', q.x, a)
+            p.contacts++
+            return
+          case 'blink': {
+            const from = p.x
+            p.z = q.z
+            const destination = clamp(q.x + p.dir * 110)
+            if (Math.abs(destination - q.x) < 95) q.x = destination - p.dir * 98
+            this.fx(p, 'candles', from, p.y - 75, 24, { vx: destination - from })
+            p.x = destination
+            p.dir = p.dir > 0 ? -1 : 1
+            p.contacts++
+            return
+          }
+          case 'scroll': {
+            const attack = { ...a, damage: a.damage * (1 + (99 - this.time) / 99) }
+            this.falling(p, 'scroll', q.x, attack)
+            p.recorded.push({ scroll: q.x, attack })
+            p.contacts++
+            return
+          }
+          case 'chain':
+            this.missile(p, 'chain', p.x + 50 * p.dir, p.y - 115, 31 * p.dir, 18, 27, 38, {
+              ...a,
+              pull: true,
+              root: 48,
+            })
+            p.contacts++
+            return
+          case 'sonic':
+            this.missile(p, 'sonic', p.x + 54 * p.dir, p.y - 115, 18 * p.dir, 77, 46, 55, a)
+            p.contacts++
+            return
+          case 'react':
+            this.label(p, 'ACT')
+            break
+          case 'tree':
+            for (const h of [-1, 0, 1])
+              this.missile(
+                p,
+                'blade',
+                p.x + 62 * p.dir,
+                p.y - 115 + h * 73,
+                (18 + h) * p.dir,
+                74,
+                27,
+                26,
+                { ...a, launch: h === 0 ? a.launch : 0 },
+                h < 0 ? -2.25 : 0,
+              )
+            p.contacts++
+            return
+          case 'car':
+            this.missile(p, 'car', p.x, GROUND - 36, p.dir * 25, 56, 78, 34, { ...a, level: 'low' })
+            p.contacts++
+            return
+        }
+      }
+      if (tech === 'fold') {
+        a.fold = true
+        a.bypass = true
+      }
+      if (tech === 'shadows') {
+        if (p.contacts >= skill.count! || t < p.contacts * skill.spacing!) return
+        const dir = p.contacts ? -p.dir : p.dir
+        this.fx(p, 'echo', clamp(q.x - dir * 124), q.y, 18, {
+          pose: p.contacts ? 'hk' : 'hp',
+          phase: 0.45,
+          dir,
+        })
+        p.contacts++
+        if (Math.abs(p.z - q.z) <= 38 && this.strike(p, { ...a, dir })) p.connected = true
+        return
+      }
+      if (skill.count && skill.spacing) {
+        // Missing one beat must not stack two contacts on adjacent ticks.
+        const beat = Math.floor(t / skill.spacing)
+        if (beat >= skill.count || p.contacts > beat) return
+        p.contacts = beat
+      } else if (p.contacts) return
+    } else if (p.contacts) return
+
+    if (p.runningBlow) {
+      a.launch = 16
+      a.push = 4
+      a.stun = 24
+      a.heavy = true
+    }
+    const collides = (target: Player) =>
+      !target.inv &&
+      !target.fallen &&
+      target.hp > 0 &&
+      this.melee(p, p.x, p.y, p.dir, m.hitbox, p.z, target, skill ? 39 : 32)
+    // A nearby opponent behind us must not steal a swing from an enemy in front.
+    const touching = collides(q)
+      ? q
+      : this.mates && this.living.find((other) => other.index !== p.index && collides(other))
+    // Record one strike per active window, including a whiff. The replay
+    // performs a new collision check against the opponent's current position.
+    if (p.recordsAttacks && (!skill ? t === 0 : skill.spacing && t % skill.spacing === 0))
+      p.recorded.push({ attack: a, hitbox: m.hitbox })
+    let caught = false
+    for (const foe of this.mates ? this.living : [q]) {
+      if (foe.index === p.index) continue
+      const buddy = foe.ally
+      if (!buddy || buddy.hp <= 0 || buddy.inv || !this.melee(p, p.x, p.y, p.dir, m.hitbox, p.z, buddy, 34))
+        continue
+      this.hurtPartner(p, buddy, a.damage, a.level)
+      caught = true
+    }
+    if (!touching) {
+      if (caught) p.contacts++
+      return
+    }
+    p.contacts++
+    if (basic) normals.push([p, a, touching])
+    else this.land(p, a, touching)
+  }
+  private land(p: Player, a: Strike, q: Player) {
+    if (this.strike(p, a, q)) {
+      p.hits++
+      p.connected = !!p.move
+      if (p.skill?.technique === 'reward' && p.hits === p.skill.count) {
+        p.reward = Math.min(3, p.reward + 1)
+        this.label(p, 'RL +' + p.reward * 10 + '%')
+      }
+    }
+  }
+
+  private drivePartner(owner: Player, a: Player) {
+    if (a.hp <= 0) {
+      if (++a.frame >= 28) {
+        owner.ally = undefined
+        owner.assist = 0
+        this.effects = this.effects.filter(
+          (e) => e.owner !== owner.index || e.mate !== owner.mate || e.kind !== 'assist',
+        )
+      }
+      return
+    }
+    if (a.inv) a.inv--
+    if (a.flash) a.flash--
+    a.x = clamp(a.x + a.vx)
+    a.vx *= 0.74
+    if (a.stun || a.guardstun) {
+      a.frame++
+      if (a.stun) a.stun--
+      if (a.guardstun) a.guardstun--
+      return
+    }
+    partnerStep(a, owner, this.opponent(a), this.tick)
+  }
+  private partnerHit(owner: Player, a: Player) {
+    const m = a.attack
+    if (
+      !m ||
+      a.contacts ||
+      a.hp <= 0 ||
+      owner.hp <= 0 ||
+      a.moveAge < m.startup ||
+      a.moveAge >= m.startup + m.active
+    )
+      return
+    const q = this.opponent(a)
+    const targets = [q, q.ally].filter(
+      (t): t is Player =>
+        !!t &&
+        t.hp > 0 &&
+        !t.inv &&
+        !t.protection &&
+        (t.model || (!t.throwAge && t.pressureHits < 2)) &&
+        this.melee(a, a.x, a.y, a.dir, m.hitbox, a.z, t, 34),
+    )
+    targets.sort((b, c) => Math.abs(b.x - a.x) - Math.abs(c.x - a.x))
+    const t = targets[0]
+    if (!t) return
+    const heavy = a.move === 'hp' || a.move === 'hk'
+    const level = a.move === 'lk' ? 'low' : a.move === 'hk' ? 'high' : 'mid'
+    const damage = a.boosted ? 82 : heavy ? 72 : 48
+    a.contacts++
+    if (t.model) this.hurtPartner(a, t, damage, level)
+    else
+      this.strike(
+        owner,
+        {
+          damage,
+          level,
+          stun: heavy ? 12 : 8,
+          push: a.boosted ? 3 : 6,
+          launch: a.boosted ? 11 : 0,
+          partner: true,
+          dir: a.dir,
+        },
+        t,
+      )
+    if (a.boosted || a.sequence % 3 === 1) this.voice(a, a.boosted ? 2 : 1)
+  }
+  private hurtPartner(p: Player, a: Player, damage: number, level?: Level) {
+    if (a.hp <= 0 || a.inv) return
+    const guard = a.guard && (level === 'low' ? a.crouch : level === 'high' ? !a.crouch : true)
+    const loss = Math.max(1, Math.round(damage * (1 - a.data.defense / 100) * (guard ? 0.2 : 1)))
+    a.hp = Math.max(0, a.hp - loss)
+    a.stopAttack()
+    a.inv = guard ? 5 : 8
+    a.flash = guard ? 0 : 4
+    a.vx = (p.x < a.x ? 1 : -1) * (guard ? 3 : 9)
+    a.stun = guard ? 0 : 10
+    a.guardstun = guard ? 6 : 0
+    a.anim(!a.hp ? 'ko' : guard ? 'guard' : 'hit')
+    a.frame = 0
+    const kind = guard ? 'block' : damage >= 75 ? 'heavy' : 'hit'
+    this.fx(a, kind, a.x, a.y - 92, 11)
+    this.sound(kind)
+    if (!p.model) this.add(p, guard ? 2 : 6)
+    if (!a.hp) {
+      this.voice(a, 3)
+      this.fx(a, 'blast', a.x, a.y - 75, 21)
+    }
+  }
+
+  // Assisted attacks are scheduled in simulation time. No JS timers survive
+  // a round reset, and hitstop freezes the support actor and its targets alike.
+  private castAssist(p: Player) {
+    const q = this.opponent(p)
+    const summon = summons[p.id]
+    const buddy = (p.ally = new Player(p.id, p.index))
+    buddy.mate = p.mate
+    buddy.model = true
+    buddy.hp = buddy.maxHp
+    buddy.inv = 24
+    buddy.dir = p.dir
+    buddy.x = clamp(p.x - p.dir * 106)
+    buddy.z = clamp(p.z + (p.z > 0 ? -40 : 40), -88, 88)
+    this.voice(buddy, 0)
+    p.assist = summon.duration
+    p.inv = 12
+    const floating = () => clamp(p.x - p.dir * 106, 100, 1180)
+    const helper = this.fx(p, 'assist', floating(), GROUND - 30, p.assist)
+    const scripted = (run: (age: number) => void) => {
+      helper.update = (f) => {
+        if (buddy.hp <= 0 || p.fallen) {
+          f.life = 0
+          return
+        }
+        f.x = buddy.x
+        f.y = buddy.y - 30
+        f.z = buddy.z
+        f.dir = buddy.dir
+        run(f.age)
+      }
+    }
+    const quick = (damage: number, opts: Partial<Strike> = {}): Strike => ({
+      damage,
+      stun: 16,
+      push: 1.2,
+      launch: 0,
+      ...opts,
+    })
+    const finisher = (damage: number, opts: Partial<Strike> = {}): Strike => ({
+      damage,
+      stun: 28,
+      push: 15,
+      launch: 13,
+      heavy: true,
+      ...opts,
+    })
+    const cast = (kind: string, speed: number, w: number, h: number, a: Strike, y = GROUND - 100) => {
+      const missile = this.missile(p, kind, helper.x, y, speed * p.dir, Math.ceil(1360 / speed), w, h, a)
+      missile.z = p.z
+    }
+    summon.onCast({
+      sora: () => {
+        p.drain = 240
+        const rain = this.fx(p, 'rain', q.x, 230, 78, { z: q.z })
+        rain.update = (f) => {
+          f.x += clamp(q.x - f.x, -10, 10)
+          f.z += clamp(q.z - f.z, -2.2, 2.2)
+          if (
+            f.age >= 18 &&
+            f.age <= 63 &&
+            (f.age - 18) % 9 === 0 &&
+            Math.abs(f.x - q.x) < 136 &&
+            Math.abs(f.z - q.z) < 48
+          )
+            this.strike(p, f.age === 63 ? finisher(73) : quick(27), q)
+        }
+        scripted(() => {
+          helper.y = GROUND - 105
+        })
+      },
+      judge: () => {
+        if (q.protection) return
+        q.stopAttack()
+        q.stun = 30
+        q.silence = 180
+        q.guardstun = q.cast = 0
+        q.vx = 0
+        q.anim('hit')
+        this.fx(p, 'bars', q.x, q.y - 115, 49, { z: q.z })
+        this.label(q, 'I cannot assist with that')
+        scripted((t) => {
+          if (t === 9) cast('crab', 22, 56, 37, finisher(185, { bypass: true, level: 'low' }), GROUND - 35)
+        })
+      },
+      star: () => {
+        p.haste = 300
+        scripted((t) => {
+          helper.x = q.x
+          helper.z = q.z
+          helper.y = Math.max(310, q.y - 210)
+          helper.dir = -p.dir
+          if (t === 4) this.missile(p, 'text', q.x, helper.y - 118, 0.01, 30, 24, 20, quick(32), 12).z = q.z
+          if (t === 22 || t === 32) {
+            const side = t === 22 ? 1 : -1
+            this.fx(p, 'clone', q.x - 135 * side, q.y, 22, { z: q.z, dir: side })
+            this.strike(p, quick(27, { dir: side }), q)
+          }
+          if (t === 43 || t === 49 || t === 55) {
+            this.fx(p, 'sound', q.x, q.y - 115, 23, { z: q.z })
+            this.strike(p, quick(18), q)
+          }
+          if (t === 64) {
+            this.fx(p, 'star', q.x, q.y - 115, 37, { z: q.z })
+            this.strike(p, finisher(78), q)
+          }
+        })
+      },
+      rice: () => {
+        p.meal = 90
+        p.inv = 0
+        helper.y = GROUND
+        helper.x = clamp(p.x + p.dir * 75)
+        scripted(() => {
+          helper.y = GROUND
+          helper.x = clamp(p.x + p.dir * 75)
+          if (!p.meal) helper.life = 0
+        })
+      },
+      replay: () => {
+        const samples = p.trace.slice()
+        const echo = this.fx(p, 'echo', p.x, p.y, 240, { pose: 'idle', phase: 0 })
+        echo.update = (f) => {
+          const s = samples[f.age - 1]
+          if (!s) {
+            f.pose = 'idle'
+            f.phase = 0
+            return
+          }
+          f.z = s.z
+          f.x = s.x
+          f.y = s.y
+          f.dir = s.dir
+          f.pose = s.pose
+          f.phase = s.phase
+          for (const event of s.events) {
+            if ('scroll' in event) this.falling(p, 'scroll', event.scroll, event.attack)
+            else if ('shot' in event) {
+              const [kind, x, y, vx, life, w, h, a, vy, text] = event.shot
+              this.missile(p, kind, x, y, vx, life, w, h, a, vy, text, true, s.z)
+            } else if (this.melee(p, s.x, s.y, s.dir, event.hitbox, s.z))
+              this.strike(p, { ...event.attack, dir: s.dir, basic: false })
+          }
+        }
+        scripted((t) => {
+          if (t === 10) cast('prism', 23, 65, 92, quick(109, { push: 5, stun: 26 }))
+        })
+      },
+      agent: () => {
+        p.follow = 300
+        p.intercept = true
+        scripted((t) => {
+          helper.y = GROUND - 66
+          if (t === 8) cast('matrix', 23, 56, 81, quick(72, { mark: true }))
+          if (t % 48 === 0)
+            this.missile(
+              p,
+              'cube',
+              helper.x,
+              helper.y - 105,
+              12 * p.dir,
+              105,
+              23,
+              23,
+              quick(21, { mark: true, stun: 11 }),
+            )
+        })
+      },
+      record: () => {
+        this.label(p, 'ACTION!')
+        const captured = !q.protection && Math.abs(p.x - q.x) < 805
+        const center = captured ? q.x : p.x + p.dir * 430
+        const camera = this.fx(p, 'camera', center, q.y - 115, 95, { z: q.z })
+        const capture = q.escapes
+        if (!captured) return
+        q.root = 90
+        q.stopAttack()
+        q.anim('hit')
+        const sx = q.x,
+          sy = q.y
+        scripted((t) => {
+          if (q.escapes !== capture) {
+            camera.life = helper.life = 0
+            p.assist = 0
+            return
+          }
+          if (t < 90) {
+            q.x = sx
+            q.y = sy
+            q.vx = q.vy = 0
+          }
+          if (t >= 18 && t <= 78 && (t - 18) % 12 === 0) {
+            this.fx(p, 'sound', sx, sy - 98, 20, { z: q.z })
+            this.strike(p, quick(24, { push: 0 }), q)
+          }
+          if (t === 90) this.strike(p, finisher(76, { bypass: true }), q)
+        })
+      },
+      reflect: () => {
+        p.reflect = 180
+        p.nextBoost = true
+        const shield = this.fx(p, 'taiji', p.x, p.y - 115, 180)
+        shield.update = (f) => {
+          f.x = p.x
+          f.z = p.z
+          f.y = p.y - 115
+        }
+        scripted((t) => {
+          if (t === 14) cast('penguin', 21, 64, 75, finisher(153, { root: 38, launch: 10 }), GROUND - 68)
+        })
+      },
+      flash: () => {
+        const start = p.x
+        const facing = p.dir
+        const end = clamp(q.x - facing * 188)
+        scripted((t) => {
+          helper.x = start + (end - start) * clamp(t / 13, 0, 1) * (1 - clamp((t - 55) / 15, 0, 1))
+          helper.y = GROUND - 21
+          helper.dir = q.x >= helper.x ? 1 : -1
+          if (t === 14 || t === 27 || t === 40) {
+            const dx = q.x - helper.x
+            this.missile(
+              p,
+              'bomb',
+              helper.x,
+              GROUND - 105,
+              helper.dir * clamp(Math.abs(dx) / 24, 6, 30),
+              40,
+              26,
+              26,
+              quick(39, { pro: true }),
+              -5,
+            )
+          }
+          if (t === 72) {
+            this.fx(p, 'laser', helper.x, GROUND - 116, 30, { dir: helper.dir })
+            if (Math.abs(q.z - helper.z) < 54 && q.y > GROUND - 224)
+              this.strike(p, finisher(106, { pro: true, dir: helper.dir }), q)
+          }
+        })
+      },
+    })
+  }
+}

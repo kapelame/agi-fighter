@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>AGI 格斗 · AGI FIGHTER</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#060522">
+<link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' fill='%23101235'/%3E%3Cpath fill='%23ffcf34' d='M14 2h14L17 14h8L5 31l7-14H5z'/%3E%3C/svg%3E"/>
+<style>
+@font-face{font-family:Pixel;src:url(__DATA(fonts/pixel-en.woff2)__)}
+@font-face{font-family:Pixel;src:url(__DATA(fonts/pixel-sc.woff2)__);unicode-range:U+0100-FFFF}
+@font-face{font-family:Arcade;src:url(__DATA(fonts/arcade.woff2)__)}
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#050419;color:white;height:100vh;height:100dvh;display:grid;place-items:center;overflow:hidden;font-family:Pixel,sans-serif}
+#cab{position:relative;isolation:isolate;width:min(100vw,200vh);height:min(100vh,64vw);width:min(100vw,200dvh);height:min(100dvh,64vw);box-shadow:0 0 60px #101855}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+#buttons{position:absolute;inset:0}
+button{position:absolute;cursor:pointer;background:none;border:none;padding:0;color:transparent;outline:none}
+button:focus-visible{outline:2px dashed #fff5a6;outline-offset:2px}
+#pad,#rotate{display:none}
+#rotate{font-size:18px;color:#bac9ef;letter-spacing:2px;position:fixed;bottom:9vh}
+#loading{position:absolute;inset:45% 0 auto;text-align:center;font:16px monospace;letter-spacing:.2em}
+@media (pointer:coarse),(max-width:740px){
+ .in-match #cab:not(.upright){
+   --rail:min(30dvh,17vw,170px);
+   --safe:max(env(safe-area-inset-left),env(safe-area-inset-right));
+   --view:min(calc(100vw - 2 * (var(--rail) + var(--safe))),190dvh);
+   width:var(--view);height:min(100dvh,calc(var(--view)*.59))
+ }
+ .in-match #pad{
+   --gap:clamp(4px,.9vw,9px);
+   position:absolute;inset:0 calc(-1 * var(--rail));display:flex;align-items:center;justify-content:space-between;
+   z-index:4;touch-action:none;pointer-events:none;user-select:none;-webkit-touch-callout:none
+ }
+ #pad button{
+   position:relative;display:grid;place-items:center;pointer-events:auto;touch-action:none;
+   color:white;font:normal min(4.2dvh,2.55vw,24px)/1 Pixel,sans-serif;white-space:nowrap;
+   text-shadow:1px 2px #0a1037;outline:none
+ }
+ #pad .actions{
+   width:var(--rail);padding-inline:var(--gap);display:grid;gap:var(--gap);
+   grid-template-columns:repeat(2,minmax(0,1fr))
+ }
+ #pad .actions button{
+   --shade:#46479a;--deep:#1c245b;--trim:#909ee5;
+   aspect-ratio:1;border-radius:29%;border:2px solid var(--trim);
+   background:linear-gradient(180deg,var(--shade),var(--deep));
+   box-shadow:inset 0 2px #ffffff26, inset 0 -4px #08082670,0 4px #030319;
+ }
+ #pad .actions .skill{--shade:#713aa1;--deep:#372064;--trim:#d6a2ff}
+ #pad .actions .model{--shade:#a1496a;--deep:#561e51;--trim:#ffacc6}
+ #pad .actions .crouch,#pad .actions .jump{--shade:#1a6c98;--deep:#152e5b;--trim:#6dedff}
+ #pad .actions .summon{
+   position:absolute;left:var(--gap);top:6%;width:calc(var(--rail) - 2 * var(--gap));
+   aspect-ratio:2;border-radius:12px;--shade:#c5502e;--deep:#7d2633;--trim:#ffd45a;color:#fff5a8
+ }
+ #pad .actions button.pressed{
+   background:var(--trim);color:#0a1239;text-shadow:none;
+   box-shadow:inset 0 4px #08082654,0 0 9px var(--trim)
+ }
+ #pad .stick{
+   --sx:0;--sy:0;
+   width:calc(var(--rail) - var(--gap));aspect-ratio:1;margin-left:calc(.5 * var(--gap));
+   top:13%;position:relative;border-radius:50%;pointer-events:auto;touch-action:none;
+   background:radial-gradient(circle,#050623 31%,#141844 32%,#242d64 61%,#090d34 62%);
+   box-shadow:inset 0 0 0 2px #788ed7,inset 0 0 0 6px #151d4a,0 4px #02021b
+ }
+ #pad .stick i{
+   position:absolute;left:33%;top:33%;width:34%;height:34%;border-radius:50%;
+   transform:translate(calc(var(--sx)*38%),calc(var(--sy)*38%));
+   background:radial-gradient(circle at 45% 28%,#e1faff 0 6%,#74daff 9%,#3452af 70%);
+   box-shadow:inset 0 0 0 2px #a1e3fa,0 3px 5px #02032299;pointer-events:none
+ }
+ #pad .stick button{
+   position:absolute;transform:translate(-50%,-50%);width:30%;height:30%;
+   font:900 min(3.2vw,5.5dvh,28px)/1 system-ui,sans-serif;color:#bcdbff
+ }
+ #pad .stick .left{left:16%;top:50%}
+ #pad .stick .right{left:84%;top:50%}
+ #pad .stick .north{left:50%;top:16%}
+ #pad .stick .south{left:50%;top:84%}
+ #pad .stick button.pressed{color:#fff672;text-shadow:0 0 6px #ffd63e}
+}
+@media (pointer:coarse) and (max-aspect-ratio:4/3),(max-width:740px) and (max-aspect-ratio:4/3){
+ .in-match #cab:not(.upright){
+   --deck:min(46vw,42dvh);--view:min(99vw,calc((100dvh - var(--deck))*1.66));
+   top:calc(var(--deck)*-.5)
+ }
+ .in-match #pad{inset:100% 2% auto;height:var(--deck);--gap:clamp(4px,1.25vw,10px)}
+ .in-match #cab.upright #pad{inset:auto 2% 2%;height:37%}
+ #pad .stick{width:40%;top:0}
+ #pad .stick button{font-size:min(7vw,4dvh,42px)}
+ #pad .actions{width:56%;padding:0;grid-template-columns:repeat(4,minmax(0,1fr))}
+ #pad button{font-size:min(4.2vw,2.65dvh,26px)}
+ #pad .actions .summon{
+   position:relative;grid-column:span 2;left:auto;top:auto;width:100%;aspect-ratio:auto
+ }
+}
+@media (orientation:portrait){
+ #rotate{display:block}
+ .in-match #rotate{display:none}
+}
+</style>
+</head>
+<body>
+<main id="cab" aria-label="AGI 格斗">
+<canvas width="1280" height="720" aria-label="AGI 格斗 · AGI FIGHTER"></canvas>
+<div id="buttons" aria-label="游戏操作"></div>
+<div id="loading">AGI FIGHTER</div>
+<div id="pad"></div>
+</main>
+<div id="rotate">横屏体验更佳</div>
+<img hidden alt="" id="keyart" src="__DATA(title.png)__">
+<!--
+《AGI格斗》为虚构同人格斗游戏，招式和台词为游戏创作。
+根据随附参考索引，模型拟人角色的像素改编沿用 CC BY-NC-SA 4.0
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+GPT、Claude、Gemini、DeepSeek、Kimi、GLM、MiniMax 原设计 · ZipZipPipe
+https://www.pixiv.net/artworks/148186519
+混元原设计 · ZipZipPipe https://www.pixiv.net/artworks/150718881
+MiMo 原设计 · 甶丶 https://github.com/shuaizenge/ai-girls
+游戏内插画与图集使用内置 ImageGen 制作。完整来源和改编说明见源码包 assets/references/MANIFEST.md。
+-->
+<!-- LICENSES -->
+<!-- ATLAS-SOUND -->
+    <!-- ATLAS -->
+<script>/*__GAME__*/</script>
+</body>
+</html>

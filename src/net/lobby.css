@@ -1,0 +1,213 @@
+#arena {
+  width: min(92vw, 520px);
+  max-width: 100%;
+  max-height: 94dvh;
+  color: #fff;
+  padding: 0;
+  font:
+    normal clamp(16px, 2.9dvh, 20px)/1.4 Pixel,
+    sans-serif;
+  background: #080b25;
+  border: 3px solid #84dbff;
+  outline: 4px solid #070923;
+  box-shadow:
+    0 0 60px #2551ce85,
+    inset 0 0 0 5px #1d3982;
+}
+#arena::backdrop {
+  background: #03031cc2;
+}
+#arena section {
+  margin: 6px;
+  padding: clamp(10px, 3.8dvh, 29px) clamp(16px, 4vw, 35px);
+  background: linear-gradient(160deg, #1e3161 0%, #0c1135 47%, #090b23 100%);
+}
+#arena,
+#arena * {
+  touch-action: manipulation;
+}
+#arena section,
+#arena {
+  touch-action: pan-y;
+}
+#arena header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: 13px Arcade;
+  color: #68edff;
+}
+#arena .bars {
+  display: inline-flex;
+  align-items: end;
+  gap: 3px;
+  margin: 0 12px 0 0;
+}
+#arena i {
+  display: inline-block;
+  width: 5px;
+  background: #64efff;
+  height: 8px;
+}
+#arena i + i {
+  height: 13px;
+}
+#arena i + i + i {
+  height: 18px;
+}
+#arena h2 {
+  font-size: clamp(27px, 5dvh, 40px);
+  margin: 2px 0 0.65em;
+  letter-spacing: 0.05em;
+  text-shadow: 3px 3px #223375;
+}
+#arena p {
+  font-size: max(0.88em, 16px);
+  color: #bccbee;
+  margin: 1.3em 0 0.1em;
+  line-height: 1.6;
+}
+#arena button,
+#arena a,
+#arena input {
+  display: block;
+  position: relative;
+  width: 100%;
+  min-height: 2.7em;
+  box-sizing: border-box;
+  font: inherit;
+  letter-spacing: 0.05em;
+  text-decoration: none;
+  text-align: center;
+  color: #fff;
+  background: #1f396c;
+  border: 2px solid #7caeed;
+  box-shadow: inset 0 -4px #112444;
+}
+#arena button:hover,
+#arena a:hover {
+  filter: brightness(1.14);
+}
+#arena .go {
+  color: #170e32;
+  background: linear-gradient(#ffec74, #ffb529);
+  border-color: #fff5ae;
+  box-shadow: inset 0 -5px #d47414;
+  font-weight: 700;
+  font-size: 1.16em;
+  display: grid;
+  place-items: center;
+}
+#arena .plain {
+  color: #bad4ff;
+  border: none;
+  box-shadow: none;
+  background: none;
+  margin-top: 0.5em;
+}
+#arena #close-room {
+  width: 38px;
+  min-height: 36px;
+  font: 24px/30px sans-serif;
+  text-align: center;
+}
+#arena input {
+  user-select: text;
+  -webkit-user-select: text;
+  min-width: 0;
+  font: 700 1.07em/1.5 monospace;
+  background: #060822;
+  border-color: #546692;
+  box-shadow: none;
+}
+#arena input::placeholder {
+  font: normal 18px Pixel;
+  color: #97aacf;
+}
+#arena input:focus,
+#arena button:focus-visible,
+#arena a:focus-visible {
+  outline: 2px solid #83ffff;
+  outline-offset: 3px;
+}
+#arena form {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 12px;
+}
+#arena form button {
+  font-size: 1em;
+}
+#arena .or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #c5d7ff;
+  margin: 1.05em auto;
+}
+#arena .or:before,
+#arena .or:after {
+  content: '';
+  background: #485684;
+  height: 2px;
+  flex: 1;
+}
+#arena #arena-msg:not(:empty) {
+  margin: 0 0 1em;
+  color: #ff9e9a;
+}
+#arena #arena-msg.good,
+#arena .good {
+  color: #73ffe4;
+}
+#arena .ticket {
+  background: #05071e;
+  border: 2px dashed #667ed2;
+  text-align: center;
+  display: grid;
+  gap: 10px;
+  padding: 0.8em 0;
+  margin: 1em 0;
+  color: #adcbff;
+}
+#arena strong {
+  font: clamp(19px, 6.4vw, 35px) Arcade;
+  color: #fff;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#arena #room-url {
+  margin-top: 1em;
+  font-size: 16px;
+}
+#arena input[hidden] {
+  display: none;
+}
+#arena #copy-msg {
+  margin-top: 1em;
+  font-size: max(0.9em, 16px);
+}
+#arena #resume-room {
+  margin-top: 1em;
+}
+@media (max-height: 510px) {
+  #arena section {
+    padding: 8px 19px;
+  }
+  #arena .or,
+  #arena .ticket,
+  #arena h2,
+  #arena p,
+  #arena #copy-msg {
+    margin: 0.44em 0;
+  }
+  #arena header {
+    float: right;
+  }
+  #arena header > div {
+    display: none;
+  }
+  #arena h2 {
+    margin-top: 0;
+  }
+}

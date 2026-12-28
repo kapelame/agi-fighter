@@ -1,0 +1,132 @@
+import { samplePose, type Motion } from './choreography.ts'
+import { portrait, sprite, stamp } from './atlas'
+type Ctx = CanvasRenderingContext2D
+const skin = [
+  ['#984839', '#d57147', '#f79c64', '#ffc68a', '#ffdda6', '#fff4d2'],
+  ['#843a36', '#bb5840', '#ea8651', '#ffb16b', '#ffd192', '#ffefc1'],
+  ['#753438', '#b65239', '#d97845', '#f5a564', '#ffc380', '#ffe6ab'],
+  ['#89403a', '#bc5b41', '#e88853', '#ffb675', '#ffce98', '#fff6d5'],
+  ['#934350', '#c75f4e', '#ef885f', '#ffb880', '#ffd7a4', '#fff5da'],
+  ['#8f3a38', '#be593e', '#ec7e4b', '#ffae64', '#ffcb84', '#ffeba9'],
+  ['#91403f', '#c25a42', '#ec8653', '#ffb76c', '#ffd28c', '#ffefc0'],
+  ['#984048', '#ce6550', '#f49063', '#ffba86', '#ffdaa4', '#fff1d6'],
+  ['#ac4050', '#da665b', '#ff9380', '#ffc3a2', '#ffdfbc', '#fff6dc'],
+]
+const coats = [
+  ['#182444', '#233971', '#36549a', '#507bc3', '#77afe2', '#beefff'],
+  ['#161731', '#1a2450', '#293969', '#415787', '#648bcc', '#9dccff'],
+  ['#111734', '#182956', '#273f75', '#3d5d9a', '#517dc2', '#99d0ff'],
+  ['#22243a', '#393e59', '#55607e', '#808da9', '#a4b2ca', '#d8e2f1'],
+  ['#19142b', '#22203c', '#2e3150', '#464c6c', '#676f96', '#bcbde9'],
+  ['#12142a', '#191d31', '#272b40', '#3b4561', '#506986', '#86a8be'],
+  ['#121329', '#1c1c39', '#272949', '#3a3a60', '#565475', '#9c9dbd'],
+  ['#263865', '#415c99', '#6d95cd', '#99c2ed', '#c7eaff', '#f8ffff'],
+  ['#6c3841', '#ae6350', '#d39668', '#fac58b', '#ffe0a9', '#fff4d6'],
+]
+const trousers = [
+  ['#141c41', '#202e55', '#244980', '#3565a8', '#5087ca', '#7eb4de'],
+  ['#14142e', '#1b2142', '#25305b', '#354172', '#506695', '#a5c4f8'],
+  ['#151433', '#1c244c', '#243560', '#364f83', '#4f70b4', '#6da5de'],
+  ['#1f213a', '#31334e', '#474d6b', '#68728d', '#9096b5', '#cbd3f6'],
+  ['#111223', '#1d182f', '#26233e', '#34334e', '#4e5270', '#929ab6'],
+  ['#12132c', '#1c1f38', '#2b2f48', '#3b425b', '#565f7f', '#929bb0'],
+  ['#131229', '#1f1b35', '#292642', '#3b3655', '#565172', '#827c9f'],
+  ['#141c34', '#1f2943', '#2d3d62', '#475b83', '#667da9', '#97b6d7'],
+  ['#1e1629', '#332032', '#492f44', '#674457', '#a46664', '#e2896f'],
+]
+const hairs = [
+  ['#241329', '#402138', '#65303b', '#90473c', '#cb754f', '#f9ad72'],
+  ['#1f1125', '#391c2d', '#502437', '#783737', '#a5583d', '#dc8150'],
+  ...Array.from({ length: 7 }, () => ['#151328', '#1c1b36', '#2e304c', '#4b5070', '#64749b', '#aac4e8']),
+]
+hairs[5] = ['#131227', '#1a1930', '#272946', '#434a65', '#687091', '#b1bddd']
+hairs[8] = ['#1a1028', '#2b1a33', '#45263e', '#764357', '#a15f5d', '#ecac84']
+export const fighterPalettes = coats.map((coat, i) => ({
+  coat,
+  trousers: trousers[i],
+  skin: skin[i],
+  hair: hairs[i],
+}))
+
+// Atlas order: stance, step, leap, dash, jab, cross, shin kick, roundhouse,
+// low block, recoil, cast, victory, second stance, guard, crouch, KO.
+const postures = [1, 0.99, 0.79, 0.83, 0.99, 0.95, 0.98, 1, 0.725, 0.98, 0.95, 1.05, 0.994, 0.971, 0.739, 1]
+const pivot = [0.5, 0.5, 0.49, 0.42, 0.395, 0.38, 0.295, 0.29, 0.46, 0.57, 0.425, 0.5, 0.5, 0.5, 0.46, 0.5]
+const faceX = [0.55, 0.53, 0.52, 0.5, 0.51, 0.54, 0.52, 0.51, 0.47]
+const scales = [1, 1, 0.98, 0.99, 1, 1, 0.98, 0.99, 0.98]
+// Calibrate the new poses against the standing head size. In particular a
+// crouch, a diving shoulder and a flying kick do not fill a standing box.
+const ratio = [
+  [0.943, 0.98, 1, 0.87, 0.98, 0.98, 0.98, 0.98, 1.02, 0.98, 0.87, 0.96],
+  [1, 0.98, 1, 0.87, 0.96, 0.96, 0.96, 0.96, 1, 0.99, 1, 1],
+  [0.92, 0.99, 1, 0.87, 0.92, 0.94, 0.94, 0.95, 1, 0.85, 1, 0.76],
+  [0.94, 0.98, 1, 0.89, 0.98, 0.98, 0.9, 0.96, 1, 0.75, 1, 0.8],
+  [0.9, 0.99, 1, 0.88, 0.96, 0.95, 0.98, 0.97, 1, 0.95, 1.02, 0.92],
+  [0.95, 0.97, 1, 0.91, 0.98, 0.95, 0.98, 0.99, 1, 0.98, 0.84, 0.86],
+  [1, 0.98, 1, 0.9, 0.95, 0.95, 0.95, 0.96, 1.03, 1, 1, 0.96],
+  [0.93, 0.99, 1, 0.91, 0.96, 0.93, 0.9, 0.93, 1.02, 1, 0.95, 0.96],
+  [1, 0.99, 1, 0.87, 0.97, 0.94, 0.84, 0.95, 1.02, 0.69, 0.69, 0.78],
+]
+// Anchor at the planted leg instead of the bounding box centre.
+const base = [0.5, 0.45, 0.5, 0.46, 0.5, 0.46, 0.405, 0.5, 0.39, 0.3, 0.5, 0.43]
+const anchor: Record<number, number[]> = {
+  22: [0.43, 0.43, 0.42, 0.45, 0.43, 0.42, 0.44, 0.45, 0.39],
+  25: [0.26, 0.2, 0.3, 0.31, 0.32, 0.24, 0.29, 0.4, 0.35],
+  26: [0.5, 0.45, 0.43, 0.49, 0.48, 0.48, 0.47, 0.5, 0.56],
+  27: [0.43, 0.44, 0.44, 0.44, 0.47, 0.43, 0.46, 0.43, 0.4],
+}
+export function drawFighter(
+  c: Ctx,
+  id: number,
+  x: number,
+  y: number,
+  height: number,
+  dir: number,
+  pose: string,
+  frame: number,
+  phase = 0.45,
+  shift = 0,
+  motion?: Motion,
+) {
+  const { cel: k, dx, dy } = samplePose(id, pose, frame, phase, motion)
+  const cell =
+    k < 12
+      ? sprite('f' + id, k)
+      : k < 16
+        ? sprite('e' + Math.floor(id / 3), (id % 3) * 4 + k - 12)
+        : sprite('m' + id, k - 16)
+  const h0 = height * scales[id]
+  const h = h0 * (k < 16 ? postures[k] : ratio[id][k - 16])
+  const foot = k < 16 ? pivot[k] : (anchor[k]?.[id] ?? base[k - 16])
+  c.save()
+  c.translate(Math.round(x), Math.round(y))
+  c.scale(dir < 0 ? -1 : 1, 1)
+  c.imageSmoothingEnabled = false
+  // Anticipation, weight transfer and follow-through are timed to the hitbox.
+  if (k === 15) {
+    const w = Math.round(h0 * 1.09),
+      h = Math.round((w * cell.height) / cell.width)
+    const mid = Math.max(w * 0.5 + 8, Math.min(1272 - w * 0.5, x + shift)) - shift
+    c.drawImage(cell, Math.round((mid - x) * dir - w / 2), -h, w, h)
+    c.restore()
+    return
+  } else if (pose === 'ko') {
+    const u = Math.max(0, Math.min(1, (phase - 0.1) / 0.85)),
+      a = u * u * (3 - 2 * u) * Math.PI * 0.46
+    c.translate(Math.round(0.5 * h * Math.sin(a)), -Math.round(0.43 * h * Math.sin(a)))
+    c.rotate(-a)
+  } else if (pose === 'idle' && !motion?.landing) {
+    // Small shift of weight about the planted foot.
+    c.rotate(dx * 0.004)
+  } else if (pose === 'jump') {
+    c.rotate((phase - 0.5) * 0.19)
+  } else if (pose === 'hit' && !motion?.grounded) {
+    c.rotate(-Math.min(0.19, frame * 0.018))
+  }
+  const unit = height / 248
+  stamp(c, cell, dx * unit, dy * unit, h, foot)
+  c.restore()
+}
+export function drawFace(c: Ctx, id: number, x: number, y: number, size: number, dir = 1) {
+  portrait(c, sprite('f' + id, 0), x, y, size, dir, faceX[id], 0.456, -0.012)
+}

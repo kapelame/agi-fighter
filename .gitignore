@@ -1,0 +1,16 @@
+node_modules/
+dist/
+index.html
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.dat
+*.wav
+*.sqlite*
+credentials*
+.openai/
+.DS_Store
+assets/references/fighters/
+assets/references/summons/

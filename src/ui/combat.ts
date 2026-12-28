@@ -1,0 +1,376 @@
+import {
+  c,
+  rect,
+  poly,
+  en,
+  txt,
+  ice,
+  rose,
+  yellow,
+  white,
+  ink,
+  grad,
+  key,
+  box,
+  shadow,
+  lines,
+  star,
+  vignette,
+} from './draw'
+import { styleNames } from '../art/choreography'
+import { drawFighter } from '../art/fighters'
+import { drawModelFighter } from '../art/model-fighter'
+import { hud } from './fight-hud'
+import { drawSummonFace, drawSummon } from '../art/summons'
+import { drawStage } from '../art/stages'
+import { drawEffects } from '../art/effects'
+import type { Battle, Player } from '../engine/battle'
+import { summons } from '../data/summons'
+import { levels, stages } from './select'
+export const dummyNames = ['待机', '防御', 'AI 对练']
+export const sideName = (b: Battle, i: number) =>
+  b.mates ? (i ? '红队' : '蓝队') : i === 0 ? '1P' : b.mode === 'vs' ? '2P' : 'CPU'
+
+type Correction = { x: number; y: number; z?: number }
+type Actor = { p: Player; x: number; y: number; ground: number; h: number; local: boolean }
+
+// Depth determines contact with the floor. Airborne height and network
+// interpolation must never change the order in which feet meet the floor.
+function project(b: Battle, seat?: number, offset?: Correction): Actor[] {
+  const actors: Actor[] = []
+  for (const fighter of b.roster) {
+    if (fighter.fallen) continue
+    for (const p of fighter.ally ? [fighter, fighter.ally] : [fighter]) {
+      const delta = seat !== undefined && p.pilot === 1 - seat ? offset : undefined
+      const ground = Math.round(526 + p.z + (delta?.z ?? 0))
+      actors.push({
+        p,
+        ground,
+        x: Math.round(p.x + (delta?.x ?? 0)),
+        y: Math.round(ground + p.y - 590 + (delta?.y ?? 0)),
+        h: p.model ? 188 : b.mates ? 215 : 248,
+        local: p.pilot !== undefined && (seat === undefined || p.pilot === seat),
+      })
+    }
+  }
+  return actors.sort((a, b) => a.ground - b.ground || Number(!!a.p.move) - Number(!!b.p.move))
+}
+
+function footprint({ p, x, y, ground, h, local }: Actor) {
+  const width = Math.round(h * 0.36 - Math.min(35, Math.max(0, ground - y) * 0.16))
+  shadow(x, ground, width)
+  if (!p.hp) return
+  const col = p.index ? rose : ice
+  c.save()
+  c.translate(x, ground)
+  c.beginPath()
+  c.ellipse(0, 0, width, Math.round(width * 0.19), 0, 0, 2 * Math.PI)
+  c.strokeStyle = '#070625a8'
+  c.lineWidth = local ? 6 : 4
+  c.stroke()
+  if (p.model) c.setLineDash([10, 6])
+  c.strokeStyle = col + (local ? 'ff' : 'c0')
+  c.lineWidth = local ? 3 : 2
+  c.stroke()
+  if (local) {
+    const y = Math.round(width * 0.19)
+    poly([-9, y + 6, 0, y - 2, 9, y + 6], ink)
+    poly([-6, y + 5, 0, y, 6, y + 5], white)
+  }
+  c.restore()
+}
+
+// Give pilot arrows priority. When two partners cross or a gauge would cover
+// a face, place the second gauge at its actor's feet instead.
+function markers(actors: Actor[], showPilots: boolean) {
+  const occupied = actors.map(({ x, y, h }) => ({ x, y: y - h + 52, w: 49, h: 54 }))
+  const free = (x: number, y: number, w: number, h: number) =>
+    !occupied.some((r) => Math.abs(r.x - x) < r.w + w && Math.abs(r.y - y) < r.h + h)
+  if (showPilots) {
+    for (const { p, x, y, h, local } of actors) {
+      if (p.model || !p.hp) continue
+      const col = p.index ? rose : ice
+      const anchor = y - h - 36
+      if (anchor < 147) continue
+      const top =
+        [anchor, anchor - 38, anchor - 76].find((t) => t >= 147 && free(x, t, 28, 17)) ??
+        (p.pilot !== undefined ? anchor : undefined)
+      if (top === undefined) continue
+      const pilot = p.pilot === undefined ? 'CPU' : p.pilot + 1 + 'P'
+      box(x - 28, top - 14, 56, 26, ink, 5)
+      if (local) box(x - 25, top - 11, 50, 20, col, 3)
+      en(pilot, x, top, 13, local ? ink : col, 'center', 44)
+      poly([x - 9, top + 12, x + 9, top + 12, x, top + 21], col)
+      occupied.push({ x, y: top, w: 28, h: 20 })
+    }
+  }
+  for (const { p, x, y, h } of actors) {
+    if (!p.model || !p.hp) continue
+    const col = p.index ? rose : ice
+    const left = Math.max(8, Math.min(1180, x - 46))
+    const top = [y - h - 24, y - h - 42, Math.min(604, y + 1), Math.min(586, y - 17)].find(
+      (t) => t >= 146 && free(left + 46, t + 7, 46, 9),
+    )
+    if (top === undefined) continue
+    occupied.push({ x: left + 46, y: top + 7, w: 46, h: 9 })
+    const fill = Math.round((84 * p.hp) / p.maxHp)
+    box(left, top, 92, 14, ink, 3)
+    rect(left + 4, top + 4, 84, 6, '#464064')
+    rect(left + 4, top + 4, fill, 6, col)
+    rect(left + 4, top + 4, fill, 2, '#fff8')
+    for (let i = 1; i < 4; i++) rect(left + 3 + i * 21, top + 4, 2, 6, '#0909266c')
+  }
+}
+
+function banner(label: string, y: number, size: number, theme: string[]) {
+  c.save()
+  c.translate(640, y)
+  c.transform(1, -0.04, -0.16, 1, 0, 0)
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.font = size + 'px Arcade'
+  c.strokeStyle = ink
+  c.lineJoin = 'bevel'
+  c.lineWidth = 17
+  c.strokeText(label, 0, 8, 1110)
+  c.strokeText(label, 0, 0, 1110)
+  en(label, 0, 10, size, '#aa1f2f', 'center', 1110)
+  en(label, 0, 0, size, grad(-size * 0.48, size, ...theme), 'center', 1110)
+  c.restore()
+}
+function cutin(b: Battle) {
+  const p = b.caster,
+    a = summons[p.id],
+    t = b.age
+  const d = Math.max(0, 1 - t / 11, 1 - (72 - t) / 10),
+    right = !!p.index,
+    sign = right ? -1 : 1
+  rect(0, 0, 1280, 720, '#010114e8')
+  c.save()
+  c.translate(640, 360)
+  c.transform(1, -0.065, 0, 1, 0, 0)
+  c.translate(-640, -360)
+  c.translate(-Math.round(1360 * d * d * sign), 0)
+  rect(-50, 167, 1380, 386, a.color)
+  rect(-50, 177, 1380, 366, grad(177, 366, ink, a.color, '#241552'))
+  rect(-50, 187, 1380, 345, '#11093388')
+  lines(0, 187, 1280, 345, '#fff1')
+  c.save()
+  c.beginPath()
+  c.rect(-50, 182, 1380, 356)
+  c.clip()
+  for (let j = 0; j < 72; j++) {
+    let y = ((j * j * 5 + 3 * j) % 357) + 182,
+      x = ((t * 47 + j * j * 777) % 1710) - 320
+    rect(right ? 1280 - x : x, y, 120 + (j % 5) * 50, 1 + (j % 5), '#fffa')
+  }
+  c.save()
+  if (right) {
+    c.translate(1280, 0)
+    c.scale(-1, 1)
+  }
+  poly([-10, 172, 679, 172, 535, 548, -10, 548], a.color)
+  poly([-10, 172, 662, 172, 518, 548, -10, 548], ink)
+  c.beginPath()
+  c.moveTo(-10, 172)
+  c.lineTo(653, 172)
+  c.lineTo(509, 548)
+  c.lineTo(-10, 548)
+  c.closePath()
+  c.clip()
+  drawSummonFace(c, p.id, -79 + t * 0.49, 6, 716, 1)
+  c.restore()
+  c.restore()
+  let x = right ? 367 : 913
+  poly([x - 284, 231, x + 313, 231, x + 288, 282, x - 310, 282], ink)
+  en('SUMMON ASSIST', x, 258, 26, a.color, 'center')
+  c.save()
+  c.translate(x, 341)
+  c.transform(1, 0, -0.12, 1, 0, 0)
+  txt(a.name, 0, 0, 72, white, 'center', 614, false, 3, 7)
+  c.restore()
+  box(x - 311, 406, 622, 70, ink, 9)
+  txt(a.title, x, 439, 36, yellow, 'center', 591, false, 2)
+  for (let i = 0; i < 8; i++) star((237 * i + t * 6) % 1260, 190 + i * 41, 4 + (i % 6), white)
+  rect(0, 143, 1280, 6, a.color)
+  rect(0, 564, 1280, 6, a.color)
+  c.restore()
+  if (t < 5 || t > 68) rect(0, 0, 1280, 720, '#fff7')
+}
+export function fight(
+  b: Battle,
+  stage: number,
+  difficulty: number,
+  t: number,
+  seat?: number,
+  remoteOffset?: Correction,
+) {
+  const [a, d] = b.players,
+    ko = b.state === 'ko'
+  c.save()
+  const s = b.shake
+  // Zoom the finish around the pair, easing off for long-distance knockouts.
+  // At a wall, leave enough space for the full airborne and prone silhouettes.
+  const left = Math.min(a.x, d.x),
+    right = Math.max(a.x, d.x)
+  const ease = ko && !b.mates ? Math.min(1, b.age / 32) : 0
+  const size = ease * Math.max(0, Math.min(0.32, 1280 / (right - left + 322) - 1))
+  const focus = (left + right) / 2
+  const shift = Math.round(
+    ease * (right < 880 ? Math.max(0, 160 - left) : left > 400 ? Math.min(0, 1120 - right) : 0),
+  )
+  if (s) {
+    c.translate(-16, -9)
+    c.scale(1.025, 1.025)
+  }
+  c.translate(
+    Math.round(Math.sin(t * 2.03) * s) -
+      Math.round(Math.max(0, Math.min(1280 * size, focus * (1 + size) - 640))),
+    Math.round(Math.cos(t * 3) * s * 0.76) - Math.round(559 * size),
+  )
+  c.scale(1 + size, 1 + size)
+  const combo = Math.max(...b.roster.map((p) => p.combo))
+  drawStage(c, stage, b.tick, b.teamHealth(0), b.teamHealth(1), combo, !!b.mates)
+  c.translate(shift, 0)
+  const actors = project(b, seat, remoteOffset)
+  for (const actor of actors) footprint(actor)
+  drawEffects(c, b, false)
+  for (const [i, actor] of actors.entries()) {
+    const { p, x, y, h, local } = actor
+    c.save()
+    // A friendly CPU or a model crossing the player's lane must leave
+    // their silhouette readable, especially when all eight actors are out.
+    if (!local && (p.model || b.mates) && !ko) {
+      for (let j = 0; j < i; j++) {
+        const back = actors[j]
+        if (!back.local || (!p.model && back.p.index !== p.index)) continue
+        const d = Math.max(Math.abs(back.x - x), Math.abs(back.y - y) * 0.68)
+        c.globalAlpha = Math.min(c.globalAlpha, 0.57 + Math.max(0, d - 26) * 0.008)
+      }
+    }
+    if (p.flash === 4 && b.hitstop === p.freezeAtHit) c.filter = 'brightness(0) invert(1)'
+    else if (p.flash > 1) c.filter = 'brightness(' + (1 + 0.15 * p.flash) + ') saturate(1.3)'
+    if (p.throwAge) {
+      c.translate(x, y - h * 0.43)
+      c.rotate(((-p.dir * (14 - p.throwAge)) / 14) * Math.PI * 2)
+      c.translate(-x, -y + h * 0.43)
+    }
+    if (p.model && ko && p.hp && p.index === b.winner) {
+      drawSummon(c, p.id, x, y, h, p.dir, 'win', b.tick)
+    } else if (p.model) {
+      if (ko) c.globalAlpha *= Math.max(0, 1 - b.age / 24)
+      drawModelFighter(c, p, x, y, h, b.tick)
+    } else drawFighter(c, p.id, x, y, h, p.dir, p.pose, p.frame, p.phase, shift, p)
+    c.restore()
+  }
+  if (!ko) markers(actors, !!b.mates || a.id === d.id || b.tick < 160)
+  drawEffects(c, b, true)
+  c.restore()
+  hud(b, t, stage, seat)
+  if (b.mode === 'training') {
+    box(366, 133, 548, 41, '#090823e6')
+    txt('训练场', 388, 153, 21, yellow)
+    key('T', 478, 154, 30)
+    txt('陪练 · ' + dummyNames[b.dummy], 519, 154, 21, white, 'left', 137)
+    key('R', 689, 154, 30)
+    txt('重置', 729, 154, 21)
+    txt(b.dummy === 2 ? '1P 无限' : '算力无限', 809, 154, 20, ice)
+    if (a.move && a.attack) {
+      const m = a.attack
+      const { startup, active, recovery } = m
+      const u = a.moveAge
+      const state = u < startup ? 0 : u < startup + active ? 1 : 2
+      const col = [ice, yellow, '#c6b6ff'][state]
+      const bind = { lp: 'J', hp: 'K', lk: 'N', hk: 'M', a: 'U', b: 'I', c: 'Y', d: 'L' }[a.move]
+      const action = a.skill?.name ?? styleNames[a.id]['JKNM'.indexOf(bind)]
+      box(484, 179, 312, 40, '#070922eb', 4)
+      key(bind, 495, 197, 28, col)
+      txt(action, 534, 197, 20, white, 'left', 160)
+      txt(
+        state === 0 ? '起手' : state === 1 ? (a.connected ? '命中' : '出招') : '收招',
+        775,
+        197,
+        20,
+        col,
+        'right',
+      )
+      const width = 296 / (startup + active + recovery)
+      rect(492, 214, 296, 3, '#34345a')
+      rect(492, 214, Math.ceil(width * (u + 1)), 3, col)
+      for (const split of [startup, startup + active]) rect(492 + width * split, 213, 2, 5, '#fff')
+    }
+  }
+  const go = b.state === 'fight' && b.mode !== 'training' && b.tick >= 66 && b.tick < 96
+  if (b.state === 'intro' || go) {
+    c.save()
+    c.globalAlpha = Math.min(1, b.tick * 0.14, ((go ? 96 : 71) - b.tick) * 0.1)
+    if (!go) {
+      const mode =
+        seat !== undefined
+          ? '联机对战'
+          : b.teamMode
+            ? { coop: '双人合作', rival: '双人对抗', solo: '电脑队友' }[b.teamMode]
+            : b.mode === 'ai'
+              ? 'AI ' + levels[difficulty]
+              : '本地双人'
+      const message = stages[stage] + '   /   ' + (b.mates ? '2v2 ' : '') + mode
+      box(407, 370, 466, 48, '#060724e8')
+      txt(message, 640, 394, 26, white, 'center', 419)
+    }
+    banner(
+      go ? 'FIGHT!' : 'ROUND ' + b.round,
+      go ? 267 - (b.tick - 66) * 2 : 302,
+      go ? 79 - (b.tick - 66) * 0.45 : 77,
+      go ? ['#fffdbc', yellow, '#ff582e'] : ['#fff', '#94f9ff', '#44a6ff'],
+    )
+    c.restore()
+  }
+  if (ko) {
+    vignette()
+    if (b.age < 6) rect(0, 0, 1280, 720, '#ffd8d8a0')
+    c.save()
+    if (b.time !== 0 && b.winner >= 0) c.translate(ease * (right < 450 ? 248 : left > 830 ? -248 : 0), 0)
+    banner(b.winner < 0 ? 'DRAW' : b.time === 0 ? 'TIME UP!' : 'K.O.!', 309, Math.min(116, 80 + b.age * 3), [
+      '#fff',
+      yellow,
+      '#ff4d1d',
+    ])
+    c.restore()
+  }
+  if (b.state === 'cutin') cutin(b)
+}
+export function victory(b: Battle, stage: number, t: number) {
+  const squad = b.roster.filter((p) => p.index === b.winner)
+  const p = squad.find((fighter) => !fighter.fallen) ?? squad[0]
+  const f = p.data
+  drawStage(c, stage, t, 0, 0)
+  rect(0, 0, 1280, 720, '#030221a9')
+  const x = 353
+  const g = c.createRadialGradient(x, 380, 0, x, 380, 386)
+  g.addColorStop(0, f.color + 'b7')
+  g.addColorStop(1, f.color + '00')
+  rect(0, 0, 780, 720, g)
+  for (let j = 0; j < 75; j++) {
+    const x = (j * 273 + Math.sin(t * 0.03 + j) * 51) % 1280
+    const y = (j * 197 + t * (2 + (j % 4))) % 740
+    rect(x, y, 8, Math.round(9 * Math.cos(t * 0.11 + j)), [ice, yellow, rose, white][j % 4])
+  }
+  shadow(338, 607, 266)
+  if (b.mates) {
+    const teammate = squad.find((other) => other !== p)!
+    drawFighter(c, teammate.id, 465, 585, 338, -1, 'win', t + 8)
+    drawFighter(c, p.id, 207, 613, 373, 1, 'win', t)
+  } else {
+    drawSummon(c, p.id, 458, 572, 432, -1, 'win', t)
+    drawFighter(c, p.id, 217, 613, 373, 1, 'win', t)
+  }
+  c.save()
+  c.translate(307, 0)
+  banner('VICTORY', 158, 73, ['#fff799', yellow, '#ff741a'])
+  c.restore()
+  const names = b.mates ? squad.map((p) => p.data.short).join(' & ') : f.name
+  txt(sideName(b, b.winner) + '  ' + names, 940, 262, 41, white, 'center', 521, false, 2, 4)
+  en(b.wins[0] + ' - ' + b.wins[1], 940, 319, 26, b.winner ? rose : ice, 'center', 309, 3)
+  box(660, 356, 560, 64, '#090929df')
+  txt('“' + f.quote + '”', 940, 388, 27, white, 'center', 540)
+}
