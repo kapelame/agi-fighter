@@ -1,3 +1,5 @@
+import { initMobile, layoutMobile, drawMobile } from './ui/mobile'
+import { showStarCard } from './ui/star'
 import { Lobby } from './net/lobby'
 import { Duel } from './net/duel'
 import { moveList, moveRect } from './ui/movelist'
@@ -354,8 +356,9 @@ function enter() {
   play('confirm')
   chooseMode(cursor)
 }
+let promo = false
 function events(e: KeyboardEvent) {
-  if (lobby.open) return
+  if (promo || lobby.open) return
   if (e.altKey || e.metaKey || e.ctrlKey) return
   const k = e.code
   if (k === 'Tab') return
@@ -449,12 +452,20 @@ function events(e: KeyboardEvent) {
     choose((cursor + dx + dy + n) % n)
   }
 }
+let mobileArena = false
 function wire() {
   buttons()
+  const playing = scene === 'play'
+  mobileArena = layoutMobile(playing, playing && !manual && !listing && !paused, sound.enabled, !!duel)
+  if (mobileArena) {
+    canvas.parentElement!.classList.remove('upright')
+    return
+  }
   layoutTall(listing ? 'list' : scene, manual, paused, select.mode)
 }
 function buttons() {
   layer.replaceChildren()
+  document.getElementById('github-star')!.hidden = scene !== 'home' || manual || promo
   hover = ''
   document.body.classList.toggle('in-match', scene === 'play' && !paused && !manual && !listing)
   canvas.setAttribute(
@@ -692,14 +703,16 @@ function draw() {
         txt('等待对手同步…', 640, 302, 28, white, 'center')
       }
     }
-    if (b.state !== 'cutin') {
+    if (!mobileArena && b.state !== 'cutin') {
       box(558, 612, 164, 42, hover === 'moves' ? '#313979' : '#050620d9', 5)
       key('C', 577, 634, 32)
       txt('出招表', 623, 633, 23, white)
     }
-    tool('pad', 553, 652, hover === 'help')
-    tool(duel ? 'back' : 'pause', 617, 652, hover === 'pause')
-    tool(sound.enabled ? 'volume' : 'mute', 680, 652, hover === 'sound')
+    if (!mobileArena) {
+      tool('pad', 553, 652, hover === 'help')
+      tool(duel ? 'back' : 'pause', 617, 652, hover === 'pause')
+      tool(sound.enabled ? 'volume' : 'mute', 680, 652, hover === 'sound')
+    } else drawMobile(b, duel?.link.side)
     voices.draw(c)
     if (paused) options(cursor, true, tick)
   } else {
@@ -729,7 +742,7 @@ function draw() {
     txt(toast, 640, 32, 21, white, 'center')
   }
   c.restore()
-  drawTall(tick, cursor)
+  if (!mobileArena) drawTall(tick, cursor)
 }
 function step() {
   tick++
@@ -780,10 +793,17 @@ async function boot() {
     if (!duel && scene === 'play' && !paused && !manual && !listing) pause()
   })
   document.addEventListener('contextmenu', (e) => e.preventDefault())
+  initMobile(() => controls.clear(), wire)
   controls.touch(unlock)
   initTall(wire)
   wire()
-  lobby.invite()
+  if (!lobby.invite() && !location.hash.startsWith('#room=')) {
+    promo = true
+    showStarCard(() => {
+      promo = false
+      wire()
+    })
+  }
   window.addEventListener('hashchange', () => {
     if (!duel && scene === 'home') lobby.invite()
   })

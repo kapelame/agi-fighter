@@ -235,9 +235,21 @@ export function fight(
   const actors = project(b, seat, remoteOffset)
   for (const actor of actors) footprint(actor)
   drawEffects(c, b, false)
+  const mobile = document.body.classList.contains('mobile-fight')
+  const aspect = mobile
+    ? Math.max(
+        0.79,
+        Math.min(1.25, ((16 / 9) * Math.min(innerHeight, innerWidth)) / Math.max(innerHeight, innerWidth)),
+      )
+    : 1
   for (const [i, actor] of actors.entries()) {
     const { p, x, y, h, local } = actor
     c.save()
+    if (aspect !== 1) {
+      c.translate(x, y)
+      c.scale(aspect, 1)
+      c.translate(-x, -y)
+    }
     // A friendly CPU or a model crossing the player's lane must leave
     // their silhouette readable, especially when all eight actors are out.
     if (!local && (p.model || b.mates) && !ko) {

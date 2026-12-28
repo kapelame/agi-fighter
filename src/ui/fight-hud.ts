@@ -183,7 +183,7 @@ const colors = [
   ['#d29aff', '#6846e0', '#331c57'],
   ['#ff799f', '#c13385', '#51173e'],
 ]
-const skills: Record<Special['technique'], [string, keyof typeof glyphs]> = {
+export const skills: Record<Special['technique'], [string, keyof typeof glyphs]> = {
   funding: ['融资弹', 'shot'],
   uppercut: ['升龙', 'fist'],
   agree: ['附和', 'sound'],
@@ -222,7 +222,7 @@ const skills: Record<Special['technique'], [string, keyof typeof glyphs]> = {
   decode: ['预测斩', 'star'],
 }
 const icons = new Map<string, HTMLCanvasElement>()
-function icon(shape: keyof typeof glyphs, slot: number) {
+export function icon(shape: keyof typeof glyphs, slot: number) {
   const id = shape + slot
   const existing = icons.get(id)
   if (existing) return existing
@@ -295,6 +295,7 @@ function energy(
   lane = p.index,
   tag = '',
 ) {
+  if (document.body.classList.contains("mobile-fight")) return
   const mirror = !!lane
   const ally = (p.ally?.hp ?? 0) > 0
   const retiring = p.ally?.pose === 'ko'
@@ -340,7 +341,7 @@ function energy(
 // The large cinematic portraits contain single-pixel highlights. Downsample
 // once to avoid aliasing when those portraits are used as tiny life badges.
 const badges = new Map<number, HTMLCanvasElement>()
-function badge(id: number) {
+export function badge(id: number) {
   const cached = badges.get(id)
   if (cached) return cached
   const image = document.createElement('canvas')

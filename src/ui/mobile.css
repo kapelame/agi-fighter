@@ -1,0 +1,379 @@
+/* The game and both thumbs share a single local coordinate system. Portrait
+   lock rotates the entire cabinet, so it also works in embedded browsers. */
+body {
+  overscroll-behavior: none;
+}
+#cab.mobile-arena {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  overflow: hidden;
+  --safeL: env(safe-area-inset-left, 0px);
+  --safeR: env(safe-area-inset-right, 0px);
+  --safeB: env(safe-area-inset-bottom, 0px);
+  --w: 100vw;
+  --h: 100vh;
+  --h: 100dvh;
+  --u: min(calc(var(--w) * 0.00127), calc(var(--h) * 0.00258), 1.5px);
+  --bottom: max(calc(var(--safeB) * 0.65), calc(6 * var(--u)));
+  --middle: calc(47% - 0.6 * var(--safeR));
+  width: var(--w);
+  height: var(--h);
+}
+#cab.mobile-arena.turned {
+  transform: translate(-50%, -50%) rotate(90deg);
+  --w: 100vh;
+  --w: 100dvh;
+  --h: 100vw;
+  --safeL: env(safe-area-inset-top, 0px);
+  --safeR: env(safe-area-inset-bottom, 0px);
+  --safeB: env(safe-area-inset-left, 0px);
+}
+.mobile-arena #portrait,
+.mobile-arena ~ #rotate {
+  display: none;
+}
+.mobile-arena > canvas:first-child {
+  display: block;
+}
+.mobile-fight #pad {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+#pad .field {
+  position: absolute;
+  top: 30%;
+  left: 0;
+  bottom: 0;
+  width: calc(var(--middle) - 100 * var(--u));
+  pointer-events: auto;
+}
+#pad .stick {
+  --sx: 0px;
+  --sy: 0px;
+  --ox: 0px;
+  --oy: 0px;
+  pointer-events: none;
+  position: absolute;
+  bottom: calc(var(--bottom) + var(--u) * 26);
+  left: calc(var(--safeL) + var(--u) * 48);
+  width: calc(146 * var(--u));
+  aspect-ratio: 1;
+  transform: translate(var(--ox), var(--oy));
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    #8ee9ff28 0 30%,
+    #08215650 31% 53%,
+    #86cfff45 54% 55%,
+    #0616366b 56% 100%
+  );
+  border: 2px solid #beeaffad;
+  box-shadow:
+    0 0 0 4px #090f345e,
+    inset 0 0 16px #6fbfff4f;
+}
+#pad .stick:before,
+#pad .stick:after {
+  content: '';
+  position: absolute;
+  inset: 5%;
+  background: #c8efffe3;
+  clip-path: polygon(50% 0, 57% 8%, 43% 8%, 50% 0, 50% 92%, 57% 92%, 50% 100%, 43% 92%, 50% 92%);
+}
+#pad .stick:after {
+  transform: rotate(90deg);
+}
+#pad .stick i {
+  position: absolute;
+  z-index: 1;
+  inset: 29%;
+  border-radius: 50%;
+  transform: translate(var(--sx), var(--sy));
+  background: radial-gradient(circle at 38% 18%, #d5feffcf, #53c2fed6 31%, #286396bf 70%, #132765e0);
+  box-shadow:
+    0 0 0 4px #3ea6ed40,
+    0 4px 9px #0418399e,
+    inset 0 -3px 5px #0433709e;
+  border: 2px solid #c0f9ff;
+}
+#pad .stick:not(.dragging) i {
+  transition: transform 85ms ease-out;
+}
+#pad .stick.moving em {
+  position: absolute;
+  inset: -6%;
+  transform: rotate(var(--angle));
+  border-radius: 50%;
+  background: conic-gradient(from 60deg, transparent, #78f1ff 29deg, transparent 61deg);
+  mask-image: radial-gradient(circle, transparent 57%, #000 58%);
+}
+#pad .stick.moving {
+  border-color: #6ef2ff;
+  box-shadow:
+    0 0 20px #31dfffa8,
+    inset 0 0 15px #44dfff56;
+}
+#pad .actions {
+  position: absolute;
+  right: var(--safeR);
+  bottom: var(--bottom);
+  width: calc(303 * var(--u));
+  height: calc(246 * var(--u));
+  pointer-events: none;
+}
+#pad button {
+  --ring: #b2e1ff;
+  --base: #345388;
+  --fill: 360deg;
+  right: calc((var(--x) - 0.5 * var(--d)) * var(--u));
+  bottom: calc((var(--y) - 0.5 * var(--d)) * var(--u));
+  width: calc(var(--d) * var(--u));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #142356bb;
+  background: radial-gradient(
+    circle at 50% 28%,
+    color-mix(in srgb, var(--base) 65%, transparent),
+    #06102ac9 85%
+  );
+  color: var(--ring);
+  pointer-events: auto;
+  touch-action: none;
+  overflow: visible;
+  border: 1px solid #0c133e;
+  box-shadow:
+    0 1px 3px #030918bb,
+    inset 0 0 9px #b6e5ff44;
+  font:
+    normal calc(13 * var(--u))/1 Pixel,
+    sans-serif;
+  opacity: 0.87;
+}
+#pad button:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: max(1.6px, calc(2 * var(--u)));
+  background: conic-gradient(var(--ring) var(--fill), #6390ba63 0);
+  -webkit-mask:
+    linear-gradient(white 0 0) content-box,
+    linear-gradient(white 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+#pad .main {
+  --base: #256eb6;
+  --ring: #a9faff;
+  font-size: calc(16 * var(--u));
+  border-width: 2px;
+}
+#pad .fierce {
+  --base: #6c5499;
+  --ring: #ffbf82;
+}
+#pad .mobility {
+  --base: #12669e;
+  --ring: #72f9ff;
+}
+#pad .s0 {
+  --ring: #40e7ff;
+  --base: #128ab6;
+}
+#pad .s1 {
+  --ring: #ffac73;
+  --base: #bc3b19;
+}
+#pad .s2 {
+  --ring: #c199ff;
+  --base: #6c33b6;
+}
+#pad .s3 {
+  --ring: #ff81cf;
+  --base: #ca3b6e;
+}
+#pad .summon {
+  --ring: #ffda5b;
+  --base: #ae6714;
+}
+#pad .summon.ready {
+  opacity: 1;
+  box-shadow:
+    0 0 13px #ffb82c,
+    inset 0 0 13px #ffc742;
+}
+#pad button i {
+  position: absolute;
+  top: 8%;
+  width: 61%;
+  height: 61%;
+  left: 19.5%;
+  border-radius: 50%;
+  background-size: 100% 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+#pad button svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#pad .special i {
+  inset: 6% 11% auto;
+  width: 78%;
+  height: 78%;
+  background-size: 117%;
+  background-position: center;
+  opacity: 0.9;
+}
+#pad .summon i {
+  inset: 8%;
+  height: 84%;
+  width: 84%;
+}
+#pad button span {
+  position: absolute;
+  bottom: 9%;
+  left: 0;
+  right: 0;
+  color: white;
+  white-space: nowrap;
+  text-shadow:
+    1px 1px 1px #060425,
+    -1px -1px 1px #060425,
+    0 1px 3px #02051b;
+}
+#pad .special span,
+#pad .summon span {
+  bottom: 4%;
+  background: #051333cf;
+  border-radius: 8px;
+  line-height: 1.18;
+}
+#pad .summon span {
+  color: #fff49b;
+}
+#pad button b {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 29%;
+  color: white;
+  font-size: calc(18 * var(--u));
+  text-shadow: 0 1px 3px black;
+}
+#pad .dim i {
+  opacity: 0.49;
+}
+#pad .timed i {
+  opacity: 0.2;
+}
+#pad button.pressed {
+  opacity: 1;
+  background: var(--base);
+  box-shadow:
+    inset 0 0 0 3px #fff,
+    0 0 15px var(--ring);
+  transform: scale(0.92);
+}
+#pad.cinematic .actions,
+#pad.cinematic .field,
+#pad.cinematic .gauges {
+  opacity: 0.15;
+}
+#pad .gauges {
+  position: absolute;
+  display: flex;
+  gap: calc(5 * var(--u));
+  bottom: calc(var(--bottom) + 2 * var(--u));
+  left: var(--middle);
+  transform: translateX(-50%);
+  font-size: calc(13 * var(--u));
+}
+#pad .gauges div {
+  --accent: #6ff5ff;
+  position: relative;
+  color: var(--accent);
+  text-align: center;
+  line-height: calc(18 * var(--u));
+  background: #050b28d4;
+  border-radius: 3px;
+  overflow: hidden;
+  width: calc(94 * var(--u));
+  padding-bottom: calc(4 * var(--u));
+}
+#pad .gauges div + div {
+  --accent: #ff947c;
+}
+#pad .gauges i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: calc(4 * var(--u));
+  background: var(--accent);
+  transform-origin: left;
+}
+#pad .gauges div + div i {
+  transform-origin: right;
+}
+.mobile-fight #buttons .round-tool {
+  position: absolute;
+  top: auto !important;
+  left: calc(var(--middle) + var(--dx) * var(--u)) !important;
+  bottom: calc(var(--bottom) + 29 * var(--u));
+  background: #060c2fa8;
+  border: 1px solid #c3dcff80;
+  color: #e2efff;
+  height: calc(32 * var(--u)) !important;
+  width: calc(35 * var(--u)) !important;
+  border-radius: 7px;
+  font:
+    normal calc(15 * var(--u))/1 Pixel,
+    sans-serif;
+}
+.mobile-fight #buttons .round-tool svg {
+  width: 72%;
+  height: 72%;
+  display: block;
+  margin: auto;
+}
+.mobile-fight #buttons #moves {
+  --dx: -96;
+  width: calc(65 * var(--u)) !important;
+}
+.mobile-fight #buttons #pause {
+  --dx: 21;
+}
+.mobile-fight #buttons #help {
+  --dx: -21;
+}
+.mobile-fight #buttons #sound {
+  --dx: 62;
+}
+.mobile-fight #buttons .round-tool:active {
+  color: #fdfc95;
+  background: #131e56;
+}
+
+#pad button.covered:not(.pressed) {
+  opacity: 0.36;
+}
+#pad .stick.covered:not(.dragging) {
+  opacity: 0.38;
+}
+#pad .stick.covered.dragging {
+  opacity: 0.71;
+}
+#pad button {
+  transition: opacity 0.12s;
+}

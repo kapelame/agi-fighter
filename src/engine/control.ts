@@ -38,17 +38,10 @@ for (const [k, v] of Object.entries({
   p2['Digit' + k] = p2['Numpad' + k] = v
 }
 const movement = new Set(['left', 'right', 'up', 'down', 'north', 'south'])
-const directions = [
-  ['KeyA', '←'],
-  ['KeyD', '→'],
-  ['KeyW', '↑'],
-  ['KeyS', '↓'],
-]
-
 // Offsets normalized to the pad radius. Each cardinal and diagonal gets
 // the same 45° sector. The center releases both axes without lifting.
 export function stickCodes(x: number, y: number) {
-  if (Math.hypot(x, y) < 0.2 || Math.max(Math.abs(x), Math.abs(y)) > 1) return []
+  if (Math.hypot(x, y) < 0.2) return []
   const keys: string[] = []
   const edge = Math.SQRT2 - 1
   if (Math.abs(x) >= Math.abs(y) * edge) keys.push(x < 0 ? 'KeyA' : 'KeyD')
@@ -78,8 +71,7 @@ export class Controls {
       if (!owners.delete(source)) return
       if (!owners.size) {
         held.delete(key)
-        if (cancel)
-          this.pending[seat] = this.pending[seat].filter((p) => p.key !== key || p.source !== source)
+        if (cancel) this.pending[seat] = this.pending[seat].filter((p) => p.key !== key || p.source !== source)
       }
       return
     }
@@ -130,104 +122,105 @@ export class Controls {
     return keys
   }
   touch(unlock: () => void) {
-    const root = document.querySelector<HTMLElement>('#pad')!
-    const stick = document.createElement('div')
-    stick.className = 'stick'
-    stick.setAttribute('role', 'group')
-    stick.setAttribute('aria-label', '拖动摇杆，八向移动')
-    const actions = document.createElement('div')
-    actions.className = 'actions'
-    root.replaceChildren(stick, actions)
-    const buttons = new Map<string, HTMLButtonElement>()
-    const active = new Map<number, string[]>()
-    const keyButton = (parent: HTMLElement, code: string, label: string, group: string) => {
-      const btn = document.createElement('button')
-      btn.type = 'button'
-      btn.tabIndex = -1
-      btn.dataset.code = code
-      btn.className = group
-      btn.textContent = label
-      parent.append(btn)
-      buttons.set(code, btn)
-      return btn
+    const root = document.getElementById('pad')!
+    const field = root.querySelector<HTMLElement>('.field')!
+    const stick = root.querySelector<HTMLElement>('.stick')!
+    const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-code]'))
+    const pressed = new Map<number, string>()
+    let id: number | undefined
+    let held: string[] = []
+    let center = { x: 0, y: 0 }
+    let travel = 1
+    let degrees = 0
+    let turned = false
+    // In portrait lock the arena is turned clockwise. Work in the same
+    // local coordinates as the arena, including when the finger leaves it.
+    const read = (e: PointerEvent) =>
+      turned ? { x: e.clientY, y: -e.clientX } : { x: e.clientX, y: e.clientY }
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== id) return
+      const p = read(e)
+      const x = (p.x - center.x) / travel,
+        y = (p.y - center.y) / travel
+      const length = Math.hypot(x, y)
+      const next = stickCodes(x, y)
+      const source = 'touch' + id
+      for (const key of held) if (!next.includes(key)) this.update(key, false, source, true)
+      for (const key of next) if (!held.includes(key)) this.update(key, true, source)
+      held = next
+      const scale = travel / Math.max(1, length)
+      if (length > 0.1) degrees = (Math.atan2(y, x) * 180) / Math.PI
+      stick.style.setProperty('--sx', x * scale + 'px')
+      stick.style.setProperty('--sy', y * scale + 'px')
+      stick.style.setProperty('--angle', degrees + 'deg')
+      stick.classList.toggle('moving', !!next.length)
     }
-    for (const [code, label] of directions) keyButton(stick, code, label, p1[code])
-    stick.append(document.createElement('i'))
-    const light = (code: string) => {
-      buttons.get(code)!.classList.toggle(
-        'pressed',
-        Array.from(active.values()).some((keys) => keys.includes(code)),
-      )
+    function reset() {
+      id = undefined
+      held = []
+      stick.removeAttribute('style')
+      stick.classList.remove('moving', 'dragging')
     }
-    const paintStick = () => {
-      const down = (code: string) => Number(buttons.get(code)!.classList.contains('pressed'))
-      stick.style.setProperty('--sx', String(down('KeyD') - down('KeyA')))
-      stick.style.setProperty('--sy', String(down('KeyS') - down('KeyW')))
+    field.onpointerdown = (e) => {
+      if (id !== undefined || e.button !== 0) return
+      e.preventDefault()
+      unlock()
+      id = e.pointerId
+      turned = root.closest('.turned') !== null
+      const box = stick.getBoundingClientRect()
+      const x = box.left + box.width / 2,
+        y = box.top + box.height / 2
+      const origin = turned ? { x: y, y: -x } : { x, y }
+      const p = read(e)
+      travel = box.width * 0.34
+      // Touching the visible ring is a directional tap. Elsewhere in
+      // the left control area the first contact plants a floating base.
+      const floating = Math.hypot(p.x - origin.x, p.y - origin.y) > box.width * 0.56
+      center = floating ? p : origin
+      stick.style.setProperty('--ox', center.x - origin.x + 'px')
+      stick.style.setProperty('--oy', center.y - origin.y + 'px')
+      stick.classList.add('dragging')
+      field.setPointerCapture(id)
+      move(e)
     }
-    const bind = (target: HTMLElement, code?: string) => {
-      const steer = (e: PointerEvent, release = false, cancel = false) => {
-        const previous = active.get(e.pointerId)
-        if (!previous) return
-        const pointer = 'touch' + e.pointerId
-        let current: string[] = []
-        if (!release) {
-          const r = target.getBoundingClientRect()
-          const x = ((e.clientX - r.left) * 2) / r.width - 1,
-            y = ((e.clientY - r.top) * 2) / r.height - 1
-          current = code ? (Math.abs(x) <= 1 && Math.abs(y) <= 1 ? [code] : []) : stickCodes(x, y)
-          if (current.length === previous.length && current.every((v, i) => v === previous[i])) return
+    field.onpointermove = move
+    field.onpointerup =
+      field.onpointercancel =
+      field.onlostpointercapture =
+        (e) => {
+          if (e.pointerId !== id) return
+          for (const key of held) this.update(key, false, 'touch' + id, e.type !== 'pointerup')
+          reset()
         }
-        if (release) active.delete(e.pointerId)
-        else active.set(e.pointerId, current)
-        // Drag and cancellation discard only unsampled input from this
-        // finger. A real tap released between frames still gets one tick.
-        for (const key of previous)
-          if (!current.includes(key)) {
-            this.update(key, false, pointer, cancel || !release)
-            light(key)
-          }
-        for (const key of current)
-          if (!previous.includes(key)) {
-            this.update(key, true, pointer)
-            light(key)
-          }
-        if (!code) paintStick()
-      }
-      target.onpointerdown = (e) => {
+    for (const button of buttons) {
+      const code = button.dataset.code!
+      button.onpointerdown = (e) => {
         if (e.button !== 0) return
         e.preventDefault()
         unlock()
-        active.set(e.pointerId, [])
-        target.setPointerCapture(e.pointerId)
-        steer(e)
+        pressed.set(e.pointerId, code)
+        button.setPointerCapture(e.pointerId)
+        button.classList.add('pressed')
+        this.update(code, true, 'touch' + e.pointerId)
       }
-      target.onpointermove = (e) => steer(e)
-      target.onpointerup = (e) => steer(e, true)
-      target.onpointercancel = target.onlostpointercapture = (e) => steer(e, true, true)
+      button.onpointerup =
+        button.onpointercancel =
+        button.onlostpointercapture =
+          (e) => {
+            if (!pressed.delete(e.pointerId)) return
+            this.update(code, false, 'touch' + e.pointerId, e.type !== 'pointerup')
+            if (!Array.from(pressed.values()).includes(code)) button.classList.remove('pressed')
+          }
     }
-    bind(stick)
-    for (const [code, label, group] of [
-      ['KeyU', '必杀1', 'skill'],
-      ['KeyI', '必杀2', 'skill'],
-      ['KeyY', '模型1', 'model'],
-      ['KeyL', '模型2', 'model'],
-      ['KeyJ', '轻拳', 'strike'],
-      ['KeyK', '重拳', 'strike'],
-      ['KeyN', '轻脚', 'strike'],
-      ['KeyM', '重脚', 'strike'],
-      ['ShiftLeft', '下蹲', 'crouch'],
-      ['Space', '跳跃', 'jump'],
-      ['KeyO', '召唤', 'summon'],
-    ])
-      bind(keyButton(actions, code, label, group), code)
     this.resetPad = () => {
-      active.clear()
-      buttons.forEach((btn) => btn.classList.remove('pressed'))
-      paintStick()
+      reset()
+      pressed.clear()
+      for (const button of buttons) button.classList.remove('pressed')
     }
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.clear()
     })
     window.addEventListener('pagehide', () => this.clear())
+    window.addEventListener('orientationchange', () => this.clear())
   }
 }

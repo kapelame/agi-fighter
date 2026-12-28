@@ -13,10 +13,7 @@ test('Both seats move diagonally, jump and strike in the same input tick', () =>
   assert.deepEqual(controls.frame(), [new Set(['right', 'north']), new Set(['left', 'south'])])
   controls.set('ShiftLeft', true)
   controls.set('Period', true)
-  assert.deepEqual(controls.frame(), [
-    new Set(['right', 'north', 'down']),
-    new Set(['left', 'south', 'down']),
-  ])
+  assert.deepEqual(controls.frame(), [new Set(['right', 'north', 'down']), new Set(['left', 'south', 'down'])])
   controls.clear()
   assert.deepEqual(controls.frame(), [new Set(), new Set()])
 })
@@ -60,7 +57,7 @@ test('Walking independently preserves simultaneous jump, double tap dash and ord
   assert.deepEqual(c.frame(), [new Set(), new Set()])
 })
 
-test('Analog pad tracks eight directions with a center dead zone and releases past the edge', () => {
+test('Analog pad tracks eight directions with a center dead zone and keeps steering past the ring', () => {
   const directions = [
     ['KeyD'],
     ['KeyD', 'KeyS'],
@@ -80,8 +77,9 @@ test('Analog pad tracks eight directions with a center dead zone and releases pa
   for (const [x, y] of [
     [0, 0],
     [0.08, -0.14],
-    [-1.2, 0],
-    [0, 1.1],
   ])
     assert.deepEqual(stickCodes(x, y), [])
+  assert.deepEqual(stickCodes(-1.2, 0), ['KeyA'])
+  assert.deepEqual(stickCodes(0, 1.1), ['KeyS'])
+  assert.deepEqual(stickCodes(3, 4), ['KeyD', 'KeyS'])
 })
