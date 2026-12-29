@@ -1,10 +1,11 @@
 import type { Battle, Player } from '../engine/battle'
 
-// Keep invitation links and match negotiation on the same ruleset.
+// Visual patches refresh the web client without splitting compatible rooms.
 export const rulesVersion = 11
-export const hostedGame = 'https://agi-fighter-arcade.kape.chatgpt.site/?v=' + rulesVersion
+const webVersion = rulesVersion + '.1'
+export const hostedGame = 'https://agi-fighter-arcade.kape.chatgpt.site/?v=' + webVersion
 export function inviteUrl(kind: 'room' | 'team', code: string) {
-  return location.origin + location.pathname + '?v=' + rulesVersion + '#' + kind + '=' + code
+  return location.origin + location.pathname + '?v=' + webVersion + '#' + kind + '=' + code
 }
 
 // Both room types send the same controller mask. During packet loss keep

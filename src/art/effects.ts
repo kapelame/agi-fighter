@@ -5,7 +5,7 @@
 import type { Battle, Effect, Player } from '../engine/battle.ts'
 import { samplePose, strikeWeight } from './choreography.ts'
 import { drawFighter } from './fighters.ts'
-import { actorHeight as height, companionH } from './battle-layout.ts'
+import { actorHeight as height, companionH, gaugeGap, gaugeHalf, pilotOffset } from './battle-layout.ts'
 import { drawSummon } from './summons.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -1089,9 +1089,11 @@ function labels(c: Ctx, b: Battle, roster: Player[]) {
   const used: { x: number; y: number; w: number }[] = []
   for (const p of roster) {
     if (p.fallen || !p.hp) continue
-    const tag = screenY(p) - height(b, p) - 36
+    const tag = screenY(p) - height(b, p) - pilotOffset
     if (pilotTags(b) && tag >= 147) used.push({ x: p.x, y: tag, w: 30 })
-    if (p.ally?.hp) used.push({ x: p.ally.x, y: max(153, screenY(p.ally) - companionH - 26), w: 48 })
+    if (p.ally?.hp) {
+      used.push({ x: p.ally.x, y: max(153, screenY(p.ally) - companionH - gaugeGap - 10), w: gaugeHalf(b) + 2 })
+    }
   }
   for (let i = b.effects.length - 1; i >= 0; i--) {
     const e = b.effects[i]
@@ -1142,16 +1144,17 @@ function hasStatus(p: Player) {
 
 function status(c: Ctx, b: Battle, p: Player) {
   const fighterH = height(b, p)
-  const iconHeight = fighterH + (p.model ? 38 : pilotTags(b) ? 56 : 0)
+  const iconHeight = fighterH + (p.model ? gaugeGap + 22 : pilotTags(b) ? pilotOffset + 20 : 0)
+  const auraScale = fighterH / 220
   const t = b.tick
   c.save()
   c.translate(pixel(p.x), pixel(screenY(p)))
   if (p.haste || p.pro || p.armor || p.nextBoost) {
     const color = p.pro ? '#ff9619' : p.haste ? '#d082ff' : CYAN
-    ring(c, 0, -7, 78, 18, color, 4)
+    ring(c, 0, -7, 78 * auraScale, 18 * auraScale, color, 4)
     for (let i = 0; i < 13; i++) {
       const y = (t * 4 + i * 52) % fighterH
-      const x = cos(i * 1.1 + t * 0.05) * 85
+      const x = cos(i * 1.1 + t * 0.05) * 85 * auraScale
       c.globalAlpha = 1 - y / (fighterH + 20)
       if (p.pro) line(c, color, 4, x - 6, -y + 15, x + 4, -y, x - 5, -y, x + 3, -y - 19)
       else glint(c, x, -y, i % 3 ? 8 : 14, color)
@@ -1166,7 +1169,7 @@ function status(c: Ctx, b: Battle, p: Player) {
       const y = (screenY(target) - screenY(p)) * u - 55 - 65 * sin(PI * u) + 18 * sin(t * 0.13 + i)
       glint(c, x, y, 7 + hash(i) * 10, i % 2 ? '#ab9eff' : CYAN)
     }
-    ring(c, 0, -15, 88, 26, '#99e0ff', 4)
+    ring(c, 0, -15, 88 * auraScale, 26 * auraScale, '#99e0ff', 4)
   }
   const ceiling = clearTop(b, p.x, 83) + 22 - screenY(p)
   const crowding = ceiling > -iconHeight - 27
@@ -1190,7 +1193,7 @@ function status(c: Ctx, b: Battle, p: Player) {
   if (p.caffeine) {
     for (let i = 0; i < 9; i++) {
       const y = -(i * 47 + t * 4) % (fighterH - 16)
-      const x = cos(i + t * 0.05) * 83
+      const x = cos(i + t * 0.05) * 83 * auraScale
       rect(c, x - 2, y, 5, 17, '#75ff9c')
       rect(c, x - 8, y + 6, 17, 5, '#75ff9c')
     }
@@ -1216,6 +1219,7 @@ function status(c: Ctx, b: Battle, p: Player) {
   }
   c.restore()
   if (p.root) {
+    c.scale(auraScale, auraScale)
     ring(c, 0, -10, 76, 15, CYAN, 5)
     for (let i = -3; i <= 3; i++) {
       const x = i * 20

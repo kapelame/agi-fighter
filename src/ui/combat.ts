@@ -24,7 +24,7 @@ import { drawBanFields, drawPartnerFx } from '../art/partner-fx'
 import { partnerCharge, partnerSkills } from '../engine/partner-skills'
 import { hud } from './fight-hud'
 import { drawSummonFace, drawSummon } from '../art/summons'
-import { actorHeight } from '../art/battle-layout'
+import { actorHeight, gaugeGap, gaugeHalf, pilotOffset } from '../art/battle-layout'
 import { drawStage } from '../art/stages'
 import { drawEffects } from '../art/effects'
 import type { Battle, Player } from '../engine/battle'
@@ -107,7 +107,7 @@ function markers(actors: Actor[], b: Battle, showPilots: boolean) {
     for (const { p, x, y, h, local } of actors) {
       if (p.model || !p.hp) continue
       const col = p.index ? rose : ice
-      const anchor = y - h - 36
+      const anchor = y - h - pilotOffset
       if (anchor < 147) continue
       const top =
         [anchor, anchor - 38, anchor - 76].find((t) => t >= 147 && free(x, t, 28, 17)) ??
@@ -121,8 +121,8 @@ function markers(actors: Actor[], b: Battle, showPilots: boolean) {
       occupied.push({ x, y: top, w: 28, h: 20 })
     }
   }
-  const barHalf = b.mates ? 40 : 46
-  const titleHalf = b.mates ? 46 : 52
+  const barHalf = gaugeHalf(b)
+  const titleHalf = barHalf + 8
   const barWidth = 2 * barHalf - 8
   for (const { p, x, y, h } of actors) {
     if (!p.model || !p.hp) continue
@@ -135,18 +135,25 @@ function markers(actors: Actor[], b: Battle, showPilots: boolean) {
       (e) =>
         (e.kind === 'partnerCast' || e.kind === 'partnerBlast') && e.owner === p.index && e.mate === p.mate,
     )
-    const center = Math.max(62, Math.min(1218, x))
+    // A small sideways nudge keeps a gauge near its owner when a pilot
+    // arrow is in the way. Try the feet before dropping the title.
+    const place = (height: number, half: number) => {
+      const above = y - h - height - gaugeGap
+      for (const top of [above, above - 30, Math.min(622 - height, y + 4), y - height - 9]) {
+        if (top < (b.mode === 'training' ? 178 : 146)) continue
+        for (const dx of [0, 24, -24]) {
+          const center = Math.max(half + 6, Math.min(1274 - half, x + dx))
+          if (free(center, top + height / 2, half + 2, height / 2 + 1)) return { center, top }
+        }
+      }
+    }
+    const named = casting ? place(45, titleHalf) : undefined
+    const slot = named ?? place(20, barHalf)
+    if (!slot) continue
+    const center = slot.center
     const left = center - barHalf
-    // Treat the nameplate and both gauges as one object when avoiding faces.
-    // Drop the title first in a crowded 2v2 scrum.
-    const place = (height: number, half: number) =>
-      [y - h - height - 16, y - h - height - 46, Math.min(622 - height, y + 4), y - height - 9].find(
-        (t) =>
-          t >= (b.mode === 'training' ? 178 : 146) && free(center, t + height / 2, half + 2, height / 2 + 1),
-      )
-    const title = casting ? place(45, titleHalf) : undefined
-    const top = title === undefined ? place(20, barHalf) : title + 25
-    if (top === undefined) continue
+    const title = named?.top
+    const top = title === undefined ? slot.top : title + 25
     if (title !== undefined) {
       box(center - titleHalf, title, titleHalf * 2, 28, ink, 4)
       txt(

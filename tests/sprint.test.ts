@@ -127,12 +127,12 @@ test('Sprint respects slowdown, KO, and hitstop. Checkpoint restores stride and 
 test('The arena uses smaller live players and summons, with no range penalty in 2v2', () => {
   const b = new Battle([0, 1], 'vs', 1, () => {}, [1, 0], 'rival')
   const { b: solo, p } = pair()
-  assert.equal(actorHeight(solo, p), 220)
-  assert.equal(actorHeight(b, b.players[0]), 188)
+  assert.equal(actorHeight(solo, p), 192)
+  assert.equal(actorHeight(b, b.players[0]), 160)
   assert.deepEqual(b.players[0].data.basics.hp.hitbox, p.data.basics.hp.hitbox)
   p.model = true
-  assert.equal(actorHeight(solo, p), 158)
-  assert.equal(actorHeight(b, p), 158)
+  assert.equal(actorHeight(solo, p), 128)
+  assert.equal(actorHeight(b, p), 128)
 })
 
 test('An opponent passing behind cannot auto-turn an idle fighter into a guard', () => {

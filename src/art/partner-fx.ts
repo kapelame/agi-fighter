@@ -119,6 +119,11 @@ function windup(c: Ctx, id: number, e: Effect, x: number, y: number, front: bool
     }
     return
   }
+  // Only shrink the palm cue. The floor warning stays in stage coordinates.
+  const cueScale = max(0.8, castScale)
+  c.translate(x, y)
+  c.scale(cueScale, cueScale)
+  c.translate(-x, -y)
   halo(c, x, y, 38 + 28 * u, edge)
   for (let i = 0; i < 8; i++) {
     const a = (i * tau) / 8 + u * 2
@@ -429,7 +434,7 @@ export function drawPartnerFx(c: Ctx, b: Battle, front: boolean, aspect = 1) {
           mirrorOrbit(c, t)
         }
       } else {
-        if (t < 7) star(c, handX, handY, 32 - 4 * t, glint)
+        if (t < 7) star(c, handX, handY, (32 - 4 * t) * castScale, glint)
         c.translate(x, y)
         c.scale(e.dir, 1)
         c.save()
