@@ -1,10 +1,10 @@
 # 《AGI格斗 (AGI FIGHTER)》角色形象参考素材清单 (MANIFEST)
 
-本清单记录已下载并经**逐张人工视觉核验**的全部 9 位真实人物格斗家参考图与 9 位 AI 模型拟人召唤兽参考图（共 25 个本地图像文件），供游戏开发、像素画绘制或生图模型直接引用，彻底杜绝角色外貌张冠李戴（如发型、眼镜、光头、泪痣、兽耳/龙角/物种、配色等）。
+本清单记录已下载并经**逐张人工视觉核验**的全部 10 位真实人物格斗家参考图与 10 位 AI 模型召唤兽参考图（共 27 个本地图像文件），供游戏开发、像素画绘制或生图模型直接引用，彻底杜绝角色外貌张冠李戴（如发型、眼镜、光头、泪痣、兽耳/龙角/物种、配色等）。
 
 ---
 
-## 一、9 位参战格斗家参考图 (`assets/references/fighters/`)
+## 一、10 位参战格斗家参考图 (`assets/references/fighters/`)
 
 | 编号 | 角色名 | 所属机构 | 本地参考文件路径 | 视觉核验关键特征（防画错红线） | 原始来源 URL |
 | :---: | :--- | :--- | :--- | :--- | :--- |
@@ -17,12 +17,13 @@
 | 07 | **闫俊杰 (Yan Junjie)** | MiniMax | `assets/references/fighters/07_yan_junjie.jpg` | **清爽光头**、**细金属矩形框眼镜**、温和微笑、黑西装+白衬衫+蓝格领带+紫色胸花彩蛋 | [Forbes](https://imageio.forbes.com/specials-images/imageserve/69af144d66eaee3fa30b4221/0x0.jpg?format=jpg&crop=705,705,x962,y34,safe&height=416&width=416&fit=bounds) |
 | 08 | **姚顺雨 (Yao Shunyu)** | 腾讯混元 (前 OpenAI) | `assets/references/fighters/08_yao_shunyu.jpg` | 清爽侧分刘海黑短发、**细黑方圆框眼镜**、年轻清秀98后科学家、浅蓝灰牛津衬衫 | [ysymyth.github.io](https://ysymyth.github.io/images/self.jpeg) |
 | 09 | **罗福莉 (Luo Fuli)** | 小米 MiMo (前 DeepSeek) | `assets/references/fighters/09_luo_fuli.jpg` | 甜美清秀女性、黑发空气刘海+米色针织贝雷帽、**右眼下方小泪痣**、**无眼镜**、米白针织毛衣 | [GitHub @luofuli](https://avatars.githubusercontent.com/u/13479945?v=4) |
+| 10 | **梁汝波 (Liang Rubo)** | 字节跳动 Seed (ByteDance) | `assets/references/fighters/10_liang_rubo.png` | 圆润亲和面庞、齐短黑色平头带极短碎刘海、**细框深色矩形半框金属眼镜**、左胸印白色字节跳动 Logo 的**纯黑圆领 T 恤**（1236×1236 官方高清照） | [ByteDance 官方人物照](https://lf3-static.bytednsdoc.com/obj/eden-cn/shjpmmv_ljuhklafi/ljhwZthlaukjlkulzlp/images/48596c0d901010f2de6859246c271d90b32d2dd2-20260810032436-20261029150503.png) |
 
 ---
 
-## 二、9 位可召唤 AI 模型拟人动画形象参考图 (`assets/references/summons/`)
+## 二、10 位可召唤 AI 模型动画形象参考图 (`assets/references/summons/`)
 
-素材整理自社区开源归档仓库 [`shuaizenge/ai-girls`](https://github.com/shuaizenge/ai-girls)（原作者主要为 **ZipZipPipe** 与 **甶丶**；二次元同人原图遵循 **CC BY-NC-SA 4.0** 非商业署名协议，用于学习参考、同人非商业创作与像素化重绘参考）。
+01–09 号同人拟人素材整理自社区开源归档仓库 [`shuaizenge/ai-girls`](https://github.com/shuaizenge/ai-girls)（原作者主要为 **ZipZipPipe** 与 **甶丶**；二次元同人原图遵循 **CC BY-NC-SA 4.0** 非商业署名协议，用于学习参考、同人非商业创作与像素化重绘参考）；10 号豆包直接采用字节跳动官方原生角色形象。
 
 | 编号 | 召唤模型拟人形象 | 所属格斗家 | 本地参考文件（立绘 / Q版或三视图） | 视觉核验关键特征（防画错红线） | 原作者与来源 |
 | :---: | :--- | :--- | :--- | :--- | :--- |
@@ -35,3 +36,4 @@
 | 07 | **MiniMax娘（海螺AI记者娘）** | 闫俊杰 | `assets/references/summons/07_minimax_chan_adult.jpg` | 粉橘渐变中短卷发、海螺耳坠、白色声波标报童帽、米白长风衣+卡其格纹裙、**左手托发光全息海螺**、腰挂毛绒防风录音笔、斜挎`MINIMAX`帆布包与场记打板 | ZipZipPipe ([Pixiv 148186519](https://www.pixiv.net/artworks/148186519)) |
 | 08 | **腾讯混元娘（新中式太极少女）** | 姚顺雨 | `assets/references/summons/08_hunyuan_chan_adult.jpg` | 乌黑渐变冰蓝长发、金色流苏发簪、**黑底白毛边汉服大氅+鲜红长围巾**+浅蓝内衫+白马面裙、腰挂**红围巾小企鹅挂件**与**蓝白太极玉佩**、**手持复古算盘** | ZipZipPipe ([Pixiv 150718881](https://www.pixiv.net/artworks/150718881)) |
 | 09 | **小米MiMo兔娘（机能兔耳少女）** | 罗福莉 | `assets/references/summons/09_mimo_chan_adult.png`<br>`assets/references/summons/09_mimo_chan_turnaround.png` | 银白带亮橙内挑染超长双马尾、**橙色“米”字瞳孔高光**、橙白黑机能连帽夹克（帽顶竖立`MI`标大白橙兔耳）、黑白不对称百褶裙、一白(`MI`)一黑(`MIMO`)过膝袜、**怀抱纯白`MI`米兔玩偶** | 甶丶 ([Bilibili 1242097128919007239](https://github.com/shuaizenge/ai-girls)) |
+| 10 | **豆包（官方原生形象）** | 梁汝波 | `assets/references/summons/10_doubao_official.png` | **直接使用官方豆包本体（严禁画成紫发二次元同人）**：深巧克力棕偏分齐颌内扣波波头（一侧垂颊、一侧别至耳后）、明亮深棕大眼与温柔浅笑、**纯黑圆领针织衫叠穿纯白圆领内搭领口**、浅天蓝圆形背光（1024×1024 高清官方图标；全身可自然延展为天蓝百褶裙/休闲装+白蓝运动鞋，伴随青蓝色语音波纹光环） | 字节跳动豆包官方图标 ([Apple App Store CDN](https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/b1/d1/36/b1d136bf-3125-35ac-ed49-22098cd52db3/AppIcon-0-0-1x_U007epad-0-8-0-sRGB-85-220.png/1024x1024bb.png)) |
