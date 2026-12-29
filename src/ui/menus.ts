@@ -44,7 +44,7 @@ export function help(hover: string, seat?: number) {
   const tips = [
     '按住 Shift 配合方向快跑，双击左右冲刺。手机摇杆内圈走，外圈跑。',
     '后退可拉开距离。按住 Q 站防、E 蹲防。连挨两击，后退或跳跃脱身。',
-    '方向 ＋ J / K / N / M 有 16 种招式。满算力按 O 召唤自动战斗的模型。',
+    '方向 ＋ J / K / N / M 有 16 招。满算力按 O 召唤。打中蓄力中的对手可打断。',
   ]
   tips.forEach((tip, i) => {
     const y = 483 + i * 32

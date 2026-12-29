@@ -102,7 +102,7 @@ export type Effect = {
   returning?: boolean
   swept?: boolean
   removed?: number
-  grabbed?: boolean
+  dragFrames?: number
   text?: string
   pose?: string
   phase?: number
@@ -186,6 +186,14 @@ export class Player {
   }
   move: Action | null = null
   moveAge = 0
+  chargeFrames = 0
+  observed = 0
+  get charging() {
+    return !!this.skill?.charge && !this.started && this.moveAge < this.skill.startup
+  }
+  get chargeProgress() {
+    return this.skill?.charge ? Math.min(1, this.chargeFrames / this.skill.charge) : 0
+  }
   // The next unrestricted attack can start a few ticks after movement returns.
   attackRest = 0
   stepProgress = 0
@@ -195,6 +203,8 @@ export class Player {
   specialTimer = 0
   agree = 0
   busy = 0
+  resolveBuff = 0
+  controlGuard = 0
   rewind = 0
   thinking = 0
   coffee = 0
@@ -297,6 +307,8 @@ export class Player {
   get statuses(): string[] {
     const b: string[] = []
     if (this.banned) b.push('封号中')
+    if (this.controlGuard) b.push('免控')
+    if (this.resolveBuff) b.push('高韧')
     if (this.ward) b.push('法典护甲')
     if (this.protection) b.push('脱身保护')
 
@@ -342,6 +354,7 @@ export class Player {
     this.aim = undefined
     this.move = null
     this.runningBlow = false
+    this.chargeFrames = this.observed = this.thinking = 0
     this.moveAge = this.stepProgress = 0
     this.started = false
     this.connected = false
@@ -849,6 +862,8 @@ export class Battle {
       'specialTimer',
       'throwAge',
       'busy',
+      'resolveBuff',
+      'controlGuard',
       'rewind',
       'laugh',
       'coffee',
@@ -881,7 +896,14 @@ export class Battle {
       const scheduled = ['longtake', 'decode', 'slides'].includes(p.skill?.technique ?? '')
       const before = p.moveAge
       const delta = speed * (p.pro && p.moveAge >= m.startup + m.active ? 2 : 1)
-      if (scheduled && !p.started) p.moveAge = Math.min(m.startup, p.moveAge + delta)
+      // Charge windows run on the combat clock. Speed buffs cannot skip counterplay.
+      // MoE may release after its tap startup or fire automatically at the cap.
+      const charging = p.skill
+      if (charging?.charge && p.charging) {
+        p.chargeFrames++
+        const holding = charging.hold && p.held.has(p.move!) && p.chargeFrames < charging.charge
+        p.moveAge = Math.min(m.startup - (holding ? 1 : 0), p.chargeFrames)
+      } else if (scheduled && !p.started) p.moveAge = Math.min(m.startup, p.moveAge + delta)
       else if (scheduled && (p.moveAge < m.startup + m.active || p.skill?.technique === 'slides')) p.moveAge++
       else p.moveAge += delta
       // Count from the original movement window, even when no direction is
@@ -1033,7 +1055,7 @@ export class Battle {
       if (special && isSpecial(k)) {
         p.lastSpecial = slot[k]
         if (this.mode !== 'training' || (p.index === 1 && this.dummy === 2))
-          p.cooldowns[p.lastSpecial] = skillCooldowns[p.lastSpecial]
+          p.cooldowns[p.lastSpecial] = special.cooldown ?? skillCooldowns[p.lastSpecial]
         p.lastDirectional = ''
         p.specialTimer = 100
         this.sound('special')
@@ -1042,6 +1064,20 @@ export class Battle {
         const spec = special
         // Sample the floor when the button is accepted, before windup or a 2v2 crossing.
         if (spec.technique === 'research' || spec.technique === 'shadows') p.aim = { x: q.x, z: q.z }
+        if (spec.technique === 'reason') {
+          const first = q.sequence
+          const cast = p.sequence
+          p.thinking = spec.startup
+          const cue = this.fx(p, 'reason', p.x, p.y - 119, spec.startup + 1)
+          cue.update = (e) => {
+            if (!p.thinking || p.sequence !== cast) {
+              e.life = 0
+              return
+            }
+            p.observed = Math.max(0, Math.min(3, q.sequence - first))
+            e.text = String(p.observed)
+          }
+        }
         p.inv = Math.max(p.inv, spec.inv ?? 0)
         p.armor = spec.armor ?? 0
         if (spec.retreat) {
@@ -1242,12 +1278,14 @@ export class Battle {
       dir === -q.dir
     const blocked =
       guard && !a.bypass && (a.level === 'low' ? q.crouch : a.level === 'high' ? !q.crouch : true)
+    // Resolve shortens only incoming effects. Existing timers never change retroactively.
+    const resolve = q.resolveBuff ? 0.5 : 1
     if (blocked) {
       p.combo = p.comboClock = 0
       const perfect = this.clock - q.guardTap <= 6
-      q.guardstun = perfect ? 5 : 11
+      q.guardstun = q.controlGuard ? 0 : Math.round((perfect ? 5 : 11) * resolve)
       q.anim(q.crouch ? 'lowguard' : 'guard')
-      q.vx = dir * a.push * (perfect ? 0.09 : 0.48)
+      if (!q.controlGuard) q.vx = dir * a.push * (perfect ? 0.09 : 0.48)
       if (!perfect && !a.basic) {
         q.hp = Math.max(1, q.hp - Math.ceil(a.damage * 0.075))
         q.recovery = 120
@@ -1274,12 +1312,24 @@ export class Battle {
     const heavy = a.heavy || a.damage >= 75
     const defense = a.basic ? (1 + p.data.power / 100) * (1 - q.data.defense / 100) : 1
     const base = Math.max(1, Math.round(a.damage * defense * (q.mark ? 1.25 : 1) * (q.fracture ? 1.12 : 1)))
-    if (a.status && base > 0) {
-      const duration = a.status === 'slow' ? 75 : 90
-      q[a.status] = Math.max(q[a.status], Math.round(duration * (1 - q.data.tenacity / 100)))
+    if (a.status && !(q.controlGuard && a.status === 'slow')) {
+      const duration = Math.round((a.status === 'slow' ? 75 : 90) * (1 - q.data.tenacity / 100))
+      q[a.status] = Math.max(q[a.status], Math.round(duration * resolve))
     }
     q.lastAttacker = p.index + (p.mate ? 2 : 0)
     q.hp = Math.max(0, q.hp - base)
+    // Damage breaks concentration even during control immunity. Consume the
+    // original cost and cooldown once, with no delayed cast left behind.
+    if (q.charging) {
+      if (q.thinking) {
+        for (const e of this.effects)
+          if (e.kind === 'reason' && e.owner === q.index && e.mate === q.mate) e.life = 0
+      }
+      q.stopAttack()
+      q.specialTimer = 0
+      this.label(q, '蓄力打断')
+      this.sound('break')
+    }
     q.recovery = 120
     q.flash = 4
     // Do not extend the on-screen combo with a new attack after a
@@ -1308,6 +1358,8 @@ export class Battle {
       })
     }
     if (a.pro && p.id === 8) p.pro = 300
+    // The hit still connected and dealt damage. Skip only control and forced movement.
+    if (q.controlGuard) return true
     if (q.armor && !a.bypass) {
       q.armor = 0
       this.label(q, '霸体')
@@ -1326,8 +1378,8 @@ export class Battle {
     q.buffer = q.buffer.filter((b) => b.key === 'up' && b.until >= this.clock)
     q.guard = q.crouch = false
     q.guardstun = q.cast = q.throwAge = 0
-    q.stun = Math.max(q.stun, a.stun)
-    q.root = Math.max(q.root, a.root ?? 0)
+    q.stun = Math.max(q.stun, Math.round(a.stun * resolve))
+    q.root = Math.max(q.root, Math.round((a.root ?? 0) * resolve))
     q.anim('hit')
     q.frame = 0
     q.vx = dir * a.push
@@ -1538,6 +1590,12 @@ export class Battle {
       bypass: p.boosted,
       level:
         p.directional?.level ?? (!p.grounded || p.move === 'hk' ? 'high' : p.move === 'lk' ? 'low' : 'mid'),
+    }
+    if (skill?.hold && skill.charge) {
+      const power = Math.max(0, (p.chargeFrames - m.startup) / (skill.charge - m.startup))
+      a.damage = Math.round(a.damage * (1 + 0.5 * power))
+      a.launch += Math.round(6 * power)
+      a.push += Math.round(8 * power)
     }
     if (skill) {
       // The first active frame instantiates each single-shot skill once.

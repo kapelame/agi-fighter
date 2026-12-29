@@ -1,3 +1,4 @@
+import { gameMount } from './net/mount.mjs'
 import { build } from 'esbuild'
 import { readFileSync, writeFileSync, existsSync, mkdirSync, cpSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -95,8 +96,14 @@ if (process.argv.includes('--serve')) {
   const { handle } = await import('./net/server.mjs')
   const { openDB } = await import('./net/local.mjs')
   const db = openDB()
+  const lookup = gameMount(process.env.BASE_PATH)
   createServer(async (req, res) => {
-    if (req.url.split('?')[0] === '/api/room') {
+    const route = lookup(req.url)
+    if (route.redirect) {
+      res.writeHead(308, { Location: route.redirect })
+      return res.end()
+    }
+    if (route.room) {
       try {
         const parts = []
         let size = 0
@@ -123,7 +130,7 @@ if (process.argv.includes('--serve')) {
       }
       return
     }
-    if (!['/', '/index.html'].includes(req.url.split('?')[0])) {
+    if (!route.page) {
       res.writeHead(404)
       res.end()
       return
@@ -137,6 +144,6 @@ if (process.argv.includes('--serve')) {
       res.end(String(err))
     }
   }).listen(port, '127.0.0.1', () =>
-    console.log('AGI FIGHTER  /  http://127.0.0.1:' + port + '  /  Refresh to rebuild'),
+    console.log('AGI FIGHTER  /  http://127.0.0.1:' + port + (process.env.BASE_PATH || '/') + '  /  Refresh to rebuild'),
   )
 }

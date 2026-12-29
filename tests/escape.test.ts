@@ -18,13 +18,12 @@ function setup(id = 0, mirror = false, corner = false) {
   }
   return { p, q, b, step, frames, back: mirror ? 'left' : 'right' }
 }
-test('Mid-screen jab loop, alternating sweep/grab and chain loop all allow retreat after two hits', () => {
+test('Mid-screen jab and alternating sweep/grab loops allow retreat after two hits', () => {
   // Against Sam's zero defense, round each normal independently. The
-  // chain applies fracture after its own damage, not to the opening jab.
+  // charged chain has a separate, actionable gap covered below.
   for (const [id, interval, keys, losses] of [
     [0, 15, ['lp'], [42, 42]],
     [2, 11, ['lk', 'hp'], [49, 87]],
-    [5, 12, ['lp', 'a'], [47, 76]],
   ] as const) {
     for (const mirror of [false, true]) {
       const { p, q, step, back, frames } = setup(id, mirror)
@@ -40,7 +39,7 @@ test('Mid-screen jab loop, alternating sweep/grab and chain loop all allow retre
       assert(!q.locked)
       assert.deepEqual(received, losses)
       assert.equal(q.hp, q.data.hp - losses[0] - losses[1])
-      assert.equal(q.fracture, id === 5 ? 89 : 0)
+      assert.equal(q.fracture, 0)
       const x = q.x
       frames(8, '', back)
       assert(Math.abs(q.x - x) > 25)
@@ -51,11 +50,10 @@ test('Mid-screen jab loop, alternating sweep/grab and chain loop all allow retre
     }
   }
 })
-test('Without defensive input, repeated jabs and chains are interrupted automatically on either side', () => {
+test('Without defensive input, repeated jabs and sweep/grab loops break automatically', () => {
   for (const [id, interval, keys] of [
     [0, 15, ['lp']],
     [2, 11, ['lk', 'hp']],
-    [5, 12, ['lp', 'a']],
   ] as const) {
     const { p, q, step } = setup(id)
     let count = 0
@@ -133,5 +131,25 @@ test('Sparring CPU starts with normal meter while the player keeps unlimited pra
     assert(b.players[1].meter <= 25)
     assert.equal(b.state, 'fight')
     b.resetTraining()
+  }
+})
+
+test('A jab into the charged chain leaves room to counter or sidestep on either seat', () => {
+  for (const mirror of [false, true]) {
+    for (const key of ['lp', 'north']) {
+      const { p, q, step } = setup(5, mirror)
+      let window = 0, counter = false
+      for (let i = 0; i < 75; i++) {
+        const free = p.charging && !q.locked
+        if (free) window++
+        step(i === 0 ? 'lp' : i === 12 ? 'a' : '', free ? key : '')
+        if (p.hp < p.maxHp) counter = true
+      }
+      assert.ok(window >= 4)
+      assert.equal(counter, key === 'lp')
+      assert.equal(q.hp, q.maxHp - 47)
+      assert.equal(q.fracture, 0)
+      assert.equal(q.root, 0)
+    }
   }
 })

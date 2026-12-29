@@ -1,9 +1,10 @@
 import type { Battle, Player } from '../engine/battle'
 
 // Visual patches refresh the web client without splitting compatible rooms.
-export const rulesVersion = 12
+export const rulesVersion = 13
 const webVersion = String(rulesVersion)
-export const hostedGame = 'https://agi-fighter-arcade.kape.chatgpt.site/?v=' + webVersion
+export const hostedGame = 'https://kpae.ai/agi-fighter/?v=' + webVersion
+export const roomEndpoint = './api/room'
 export function inviteUrl(kind: 'room' | 'team', code: string) {
   return location.origin + location.pathname + '?v=' + webVersion + '#' + kind + '=' + code
 }
@@ -12,7 +13,9 @@ export function inviteUrl(kind: 'room' | 'team', code: string) {
 // continuous inputs only. Never predict a new jump, attack or summon.
 const heldKeys = ['left', 'right', 'north', 'south', 'run', 'guard', 'down']
 const keys = [...heldKeys, 'up', 'lp', 'hp', 'lk', 'hk', 'a', 'b', 'c', 'd', 'summon']
-export const heldMask = (1 << heldKeys.length) - 1
+// Keep a held MoE button down if its release packet is late. Repeating the
+// previous bit cannot trigger a second press in the edge-based input handler.
+export const heldMask = ((1 << heldKeys.length) - 1) | (1 << keys.indexOf('b'))
 export const maxMask = (1 << keys.length) - 1
 export const mask = (s: Set<string>) => keys.reduce((v, k, i) => (s.has(k) ? v | (1 << i) : v), 0)
 export const decode = (bits: number) => new Set(keys.filter((_, i) => bits & (1 << i)))
@@ -33,6 +36,11 @@ export function checksum(b: Battle) {
     p.move,
     p.sequence,
     p.moveAge,
+    p.chargeFrames,
+    p.observed,
+    p.thinking,
+    p.controlGuard,
+    p.resolveBuff,
     p.directional?.direction,
     p.buffer.map((press) => [press.key, press.direction, press.until]),
     p.runningBlow,
@@ -89,6 +97,7 @@ export function checksum(b: Battle) {
       e.mate,
       e.targetMate,
       e.kind,
+      e.dragFrames,
       e.age,
       e.dir,
       Math.round(e.x),

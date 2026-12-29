@@ -29,6 +29,7 @@ import { fighters } from '../data/fighters'
 import { summons } from '../data/summons'
 import { partnerHP, skillCooldowns } from '../engine/battle'
 import { statusHint } from './movelist'
+import { chargeHint } from './charge'
 import { partnerSkills } from '../engine/partner-skills'
 export const previewTicks = 52
 export const stages = ['硅谷算力中心', '北京五道口深夜实验室', '全球 AGI 峰会竞技场']
@@ -128,8 +129,15 @@ function preview(s: Selection, t: number) {
     txt(m.name, 889, 380, 24, col2, 'left', 330, false, 1)
     para(m.desc, 890, 415, 330, 24, 20, '#e5eeff', 2)
     statusHint(m, skill, 890, 472, 330)
-    txt('起手 ' + m.startup + ' 帧   收招 ' + m.recovery + ' 帧', 890, 506, 19, '#b0caf2', 'left', 188)
-    txt('冷却 ' + skillCooldowns[skill] / 60 + ' 秒', 1217, 506, 19, col2, 'right', 124)
+    const timing = m.charge
+      ? chargeHint(m) + ' · 可打断'
+      : '起手 ' + m.startup + ' 帧   收招 ' + m.recovery + ' 帧'
+    txt(timing, 890, 506, 19, m.charge ? yellow : '#b0caf2', 'left', 200)
+    txt('冷却 ' + (m.cooldown ?? skillCooldowns[skill]) / 60 + ' 秒', 1217, 506, 19, col2, 'right', 124)
+    if (m.charge && move && age < move.startup) {
+      rect(889, 398, 328, 4, '#393a60')
+      rect(889, 398, 328 * age / move.startup, 4, yellow)
+    }
   } else {
     txt('登场 · ' + a.title, 889, 368, 20, yellow, 'left', 330, false, 1)
     para(a.desc, 889, 393, 330, 20, 17, '#e5eeff', 3)

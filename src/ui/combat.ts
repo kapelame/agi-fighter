@@ -23,6 +23,7 @@ import { drawModelFighter, tones } from '../art/model-fighter'
 import { drawBanFields, drawPartnerFx } from '../art/partner-fx'
 import { partnerCharge, partnerSkills } from '../engine/partner-skills'
 import { hud } from './fight-hud'
+import { chargeFlow, chargeLabel, chargeTag } from './charge'
 import { drawSummonFace, drawSummon } from '../art/summons'
 import { actorHeight, gaugeGap, gaugeHalf, pilotOffset } from '../art/battle-layout'
 import { drawStage } from '../art/stages'
@@ -103,9 +104,20 @@ function markers(actors: Actor[], b: Battle, showPilots: boolean) {
   }))
   const free = (x: number, y: number, w: number, h: number) =>
     !occupied.some((r) => Math.abs(r.x - x) < r.w + w && Math.abs(r.y - y) < r.h + h)
+  for (const { p, x, y, h } of actors) {
+    if (p.model || !p.hp) continue
+    const label = chargeLabel(p)
+    if (!label) continue
+    const anchor = y - h - pilotOffset - 6
+    const minY = b.mode === 'training' && Math.abs(x - 640) < 210 ? 245 : 206
+    const top = [anchor, anchor - 54, anchor - 108, Math.min(596, y + 41), minY]
+      .find((v) => v >= minY && free(x, v, 53, 25)) ?? Math.max(minY, anchor)
+    chargeTag(p, x, top, label, top > y)
+    occupied.push({ x, y: top, w: 53, h: 26 })
+  }
   if (showPilots) {
     for (const { p, x, y, h, local } of actors) {
-      if (p.model || !p.hp) continue
+      if (p.model || !p.hp || chargeLabel(p)) continue
       const col = p.index ? rose : ice
       const anchor = y - h - pilotOffset
       if (anchor < 147) continue
@@ -303,6 +315,8 @@ export function fight(
       )
     : 1
   drawPartnerFx(c, b, false, aspect)
+  for (const { p, x, y, h } of actors)
+    if (!ko && p.charging) chargeFlow(p, x, y, h, b.tick)
   for (const [i, actor] of actors.entries()) {
     const { p, x, y, h, local } = actor
     c.save()
@@ -354,14 +368,15 @@ export function fight(
       const { startup, active, recovery } = m
       const u = a.moveAge
       const state = u < startup ? 0 : u < startup + active ? 1 : 2
-      const col = [ice, yellow, '#c6b6ff'][state]
+      const charge = chargeLabel(a)
+      const col = charge ? yellow : [ice, yellow, '#c6b6ff'][state]
       const bind = { lp: 'J', hp: 'K', lk: 'N', hk: 'M', a: 'U', b: 'I', c: 'Y', d: 'L' }[a.move]
       const action = a.directional?.name ?? a.skill?.name ?? styleNames[a.id]['JKNM'.indexOf(bind)]
       box(484, 179, 312, 40, '#070922eb', 4)
       key(bind, 495, 197, 28, col)
       txt(action, 534, 197, 20, white, 'left', 160)
       txt(
-        state === 0 ? '起手' : state === 1 ? (a.connected ? '命中' : '出招') : '收招',
+        charge || (state === 0 ? '起手' : state === 1 ? (a.connected ? '命中' : '出招') : '收招'),
         775,
         197,
         20,
@@ -370,7 +385,8 @@ export function fight(
       )
       const width = 296 / (startup + active + recovery)
       rect(492, 214, 296, 3, '#34345a')
-      rect(492, 214, Math.ceil(width * (u + 1)), 3, col)
+      const elapsed = a.charging ? startup * a.chargeProgress : u + 1
+      rect(492, 214, Math.ceil(width * elapsed), 3, col)
       for (const split of [startup, startup + active]) rect(492 + width * split, 213, 2, 5, '#fff')
     }
   }

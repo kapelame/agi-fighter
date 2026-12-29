@@ -249,6 +249,11 @@ export class CPU {
         ? incoming
         : null
     const attack = e.attack
+    // A visible charge is a chance to jab, not a reason to hold guard at point-blank range.
+    if (e.charging && !projectile && e.chargeFrames >= level.think && !p.attackRest &&
+        Math.abs(p.z - e.z) <= MELEE && d < p.data.basics.lp.hitbox.reach + 40 &&
+        e.skill!.charge! - e.chargeFrames > p.data.basics.lp.startup && this.roll(level.chase))
+      return this.press('lp')
     const windup =
       attack &&
       Math.abs(p.z - e.z) <= (e.directional?.depth ?? MELEE) &&
@@ -334,6 +339,8 @@ export class CPU {
       return new Set<string>(this.state === 'guard' ? this.held : ['guard'])
     }
     if (p.move) {
+      if (p.charging && p.skill?.hold && (e.locked || e.charging || d > 175) && !e.dash)
+        return new Set<string>(['b'])
       const fullString = !p.skill?.count || p.contacts >= p.skill.count
       if (p.connected && fullString && !this.follow) {
         this.follow = true
@@ -393,7 +400,7 @@ export class CPU {
     // Stay near the drop point, or wait out a reasoning beam instead of
     // feeding the opponent damage by throwing attacks into the charge.
     if (p.coffee && d > 165) return this.hold('guard', 6, 'down')
-    if (e.thinking && this.roll(level.block)) return this.hold('guard', 12, 'down')
+    if (e.thinking && d > 185 && this.roll(level.block)) return this.hold('guard', 12, 'down')
     if (!e.stun && this.roll(level.hesitate))
       return this.hold('feint', interval, ...(this.roll(0.55) ? [back] : []))
 

@@ -156,7 +156,7 @@ export function signature(s: Script) {
       fx('veo', x, y - 119, 62, { z, targetMate: q.mate })
       const inside = markedArea(s, x, y, z, 112, 44, 135, 44)
       after(44, () => {
-        if (escaped() || !inside() || !hit(a)) return
+        if (escaped() || !inside() || !hit(a) || q.controlGuard) return
         fx('dust', q.x, q.y, 15, { z: q.z })
         q.x = x
         q.y = y
@@ -167,6 +167,8 @@ export function signature(s: Script) {
     }
     case 'busy': {
       p.busy = 75
+      p.resolveBuff = 180
+      label(p, '高韧 3s')
       const e = fx('busy', p.x, chest, p.busy)
       e.update = (f) => {
         f.x = p.x
@@ -177,20 +179,12 @@ export function signature(s: Script) {
       break
     }
     case 'reason': {
-      const previous = q.sequence
-      const y = p.y
-      p.thinking = 63
-      const e = fx('reason', p.x, chest, p.thinking)
-      e.update = (f) => {
-        const observed = Math.min(3, q.sequence - previous)
-        f.text = String(observed)
-        if (f.age !== 63) return
-        fx('inference', origin, y - 114, 18, { dir: facing, z: lane })
-        sound('special')
-        const ahead = (q.x - origin) * facing
-        if (ahead > 0 && ahead <= reach && aligned(lane, 45) && Math.abs(y - q.y) < 184)
-          hit({ ...a, damage: a.damage + 24 * observed, dir: facing })
-      }
+      // The read is complete. A hit before this frame leaves no beam scheduled.
+      fx('inference', origin, p.y - 114, 18, { dir: facing, z: lane })
+      sound('special')
+      const ahead = (q.x - origin) * facing
+      if (ahead > 0 && ahead <= reach && aligned(lane, 45) && Math.abs(p.y - q.y) < 184)
+        hit({ ...a, damage: a.damage + 24 * p.observed, dir: facing })
       break
     }
     case 'needle':
@@ -247,26 +241,35 @@ export function signature(s: Script) {
       const e = fx('cursor', x, y - 125, 63)
       const inside = markedArea(s, x, y, lane, 84, 36, 130, 18)
       e.update = (f) => {
-        if (escaped() || (f.grabbed && !aligned(f.z, 36))) {
+        if (escaped() || (f.dragFrames && (q.controlGuard || !aligned(f.z, 36)))) {
           f.life = 0
           return
         }
         if (f.age === 18) {
-          f.grabbed =
-            inside() &&
-            Math.abs(q.x - origin) <= reach &&
-            hit({ ...a, damage: 27, push: 0, launch: 0, stun: 29, root: 30 })
-          if (!f.grabbed) f.life = 0
+          if (
+            !inside() ||
+            Math.abs(q.x - origin) > reach ||
+            !hit({ ...a, damage: 27, push: 0, launch: 0, stun: 29, root: 30 }) ||
+            q.controlGuard ||
+            !q.root
+          ) {
+            f.life = 0
+            return
+          }
+          // Match the hold to the actual root applied on contact, even if
+          // resolve expires during the throw or the network rewinds it.
+          f.dragFrames = Math.min(30, q.root)
         }
-        if (!f.grabbed || f.age > 48) return
-        const progress = (f.age - 18) / 30
+        if (!f.dragFrames || f.age > 18 + f.dragFrames) return
+        const progress = (f.age - 18) / f.dragFrames
         q.x = x + (end - x) * (1 - Math.pow(1 - progress, 2))
         q.y = y + (FLOOR - y) * progress - 139 * Math.sin(progress * Math.PI)
         q.vx = q.vy = 0
         f.x = q.x
         f.y = q.y - 125
         f.z = q.z
-        if (f.age === 48) {
+        if (progress === 1) {
+          f.age = 48 // Start the landing animation immediately on an abbreviated drag.
           q.y = FLOOR
           hit({ ...a, dir: -facing })
           fx('dust', end, FLOOR, 19, { z: q.z })
@@ -301,7 +304,10 @@ export function signature(s: Script) {
         if (f.age === 30) {
           if (!hit({ ...a, dir: -facing, launch: 10, push: 15, stun: 25, heavy: true })) return
           const dest = clamp(q.x + facing * 111)
-          if (Math.abs(q.x - dest) < 94) q.x = dest - facing * 99
+          if (Math.abs(q.x - dest) < 94) {
+            if (q.controlGuard) return
+            q.x = dest - facing * 99
+          }
           p.x = dest
           f.x = dest
           p.dir = facing > 0 ? -1 : 1
@@ -311,6 +317,9 @@ export function signature(s: Script) {
     }
     case 'mesh': {
       p.mesh = 180
+      p.controlGuard = 90
+      p.slow = 0
+      label(p, '免控 1.5s')
       const e = fx('mesh', clamp(origin + facing * 147), FLOOR - 109, p.mesh, { durability: 2 })
       e.update = (f) => {
         if (!p.mesh) f.life = 0

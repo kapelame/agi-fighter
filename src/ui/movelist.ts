@@ -23,6 +23,7 @@ import { summons } from '../data/summons'
 import type { Special } from '../data/fighters'
 import { partnerHP, skillCooldowns, type Battle, type Player } from '../engine/battle'
 import { activePair } from './active-pair'
+import { chargeHint } from './charge'
 import { partnerCharge, partnerSkills } from '../engine/partner-skills'
 import { directions, directionKeys, directionMoves } from '../engine/directions'
 
@@ -138,11 +139,8 @@ export function moveList(b: Battle, hover: string, seat?: number, directional = 
   const note = directional
     ? (training ? '点任意一格试招。' : seat !== undefined ? '联机对战继续。' : '') +
       '朝对手为前，远离为后。按住方向再按拳脚。'
-    : training
-      ? '点左侧技能试招。召唤后，伙伴会自动施放专属技能。'
-      : seat !== undefined
-        ? '联机对战继续。技能造成伤害才会附加状态，韧性可缩短持续时间。'
-        : '技能造成伤害才会附加状态。召唤后伙伴会自动施放专属技能。'
+    : (training ? '点左侧试招。' : seat !== undefined ? '联机继续。' : '') +
+      '蓄力技点按后自动蓄力，受击会中断。稀疏拳可长按增强。'
   txt(note, 80, 661, 22, training ? yellow : '#c6d5fd', 'left', 768, false, training ? 1 : 0)
   key('C', 960, 662, 33)
   txt('或', 1005, 661, 20, '#a6b5e7')
@@ -203,7 +201,7 @@ function skills(b: Battle, hover: string, seat?: number) {
       if (m) {
         const remaining = p.cooldowns[i]
         const cooling = remaining > 0
-        const seconds = cooling ? Math.ceil(remaining / 6) / 10 : skillCooldowns[i] / 60
+        const seconds = cooling ? Math.ceil(remaining / 6) / 10 : (m.cooldown ?? skillCooldowns[i]) / 60
         txt(
           (cooling ? '剩余 ' : training && (side === 0 || b.dummy !== 2) ? '实战 ' : '冷却 ') +
             seconds +
@@ -219,8 +217,14 @@ function skills(b: Battle, hover: string, seat?: number) {
       en((m?.cost ?? 100) + '%', x + (interactive ? 500 : 528), y + 19, 15, tint, 'right', 70)
       if (interactive) arrow(x + 517, y + 19, 1, 3, lit ? white : tint)
       if (m) {
-        txt(m.desc, x + 18, y + 41, 20, '#dae6ff', 'left', 514)
-        statusHint(m, i, x + 18, y + 63, 514)
+        const compact = h < 74 && !!m.charge
+        txt(m.desc, x + 18, y + 41, 20, '#dae6ff', 'left', compact ? 370 : 514)
+        statusHint(m, i, x + 18, y + 63, m.charge ? 370 : 514)
+        if (m.charge) {
+          const row = y + (compact ? 41 : 63)
+          box(x + 402, row - 10, 130, 21, '#473523', 3)
+          txt(chargeHint(m), x + 467, row, 18, yellow, 'center', 123)
+        }
       } else {
         para(a.desc, x + 18, y + 43, 514, 23, 20, '#e8e7ff', 2)
         const active = partnerSkills[p.id]

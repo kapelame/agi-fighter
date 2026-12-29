@@ -16,7 +16,11 @@ function release(id: number, side: 0 | 1 = 0) {
     b.step(side ? [runner, caster] : [caster, runner])
   }
   step([], true)
-  for (let n = 0; !p.started && n < 30; n++) step()
+  const startup = p.skill!.startup
+  for (let n = 0; !p.started && n < startup; n++) {
+    if (id === 3 && n === 15) q.x = p.x - p.dir * 250
+    step()
+  }
   assert(p.started)
   return { b, p, q, step }
 }
@@ -35,7 +39,7 @@ test('Sprint out of each announced area or the whole packet volley on either sid
         }
         for (let i = 0; i < 90; i++) step(i < 19 ? ['run', key] : [])
         assert.equal(q.hp, q.maxHp, name)
-        assert.equal(q.meter, 26, name)
+        assert.equal(q.meter, 25 + Math.floor(b.tick / 60), name)
         assert.equal(p.x, origin, name)
       }
     }
@@ -47,8 +51,7 @@ test('R1 stays on the firing side and the original lane if the opponent crosses 
     const { p, q, b, step } = release(3, side)
     const origin = p.x
     const facing = p.dir
-    q.x = origin - facing * 250
-    for (let i = 0; i < 63; i++) step()
+    assert.equal(q.x, origin - facing * 250)
     const beam = b.effects.find((e) => e.kind === 'inference')
     assert(beam)
     assert.deepEqual([beam.x, beam.z, beam.dir], [origin, 0, facing])

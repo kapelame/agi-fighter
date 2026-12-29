@@ -1091,7 +1091,8 @@ function labels(c: Ctx, b: Battle, roster: Player[]) {
   for (const p of roster) {
     if (p.fallen || !p.hp) continue
     const tag = screenY(p) - height(b, p) - pilotOffset
-    if (pilotTags(b) && tag >= 147) used.push({ x: p.x, y: tag, w: 30 })
+    if (p.charging) used.push({ x: p.x, y: tag - 6, w: 53 })
+    else if (pilotTags(b) && tag >= 147) used.push({ x: p.x, y: tag, w: 30 })
     if (p.ally?.hp) {
       used.push({ x: p.ally.x, y: max(153, screenY(p.ally) - companionH - gaugeGap - 10), w: gaugeHalf(b) + 2 })
     }
@@ -1128,6 +1129,8 @@ function labels(c: Ctx, b: Battle, roster: Player[]) {
 
 function hasStatus(p: Player) {
   return (
+    p.resolveBuff ||
+    p.controlGuard ||
     p.drain ||
     p.haste ||
     p.pro ||
@@ -1145,11 +1148,34 @@ function hasStatus(p: Player) {
 
 function status(c: Ctx, b: Battle, p: Player) {
   const fighterH = height(b, p)
-  const iconHeight = fighterH + (p.model ? gaugeGap + 22 : pilotTags(b) ? pilotOffset + 20 : 0)
+  const iconHeight =
+    fighterH + (p.model ? gaugeGap + 22 : p.charging ? pilotOffset + 31 : pilotTags(b) ? pilotOffset + 20 : 0)
   const auraScale = fighterH / 220
   const t = b.tick
   c.save()
   c.translate(pixel(p.x), pixel(screenY(p)))
+  if (p.resolveBuff || p.controlGuard) {
+    const guard = p.controlGuard > 0
+    const color = guard ? '#ffe579' : '#93ffd3'
+    const remaining = p.controlGuard || p.resolveBuff
+    c.save()
+    c.globalAlpha = min(1, remaining / 15)
+    c.scale(auraScale, auraScale)
+    // The 3D wall projects gold brackets. The 503 buff pulses in rising pairs.
+    for (const sign of [-1, 1]) {
+      const x = sign * (80 + 3 * sin(t * 0.19))
+      if (guard) {
+        line(c, color, 4, sign * 58, -158, x, -139, x, -86, sign * 58, -66)
+        poly(c, WHITE, x - 5, -112, x, -124, x + 5, -112, x, -100)
+      } else {
+        for (let i = 0; i < 3; i++) {
+          const y = -38 - ((t * 2 + i * 28) % 84)
+          line(c, color, 4, x - 8, y, x, y - 7, x + 8, y)
+        }
+      }
+    }
+    c.restore()
+  }
   if (p.haste || p.pro || p.armor || p.nextBoost) {
     const color = p.pro ? '#ff9619' : p.haste ? '#d082ff' : CYAN
     ring(c, 0, -7, 78 * auraScale, 18 * auraScale, color, 4)
@@ -2150,8 +2176,8 @@ function reasoning(c: Ctx, e: Effect) {
   ring(c, x, y, r, r, col, 5)
   ring(c, x, y, r + 8, r + 8, WHITE, 3, t * 0.14, t * 0.14 + 3)
   text(c, 'R1', x, y, WHITE, 29, '#132f74')
-  badge(c, '<think>', 82, -130, 128, col, 25)
-  for (let i = 0; i < 10; i++) rect(c, 26 + i * 11, -99, 9, 6, i < p * 10 ? col : '#132f74')
+  // The common charge bar owns the countdown above the player.
+  badge(c, '<think>', 113, -130, 126, col, 25)
 }
 
 function inference(c: Ctx, e: Effect) {

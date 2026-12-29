@@ -190,6 +190,7 @@ test('Stale matches are ignored and contradictory, impossible or invalid masks a
     { rules: 's1/2/0841/1111' },
     { rules: 's10/2/0841/1111' },
     { rules: 's11/2/0841/1111' },
+    { rules: 's12/2/0841/1111' },
     { played: 10 },
     { start: 1, played: 1 },
   ]) {
@@ -367,10 +368,10 @@ test('Four seats can sprint, brake to guard, and release independently through a
   for (const c of clients) assert.deepEqual(JSON.parse(out[c.seat]).checks, JSON.parse(out[0]).checks)
 })
 
-test('Full 17-bit inputs fit the 2v2 relay budget, with only movement and defense retained in prediction', () => {
+test('Full 17-bit inputs fit the 2v2 relay budget, with movement, defense and charge hold retained in prediction', () => {
   const { out } = room()
-  const continuous = ['left', 'right', 'north', 'south', 'run', 'guard', 'down']
-  const all = [...continuous, 'lp', 'hp', 'lk', 'hk', 'a', 'b', 'c', 'd', 'summon', 'up']
+  const continuous = ['left', 'right', 'north', 'south', 'run', 'guard', 'down', 'b']
+  const all = [...continuous, 'lp', 'hp', 'lk', 'hk', 'a', 'c', 'd', 'summon', 'up']
   const bits = mask(new Set(all))
   assert.equal(bits, maxMask)
   assert.equal(bits, (1 << 17) - 1)
@@ -383,4 +384,29 @@ test('Full 17-bit inputs fit the 2v2 relay budget, with only movement and defens
   packet.played = packet.start + packet.keys.length
   packet.checks = seats.map((i) => [packet.played - i * 90, 0xffffffff])
   assert.ok(Buffer.byteLength(JSON.stringify(packet)) <= 2048)
+})
+
+test('Four peers correct a late MoE release without duplicating its hit, even when held beyond tap startup', () => {
+  const { clients, sync, errors, out } = room(seats, [3, 0, 4, 7])
+  for (const c of clients) {
+    const b = c.battle
+    b.state = 'fight'
+    b.players[0].x = 560
+    b.players[1].x = 705
+  }
+  for (let t = 0; t < 110; t++) {
+    for (const c of clients) c.step(() => (c.seat === 0 && t < 31 ? [new Set(['b']), new Set()] : idle()))
+    if (t < 23 || t > 43) sync()
+    if (t === 26) assert.ok(clients.every((c) => c.battle.players[0].charging))
+    if (t === 40) {
+      assert.equal(clients[0].battle.players[1].hp, 1826)
+      assert.ok(clients[1].battle.players[0].charging)
+    }
+  }
+  assert.deepEqual(errors, [])
+  for (const c of clients) {
+    assert.equal(c.battle.players[1].hp, 1826)
+    assert.equal(c.battle.players[0].sequence, 1)
+    assert.deepEqual(JSON.parse(out[c.seat]).checks, JSON.parse(out[0]).checks)
+  }
 })

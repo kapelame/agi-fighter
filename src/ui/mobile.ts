@@ -5,6 +5,7 @@ import { actorHeight } from '../art/battle-layout'
 import { padIcon } from './pad-icons'
 import { skillCooldowns } from '../engine/battle'
 import { activePair } from './active-pair'
+import { chargeHint, chargeLabel } from './charge'
 
 const cab = document.getElementById('cab')!
 const pad = document.getElementById('pad')!
@@ -136,13 +137,19 @@ function specials(p: Player) {
     face(button, shape + i, () => icon(shape, i))
     if (button.title !== move.name) {
       button.title = move.name
-      button.setAttribute('aria-label', move.name + ' ' + move.cost + '%')
+      button.setAttribute('aria-label', (move.name + ' ' + move.cost + '% ' + chargeHint(move)).trim())
     }
     const cd = p.cooldowns[i]
+    const charge = p.skill === move && chargeLabel(p)
+    button.classList.toggle('charging', !!charge)
+    if (charge) {
+      status(button, name, p.chargeProgress, charge, false)
+      return
+    }
     status(
       button,
       name,
-      cd ? 1 - cd / skillCooldowns[i] : 1,
+      cd ? 1 - cd / (move.cooldown ?? skillCooldowns[i]) : 1,
       p.banned || p.silence ? '封' : cd ? (Math.ceil(cd / 6) / 10).toFixed(1) : '',
       p.meter < move.cost || !!cd || !!p.silence || p.banned,
     )
@@ -184,7 +191,7 @@ function avoidActors(b: Battle) {
       (p) =>
         !p.fallen &&
         Math.abs(x - p.x) < (x < 480 ? 162 : 113) &&
-        y > p.y - 64 + p.z - actorHeight(b, p) - 18 &&
+        y > p.y - 64 + p.z - actorHeight(b, p) - (p.charging ? 92 : 18) &&
         y < p.y - 64 + p.z + 26,
     )
     btn.classList.toggle('covered', dim)

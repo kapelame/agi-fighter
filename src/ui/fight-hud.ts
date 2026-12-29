@@ -5,6 +5,7 @@ import { summons } from '../data/summons'
 import type { Special } from '../data/fighters'
 import { skillCooldowns, type Battle, type Player } from '../engine/battle'
 import { activePair } from './active-pair'
+import { chargeLabel } from './charge'
 
 // Hand-drawn 12×12 glyphs. Each ability has its own compact name so the four
 // buttons remain in a stable reading order on a shared keyboard and on mobile.
@@ -263,21 +264,26 @@ function skillsBar(p: Player, alt: boolean, live: boolean, right: boolean, contr
     const [accent] = colors[i]
     const cd = p.cooldowns[i]
     const active = live && p.skill === move
+    const charge = active && chargeLabel(p)
     const lit = !locked && (active || (live && cd === 0 && p.meter >= move.cost))
-    const tint = active ? white : lit ? accent : '#666e93'
+    const tint = charge ? yellow : active ? white : lit ? accent : '#666e93'
     panel(x, 657, 114, 52, tint, active ? colors[i][2] : '#111633', 5, 2)
     rect(x + 6, 660, 102, 1, lit ? accent + '90' : '#485171')
     box(x + 5, 663, 40, 40, ink, 3)
     c.save()
-    c.globalAlpha = cd ? 0.22 : lit ? 1 : 0.44
+    c.globalAlpha = cd || charge ? 0.22 : lit ? 1 : 0.44
     c.drawImage(icon(shape, i), x + 7, 665)
     c.restore()
-    if (locked) {
+    if (charge) {
+      txt(charge, x + 25, 682, 18, yellow, 'center', 36, false, 1, 2)
+      rect(x + 7, 697, 36, 3, '#36435c')
+      rect(x + 7, 697, 36 * p.chargeProgress, 3, yellow)
+    } else if (locked) {
       txt('封', x + 25, 684, 19, '#ffbacb', 'center', 34, false, 1, 2)
     } else if (cd > 0) {
       const left = Math.ceil(cd / 6) / 10
       rect(x + 7, 697, 36, 3, '#36435c')
-      rect(x + 7, 697, 36 * Math.max(0, 1 - cd / skillCooldowns[i]), 3, accent)
+      rect(x + 7, 697, 36 * Math.max(0, 1 - cd / (move.cooldown ?? skillCooldowns[i])), 3, accent)
       en(left.toFixed(1), x + 25, 683, 11, white, 'center', 36, 2)
     }
     if (controlled) box(x + 49, 663, 23, 20, lit ? accent : '#737d9e', 3)
@@ -406,6 +412,8 @@ function allyGauge(p: Player) {
 // and predictions survive until consumed or interrupted.
 type StatusPlayer = Player & Partial<Record<'fracture' | 'slow' | 'jam', number>>
 const countdown: Record<string, keyof StatusPlayer> = {
+  高韧: 'resolveBuff',
+  免控: 'controlGuard',
   破甲: 'fracture',
   减速: 'slow',
   封能: 'jam',
@@ -440,6 +448,8 @@ function duration(b: Battle, p: StatusPlayer, st: string) {
 }
 function statusColor(st: string) {
   if (st === '后退或跳跃脱身') return yellow
+  if (st === '高韧') return '#93ffd3'
+  if (st === '免控') return '#ffe579'
   return ['封号中', '沉默', '定身', 'Z 易伤', '笑场', '破甲', '减速', '封能'].includes(st) ? '#ff899b' : '#90f7ff'
 }
 function status(b: Battle, p: Player, defend: boolean, ally: boolean) {

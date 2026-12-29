@@ -315,6 +315,17 @@ body {
     0 0 15px var(--ring);
   transform: scale(0.92);
 }
+#pad .special.charging {
+  --ring: #ffe974;
+  --base: #9b5122;
+  box-shadow: 0 0 13px #ffbd4b8c;
+}
+#pad .special.charging:before {
+  padding: max(3px, calc(4 * var(--u)));
+}
+#pad .special.charging b {
+  color: #fff692;
+}
 #pad.spectator .field,
 #pad.spectator .actions {
   visibility: hidden;

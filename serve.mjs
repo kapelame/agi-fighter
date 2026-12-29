@@ -1,3 +1,4 @@
+import { gameMount } from './net/mount.mjs'
 // Single-process server for self-hosted games. No build tools are required
 // when index.html has already been generated. The source tree is never served.
 import { createServer } from 'node:http'
@@ -6,12 +7,17 @@ import { handle } from './net/server.mjs'
 import { openDB } from './net/local.mjs'
 const page = readFileSync(new URL('./index.html', import.meta.url))
 const db = openDB()
+const lookup = gameMount(process.env.BASE_PATH)
 const host = process.env.HOST || '127.0.0.1'
 const port = Number(process.env.PORT) || 5173
 const origin = process.env.PUBLIC_ORIGIN ? new URL(process.env.PUBLIC_ORIGIN).origin : null
 const server = createServer(async (req, res) => {
-  const path = req.url.split('?')[0]
-  if (path === '/' || path === '/index.html') {
+  const target = lookup(req.url)
+  if (target.redirect) {
+    res.writeHead(308, { Location: target.redirect })
+    return res.end()
+  }
+  if (target.page) {
     if (!['GET', 'HEAD'].includes(req.method)) {
       res.writeHead(405)
       res.end()
@@ -26,7 +32,7 @@ const server = createServer(async (req, res) => {
     res.end(req.method === 'HEAD' ? null : page)
     return
   }
-  if (path !== '/api/room') {
+  if (!target.room) {
     res.writeHead(404)
     res.end()
     return
@@ -61,4 +67,4 @@ const server = createServer(async (req, res) => {
   }
 })
 server.on('close', () => db.close())
-server.listen(port, host, () => console.log('AGI FIGHTER · ' + (origin || 'http://' + host + ':' + port)))
+server.listen(port, host, () => console.log('AGI FIGHTER · ' + (origin || 'http://' + host + ':' + port) + (process.env.BASE_PATH || '/')))

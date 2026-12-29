@@ -192,7 +192,7 @@ test('Malformed peer data and inconsistent results stop the game cleanly', () =>
 })
 
 test('Rooms with older attack timing or network rules cannot start a mixed-version match', () => {
-  for (const v of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {
+  for (const v of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
     const { players, errors } = pair()
     players[0].pick(0, 0, true)
     players[0].receive(JSON.stringify({ ...players[1].me, ready: true, v }))

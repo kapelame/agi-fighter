@@ -1,6 +1,6 @@
 import type { Battle } from '../engine/battle'
 import { SquadMesh } from './squad-mesh'
-import { rulesVersion } from './rules'
+import { roomEndpoint, rulesVersion } from './rules'
 import { SquadSync } from './squad-sync'
 import { SquadUI } from './squad-ui'
 
@@ -55,7 +55,7 @@ async function post<T>(body: object, timeout = 4000): Promise<T> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeout)
   try {
-    const response = await fetch('/api/room', {
+    const response = await fetch(roomEndpoint, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body), signal: controller.signal, cache: 'no-store', redirect: 'error',
     })
@@ -69,7 +69,7 @@ async function post<T>(body: object, timeout = 4000): Promise<T> {
 }
 
 function release(id: Identity) {
-  void fetch('/api/room', {
+  void fetch(roomEndpoint, {
     method: 'POST', body: JSON.stringify({ ...id, a: 'teamLeave' }),
     keepalive: true, redirect: 'error', headers: { 'Content-Type': 'application/json' },
   }).catch(() => {})

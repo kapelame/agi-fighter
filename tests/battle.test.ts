@@ -507,7 +507,7 @@ test('Compaction converts available opponent meter into a larger burst', () => {
     q.meter = meter
     p.meter = 60
     step('d')
-    ticks(56)
+    ticks(p.data.specials[3].startup + 45)
     return { damage: q.data.hp - q.hp, meter: q.meter }
   }
   assert(run(90).damage > run(0).damage)
@@ -563,7 +563,7 @@ test('Moonlight can replay a piercing needle and all three slides', () => {
   const { p, q, b, step, ticks, summon } = duel(4, 0, 470)
   p.meter = 100
   step('c', 'down')
-  ticks(30, '', 'down')
+  ticks(p.data.specials[2].startup + 24, '', 'down')
   assert.equal(q.data.hp - q.hp, p.data.specials[2].damage)
   step('d')
   ticks(80)
@@ -591,7 +591,7 @@ test('A coffee order can be stolen; the cursor lifts before throwing', () => {
   const drag = duel(5, 0, 440)
   drag.p.meter = 75
   drag.step('d')
-  drag.ticks(42)
+  drag.ticks(drag.p.data.specials[3].startup + 33)
   assert(drag.q.y < 500)
   drag.ticks(15)
   assert.equal(drag.q.x, 1218)
@@ -644,7 +644,7 @@ test('Vacuum sweeps both directions; each RL stack adds one decoding hit', () =>
     p.meter = 90
     p.reward = stacks
     step('d')
-    ticks(52)
+    ticks(p.data.specials[3].startup + 45)
     assert.equal(p.combo, 3 + stacks)
   }
 })

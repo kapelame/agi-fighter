@@ -46,8 +46,10 @@ test('Research commits on press, can hit on re-entry, and preserves all three be
   const startX = q.x
   const undo = b.checkpoint()
   for (let i = 0; i < 18; i++) step('run left')
+  assert.equal(p.aim?.x, startX)
+  for (let i = 18; i < p.data.specials[3].startup; i++) step()
   assert.equal(b.effects.find((e) => e.kind === 'research')?.x, startX)
-  for (let i = 0; i < 22; i++) step()
+  for (let i = 0; i < citations.first + 2; i++) step()
   assert.equal(q.hp, q.maxHp)
   for (let i = 0; i < 15; i++) step('run right')
   for (let i = 0; i < 50; i++) step()
@@ -56,7 +58,7 @@ test('Research commits on press, can hit on re-entry, and preserves all three be
   const checkpoint = b.checkpoint()
   const replay = () => {
     const beats: number[] = []
-    for (let i = 0; i < 105; i++) {
+    for (let i = 0; i < p.data.specials[3].startup + 95; i++) {
       const hp = q.hp
       step()
       if (q.hp < hp) beats.push(b.effects.find((e) => e.kind === 'research')!.age)
@@ -72,8 +74,8 @@ test('Research commits on press, can hit on re-entry, and preserves all three be
 
 test('After taking the first page a defender can still walk out before the second lands', () => {
   for (let id = 0; id < 9; id++) {
-    const { q, step } = citationsMatch(id)
-    for (let i = 0; i < 50 && q.hp === q.maxHp; i++) step()
+    const { p, q, step } = citationsMatch(id)
+    for (let i = 0; i <= p.data.specials[3].startup + citations.first && q.hp === q.maxHp; i++) step()
     assert.equal(q.maxHp - q.hp, 55)
     for (let i = 0; i < 60; i++) step('north')
     assert.equal(q.maxHp - q.hp, 55, q.data.short)

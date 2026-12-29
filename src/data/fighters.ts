@@ -30,12 +30,12 @@ const techniques = {
   constitution: {},
   beam: {},
   go: {},
-  fold: { lunge: 26 },
+  fold: { lunge: 26, charge: 30 },
   blink: { inv: 9 },
-  moe: {},
+  moe: { hold: true, charge: 48 },
   rhythm: { lunge: 7, count: 3, spacing: 7, cancelToNormal: true },
   scroll: {},
-  chain: {},
+  chain: { charge: 30 },
   shoulder: { lunge: 23, armor: 1 },
   shadows: { count: 2, spacing: 10 },
   sonic: {},
@@ -44,23 +44,23 @@ const techniques = {
   reward: { lunge: 7, count: 4, spacing: 5 },
   car: {},
   agree: {},
-  research: {},
+  research: { charge: 36 },
   rewind: {},
-  compact: {},
+  compact: { charge: 42 },
   banana: {},
   veo: {},
-  busy: {},
-  reason: {},
-  needle: {},
+  busy: { cooldown: 360 },
+  reason: { charge: 60 },
+  needle: { charge: 24 },
   slides: {},
   delivery: {},
-  cursor: {},
+  cursor: { charge: 48 },
   laugh: {},
   longtake: { inv: 10, spacing: 10 },
-  mesh: {},
+  mesh: { cooldown: 360 },
   packet: {},
   vacuum: {},
-  decode: { spacing: 5 },
+  decode: { spacing: 5, charge: 30 },
 }
 type Technique = keyof typeof techniques
 export type Special = Move & {
@@ -68,6 +68,9 @@ export type Special = Move & {
   desc: string
   cost: number
   technique: Technique
+  charge?: number
+  hold?: boolean
+  cooldown?: number
   inv?: number
   armor?: number
   retreat?: number
@@ -113,7 +116,10 @@ function move(
 }
 
 function special(technique: Technique, name: string, desc: string, attack: Move, cost = 25): Special {
-  return { technique, name, desc, cost, ...attack, ...techniques[technique] }
+  const skill: Special = { technique, name, desc, cost, ...attack, ...techniques[technique] }
+  // A held punch has a shorter tap startup. All other charged skills commit on tap.
+  if (skill.charge && !skill.hold) skill.startup = skill.charge
+  return skill
 }
 
 function basic(
@@ -182,7 +188,7 @@ const profiles: Profile[] = [
       special(
         'research',
         '深度研究·引用风暴',
-        '三份报告落在同一处。跑出预警圈可躲，末击挑空。',
+        '三份报告落在按键时的位置，离圈可躲。',
         move('cast', [13, 4, 23], 55, [1180, 198, 0], [18, 2, 0]),
         40,
       ),
@@ -230,7 +236,7 @@ const profiles: Profile[] = [
       special(
         'compact',
         '上下文压缩',
-        '压缩近处对手的算力槽，删掉的算力转成爆伤。',
+        '压缩圈内算力，转成爆伤。离圈可躲后续。',
         move('cast', [11, 4, 19], 116, [550, 200, 0], [25, 13, 10]),
         40,
       ),
@@ -265,7 +271,7 @@ const profiles: Profile[] = [
       special(
         'fold',
         'AlphaFold 蛋白折叠投',
-        '突进抓投，近身无视防御将对手摔向地面。',
+        '突进抓投，无视格挡。抢攻可打断。',
         move('hp', [9, 10, 24], 140, [114, 182, 39], [26, 9, 9]),
       ),
       special(
@@ -313,21 +319,21 @@ const profiles: Profile[] = [
       special(
         'moe',
         'MoE 稀疏重拳',
-        '蓄力重拳击飞对手，仅消耗 15% 算力。',
+        '点按快拳，长按增伤。蓄满自动出拳，伤害加五成。',
         move('hp', [14, 7, 21], 139, [151, 180, 38], [25, 15, 11]),
         15,
       ),
       special(
         'busy',
         '服务器繁忙 503',
-        '暂拒一次飞行道具，缓存命中返还 30% 算力。',
+        '高韧 3 秒，硬直和定身减半。挡弹回 30% 算力。',
         move('cast', [2, 3, 9], 0, [0, 0, 0], [0, 0, 0]),
         15,
       ),
       special(
         'reason',
         'R1 深度思考',
-        '一秒后发射推理光束，对手出招越多伤害越高。',
+        '思考时对手出招越多，光束越强。受击中断。',
         move('cast', [9, 4, 20], 134, [1180, 187, 42], [26, 16, 11]),
         40,
       ),
@@ -368,7 +374,7 @@ const profiles: Profile[] = [
       special(
         'needle',
         '长文档·大海捞针',
-        '射出贯穿防御的金针，可由月光残影重放。',
+        '射出破防金针，月光残影可重放。',
         move('lp', [6, 3, 13], 71, [1180, 128, 103], [14, 3, 0]),
         15,
       ),
@@ -404,7 +410,7 @@ const profiles: Profile[] = [
       special(
         'chain',
         '知识图谱锁链',
-        '射出节点锁链，命中拉近对手并定身 0.8 秒。',
+        '射出直线锁链，拉近并定身 0.8 秒。',
         move('cast', [8, 4, 15], 76, [600, 150, 58], [18, 0, 0]),
       ),
       special(
@@ -423,7 +429,7 @@ const profiles: Profile[] = [
       special(
         'cursor',
         '浏览器·拖到回收站',
-        '鼠标抓起对手，拖至版边摔落。可移动躲开。',
+        '抓起预警区内的对手，拖到版边摔落。',
         move('cast', [9, 4, 18], 148, [740, 217, 0], [25, 8, 10]),
         45,
       ),
@@ -512,7 +518,7 @@ const profiles: Profile[] = [
       special(
         'mesh',
         '混元 3D 建模墙',
-        '面前建起三维网格，3 秒内阻挡两发飞行道具。',
+        '免控 1.5 秒，照常受伤。墙挡两发弹道。',
         move('cast', [5, 3, 16], 0, [0, 0, 0], [0, 0, 0]),
         20,
       ),
@@ -568,7 +574,7 @@ const profiles: Profile[] = [
       special(
         'decode',
         'MiMo 多词预测',
-        '在预警点三连斩，每层 RL 奖励追加一斩。',
+        '预警处定点三连斩，RL 每层多一斩。',
         move('hp', [7, 44, 16], 41, [440, 205, 0], [16, 2, 0]),
         40,
       ),

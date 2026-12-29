@@ -1,3 +1,5 @@
+import { roomEndpoint } from './rules'
+
 // Both transports carry the latest cumulative snapshot. Separate revision numbers prevent
 // a delayed mailbox reply from rolling the game back after the data channel has opened.
 type Route = 'waiting' | 'relay' | 'direct'
@@ -12,7 +14,7 @@ async function post<T>(request: object, timeout: number): Promise<T> {
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), timeout)
   try {
-    const response = await fetch('/api/room', {
+    const response = await fetch(roomEndpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
@@ -122,7 +124,7 @@ export class Link {
     if (!this.id) return
     const body = JSON.stringify({ ...this.id, a: 'leave' })
     this.id = undefined
-    void fetch('/api/room', {
+    void fetch(roomEndpoint, {
       method: 'POST',
       body,
       keepalive: true,
