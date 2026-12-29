@@ -11,11 +11,13 @@ import { keySettings } from './ui/key-settings'
 import { actionCodes, skillCode, keyMap, keyAction, labelFor } from './engine/bindings'
 import { Controls } from './engine/control'
 import { title, rowY, menus, modeIds } from './ui/title'
-import { Selection, previewTicks, drawSelect, stages, gridX, gridY, stageX } from './ui/select'
+import { Selection, previewTicks, galleryButtons, drawSelect, stages, gridX, gridY, stageX } from './ui/select'
 import { c, rect, key, txt, ink, box, white, canvas, touchLayout } from './ui/draw'
-import { help, options, tool, pauseItems, endItems } from './ui/menus'
+import { help, options, tool, pauseItems, endItems, previewItems } from './ui/menus'
 import { activePair } from './ui/active-pair'
-import { fight, victory } from './ui/combat'
+import { fight } from './ui/combat'
+import { victory } from './ui/victory'
+import { galleryVictory, matchVictory, type Victory } from './ui/victory-data'
 import { fighters } from './data/fighters'
 
 type Scene = 'home' | 'choose' | 'play' | 'result'
@@ -38,6 +40,8 @@ let listing = false,
   opponent = 8,
   returnToGallery = false
 let previewKO: Battle | undefined
+let result: Victory
+let victoryStart = 0
 const unlock = () => sound.unlock()
 const play = (name: string) => sound.play(name)
 const show = (s: string) => {
@@ -80,6 +84,14 @@ function onlineRun(battle: Battle, stage: number) {
   wire()
 }
 function onlineDone() {
+  showVictory(matchVictory(b))
+}
+function resultItems() {
+  return result.preview ? previewItems : endItems
+}
+function showVictory(win: Victory) {
+  result = win
+  victoryStart = tick
   manual = paused = listing = false
   cursor = 0
   scene = 'result'
@@ -207,6 +219,16 @@ function previewFinish() {
   demo.step([new Set(['lp']), new Set()])
   previewKO = demo
 }
+function previewVictory(offset = 0) {
+  select.perform = 0
+  select.id = (select.id + offset + fighters.length) % fighters.length
+  showVictory(galleryVictory(select.id))
+}
+function returnFromVictory() {
+  scene = 'choose'
+  cursor = 0
+  wire()
+}
 function home() {
   scene = 'home'
   cursor = menu
@@ -303,6 +325,7 @@ function back() {
   }
   if (scene === 'home') return
   play('back')
+  if (scene === 'result' && result.preview) return returnFromVictory()
   if (scene === 'choose' && select.step) {
     select.id = select.first
     select.step = 0
@@ -333,6 +356,11 @@ function act() {
   }
   if (scene === 'result' || paused) {
     const i = paused ? cursor - 2 : cursor
+    if (scene === 'result' && result.preview) {
+      if (i === 2) returnFromVictory()
+      else previewVictory(i === 0 ? 1 : 0)
+      return
+    }
     if (squad.active) {
       if (i === 2) squad.exit()
       else squad.vote(i === 1)
@@ -478,8 +506,9 @@ function events(e: KeyboardEvent) {
     }
     return
   }
+  if (scene === 'result' && result.preview && dx) return previewVictory(dx)
   if (dx || dy) {
-    const n = paused ? pauseItems.length : scene === 'result' ? endItems.length : menus.length
+    const n = paused ? pauseItems.length : scene === 'result' ? resultItems().length : menus.length
     choose((cursor + dx + dy + n) % n)
   }
 }
@@ -656,19 +685,26 @@ function buttons() {
         confirmFighter,
       )
     } else {
-      button('demo', '演示出招或召唤', 530, 575, 225, 73, confirmFighter)
-      button('finish-demo', '预览斩杀', 773, 575, 225, 73, previewFinish)
-      button('try', '进入训练场', 1016, 575, 225, 73, () => {
+      const train = () => {
         select.first = select.id
         select.mode = 2
         opponent = select.first === 8 ? 0 : 8
         returnToGallery = true
         play('confirm')
         start()
-      })
+      }
+      const actions = {
+        demo: confirmFighter,
+        'finish-demo': previewFinish,
+        'victory-demo': previewVictory,
+        try: train,
+      }
+      for (const { id, name, x, w } of galleryButtons) {
+        button(id, id === 'demo' ? '演示出招或召唤' : name, x, 575, w, 73, actions[id])
+      }
     }
   } else if (scene === 'result') {
-    endItems.forEach((name, i) =>
+    resultItems().forEach((name, i) =>
       button(
         'r' + i,
         name,
@@ -752,8 +788,9 @@ function draw() {
     } else if (mobileLayout && !finishing) drawMobile(b, seat)
     if (paused) options(cursor, true, tick)
   } else {
-    victory(b, select.stage, tick)
-    options(cursor, false, tick)
+    const age = tick - victoryStart
+    victory(result, select.stage, age)
+    options(cursor, false, age, resultItems())
     if (squad.active && squad.voteText) {
       box(721, 406, 438, 43, ink + 'ee', 5)
       txt(squad.voteText, 940, 427, 22, '#ffde56', 'center', 424)
@@ -816,13 +853,7 @@ function step() {
     const [primary, alternate] = controls.frame()
     for (const key of alternate) primary.add(key)
     b.step([primary, new Set<string>()])
-    if (b.state === 'end') {
-      play('win')
-      scene = 'result'
-      cursor = 0
-      controls.clear()
-      wire()
-    }
+    if (b.state === 'end') showVictory(matchVictory(b))
   }
 }
 let last = 0,

@@ -377,3 +377,53 @@ TOP ROW: 1 fighting idle ready stance with staggered feet, hands poised; 2 stepp
 MIDDLE ROW: 1 punch preparation coiling weight back and drawing fist to ribs; 2 quick jab toward the right with one arm horizontal at chest level; 3 strong heavy forward lunging extended punch with wide base, torso twisted and one arm locked out right; 4 dynamic rising uppercut launching opponent, one fist overhead pointing up-right, one knee high.
 BOTTOM ROW: 1 crouching LOW sweep one knee folded, other leg fully extended along the floor to right; 2 dynamic high kick, leg extended up-right toward face height, balance on one foot; 3 defensive block, feet braced, forearms crossed at face level; 4 taking a hit, torso and face recoiling sharply backward toward left with clenched eyes, arms flung open. No opponents.
 Invisible regular grid, equal square cells, each full silhouette WITHIN the center 86% of each cell, separated by wide transparent gutters and outer margins. Legs, props, hair and entire head fully visible. Consistent head size, same clothing throughout, faces to the RIGHT. Transparent space must surround each figure on all sides. No shadows on ground, no backdrops, no grid lines, no speed lines, aura, impact effects, stars, extra items, text, numbers, labels, borders or watermarks.
+
+## victory.webp
+
+用内置 ImageGen 分别绘制九张透明像素半身像，按选人顺序从左到右、从上到下排成 3 × 3 的无损 WebP 图集。每格 336 × 336 像素。单挑以两倍整数倍率显示，双人分屏为道具单独调整裁切。原始参考图不随仓库发布。
+
+第一张输入图为[角色参考清单](../references/MANIFEST.md)中对应的人物照片，梁文锋改用玩家提供的蓝西装双麦克风手势图。第二张输入图为本项目的[游戏封面](../title.png)，只作画风参考。胜利场景用静态立绘搭配程序绘制的光效、背景和转场。
+
+### 通用提示词
+
+每次将下文的 `{pose}` 替换为对应段落。
+
+Use case: style-transfer. Create ONE static arcade victory portrait sprite for a 2D pixel game. First image supplies the subject's facial likeness and character identity, second image is a STYLE SAMPLE ONLY. Do not include the sample background or other characters. Redraw the subject as a gorgeous, expressive 1990s Japanese 32-bit arcade fighting-game pixel artist would draw a large character portrait on a victory screen. Match the chunky hand-placed square color clusters, stair-step sharp pixels, dark indigo ink outer outline, stylized adult anime proportions, cel-shaded face planes, warm peach and burgundy skin shadows, and striking contrasting rim light of the style sample. Deliberate limited palette, very clear eyes and irises, dynamic eyebrows. No photorealism, no soft rendering, no gradients. Pixel art at a native scale of roughly 230 by 230 then nearest-neighbor enlarged.
+SUBJECT AND GESTURE: {pose}
+Layout: SQUARE, one large front-to-camera CHEST-UP close-up bust from the top of hair to lower chest, entire face and crown inside the canvas with a very narrow gap at the top. Head approximately 53% of total picture height, positioned centrally, shoulders fill width below. Body ends at the bottom image edge. No legs, no cut through the hand, no other figures. Make fingers anatomically clean. Transparent alpha around the silhouette. Deliver only a clean sprite, no background, no aura, no rays, no panels, no letters, no typography, no text, no border, no watermark.
+
+### 1. 山姆·奥特曼
+
+Keep the narrow face, wavy dark brown hair, blue-green eyes, NO eyewear, and blue grey henley of the curly man in image 1 (also pictured on the left of the pixel art reference). Give him a lopsided confident taunting smile, right eyebrow raised, slight three-quarter toward viewer's right. His hand holds a fan of three small futuristic black GPU boards with luminous aqua chip cores and gold contacts up like playing cards, before his chest, clean silhouette. Aqua-cyan rim light.
+
+### 2. 达里奥·阿莫迪
+
+Match the man in image 1, tousled dense dark brown curls, high forehead, almost round black frame glasses, dark navy suit, powder-blue shirt, patterned dark tie (also pictured on the right of the pixel art reference). Looking at us with a smug closed-mouth smile over the top of the glasses, one index finger nudging them up at the outside temple, other fingers curled, natural foreshortening. Vivid sunset orange rim light.
+
+### 3. 戴密斯·哈萨比斯
+
+Match the adult man in image 1 with shaved bald head, strong royal blue rectangular glasses, short dark salt and pepper beard stubble, dark blue suit, white shirt, blue necktie, small round golden medal pin on left lapel. A real chess master's composed, triumphant smile. He holds a single life-size black Go stone with crisp specular shine between two fingertips in front of his chest, ready to place the final piece. Cool lavender and cerulean rim light.
+
+### 4. 梁文锋
+
+Translate the TOP portion of the FIRST reference photo very faithfully: his dramatic shush victory pose, slight tilt of his head, strong angular jaw, pursed lips, thin rectangular dark eyeglasses, furrowed eyebrows, fierce challenging squint toward camera, choppy short dark hair. Athletic broad-shouldered build in the same striking COBALT BLUE tailored suit with sharp lapels and open white collar, NO tie. One and only one raised hand, his RIGHT index fingertip held vertically ON THE CENTER OF HIS LIPS as in the picture, thumb and three other fingers naturally curled. Keep the TWO small black gooseneck conference microphones in front in lower left and lower centre running down out of frame, just as they are in the photo. No podium. Tight chest-up composition so his face, glasses and hush gesture dominate. Electric sky blue rim light.
+
+### 5. 杨植麟
+
+Match the younger adult man in image 1, dark messy fringe and tousled hair, black semi-rimmed rectangular glasses, slouchy charcoal-black shirt with open collar. Self-assured half grin, glancing slightly right. As a cool rock drummer he holds a pair of two natural maple drumsticks together in one hand across one shoulder, sticks pointing diagonally up and away from the face. Violet moonlight rim light.
+
+### 6. 唐杰
+
+Match the mature East Asian professor in image 1, tidy short black bristly crew cut, narrow half-rim rectangular glasses, black high stand-collar jacket with silver zipper. A genial, knowingly mischievous smile. He raises a small white takeaway coffee with black lid and bright blue sleeve in one hand toward us in a playful victory toast. White and electric blue rim light.
+
+### 7. 闫俊杰
+
+Match the bald adult East Asian man in image 1, smooth clean-shaven round friendly face, thin metal rectangle glasses, no beard, black suit, white shirt and blue checked tie, elaborate small purple orchid pinned to lapel. He gives a triumphant little smile at the viewer. He holds up a small iconic black and cream movie clapperboard with the striped top arm slightly raised at chest height in a director's wrap gesture. Its face is entirely blank dark charcoal. Pink and coral rim light.
+
+### 8. 姚顺雨
+
+Match the very young adult man in image 1, thin black rounded square glasses, clear face, short stylish black hair with side-swept fringe, very pale blue Oxford shirt. Proud witty smile. He fans out three traditional bright vermilion lucky money envelopes like playing cards in one hand in front of his chest, with round gold coin seals, golden highlights but no writing. Warm gold rim light.
+
+### 9. 罗福莉
+
+Match the young adult woman in image 1, attractive dark eyes open looking directly at the viewer, long black hair in a low messy bun, wispy straight bangs framing her face, beige knitted beret and cream textured sweater, no glasses. IMPORTANT single tiny beauty mark directly below her RIGHT eye (viewer's LEFT). A playful, self-assured victorious smile. She holds up a small die-cast miniature turquoise blue four-door fastback sports sedan with silver rims, a model Xiaomi SU7, resting side-on on her open palm at chest height right below her face as if displaying her prize. Mint and warm orange rim light.

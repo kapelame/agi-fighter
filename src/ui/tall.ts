@@ -153,8 +153,9 @@ export function layoutTall(scene: string, manual: boolean, paused: boolean, game
     button('key-settings', [368, 62, 202, 73])
     button('close', [595, 57, 80, 80])
   } else if (view === 'result') {
-    part([0, 71, 659, 579], [32, 0, 656, 576])
-    part([660, 81, 566, 346], [72, 582, 576, 345])
+    // Keep the full portrait and the room's voting strip in tall desktop windows.
+    part([0, 0, 660, 720], [96, 0, 528, 576])
+    part([660, 78, 576, 373], [94, 580, 532, 345])
     part([735, 445, 410, 209], [130, 934, 460, 233])
     tools()
   }

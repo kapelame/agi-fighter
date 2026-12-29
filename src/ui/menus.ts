@@ -95,13 +95,14 @@ export function help(hover: string, seat?: number) {
 }
 export const pauseItems = ['继续对战', '按键说明', '重新开始', '重选角色', '返回标题']
 export const endItems = ['再来一局', '重选角色', '返回标题']
-export function options(current: number, isPause: boolean, t: number) {
+export const previewItems = ['下一位', '再看一次', '返回图鉴']
+export function options(current: number, isPause: boolean, t: number, results = endItems) {
   if (isPause) {
     rect(0, 0, 1280, 720, '#01021bb9')
     panel(414, 101, 452, 517, '#89a0ea', grad(90, 512, '#192152', '#070e2c'), 9)
     en('PAUSE', 640, 162, 32, yellow, 'center', 331, 4)
   }
-  const options = isPause ? pauseItems : endItems
+  const options = isPause ? pauseItems : results
   options.forEach((label, i) => {
     const on = current === i,
       x = isPause ? 474 : 780,

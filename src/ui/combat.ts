@@ -4,7 +4,6 @@ import {
   poly,
   en,
   txt,
-  panel,
   ice,
   rose,
   yellow,
@@ -41,11 +40,9 @@ import { showFinishCard, drawFinishCard, drawStrike, frameStrike } from '../art/
 import { finishAction, finishFrames } from '../engine/finish'
 import type { Battle, Player } from '../engine/battle'
 import { summons } from '../data/summons'
-import { summonLines, victoryQuote } from '../data/lore'
+import { summonLines } from '../data/lore'
 import { levels, stages } from './select'
 export const dummyNames = ['待机', '防御', 'AI 对练']
-export const sideName = (b: Battle, i: number) =>
-  b.mates ? (i ? '红队' : '蓝队') : i === 0 ? '1P' : b.mode === 'vs' ? '2P' : 'CPU'
 
 type Correction = { x: number; y: number; z?: number }
 type Offsets = Correction | readonly Correction[]
@@ -469,48 +466,4 @@ export function fight(
     c.restore()
   }
   if (b.state === 'cutin') cutin(b)
-}
-export function victory(b: Battle, stage: number, t: number) {
-  const squad = b.roster.filter((p) => p.index === b.winner)
-  const p = squad.find((fighter) => !fighter.fallen) ?? squad[0]
-  const f = p.data
-  drawStage(c, stage, t, 0, 0)
-  rect(0, 0, 1280, 720, '#030221a9')
-  const x = 353
-  const g = c.createRadialGradient(x, 380, 0, x, 380, 386)
-  g.addColorStop(0, f.color + 'b7')
-  g.addColorStop(1, f.color + '00')
-  rect(0, 0, 780, 720, g)
-  for (let j = 0; j < 75; j++) {
-    const x = (j * 273 + Math.sin(t * 0.03 + j) * 51) % 1280
-    const y = (j * 197 + t * (2 + (j % 4))) % 740
-    rect(x, y, 8, Math.round(9 * Math.cos(t * 0.11 + j)), [ice, yellow, rose, white][j % 4])
-  }
-  shadow(338, 607, 266)
-  if (b.mates) {
-    const teammate = squad.find((other) => other !== p)!
-    drawFighter(c, teammate.id, 465, 585, 338, -1, 'win', t + 8)
-    drawFighter(c, p.id, 207, 613, 373, 1, 'win', t)
-  } else {
-    drawSummon(c, p.id, 458, 572, 432, -1, 'win', t)
-    drawFighter(c, p.id, 217, 613, 373, 1, 'win', t)
-  }
-  c.save()
-  c.translate(307, 0)
-  banner('VICTORY', 158, 73, ['#fff799', yellow, '#ff741a'])
-  c.restore()
-  const names = b.mates ? squad.map((p) => p.data.short).join(' & ') : f.name
-  txt(sideName(b, b.winner) + '  ' + names, 940, 246, 41, white, 'center', 521, false, 2, 4)
-  en(b.wins[0] + ' - ' + b.wins[1], 940, 294, 25, b.winner ? rose : ice, 'center', 309, 3)
-  const life = squad.reduce((sum, fighter) => sum + Math.max(0, fighter.hp), 0)
-  const hp = squad.reduce((sum, fighter) => sum + fighter.maxHp, 0)
-  txt('剩余生命  ' + life + ' / ' + hp, 940, 330, 21, '#c3d5fa', 'center', 520)
-  const losers = b.roster.filter((fighter) => fighter.index !== b.winner)
-  const quote = victoryQuote(
-    squad.map((fighter) => fighter.id),
-    losers.map((fighter) => fighter.id),
-  )
-  panel(664, 350, 552, 52, f.color, '#0a0c2ee6', 6, 2)
-  rect(670, 356, 4, 40, f.color)
-  txt(quote, 942, 376, 22, '#fff8d4', 'center', 520, false, 0, 2)
 }

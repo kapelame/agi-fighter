@@ -38,6 +38,13 @@ import { chargeHint } from './charge'
 import { partnerSkills } from '../engine/partner-skills'
 import { labelFor } from '../engine/bindings'
 export const previewTicks = 52
+// Shared with the keyboard-accessible and touch targets in main.ts.
+export const galleryButtons = [
+  { id: 'demo', x: 530, w: 164, name: '演示出招' },
+  { id: 'finish-demo', x: 708, w: 164, name: '预览斩杀' },
+  { id: 'victory-demo', x: 886, w: 164, name: '预览胜利' },
+  { id: 'try', x: 1064, w: 177, name: '进入训练场' },
+] as const
 export const stages = ['硅谷算力中心', '北京五道口深夜实验室', '全球 AGI 峰会竞技场']
 export const levels = ['简单', '普通', '地狱']
 export const modes = ['人机对战', '', '训练场', '角色图鉴', '联机对战']
@@ -321,12 +328,12 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
     const f = fighters[id]
     txt(f.en, 40, 588, 28, white, 'left', 468, false, 1)
     para(fighterBios[id], 40, 622, 354, 24, 19, ice, 2)
-    bevel(530, 575, 225, 73, false, hover === 'demo')
-    txt(s.skill === 4 ? '演示召唤' : '演示出招', 643, 611, 26, white, 'center')
-    bevel(773, 575, 225, 73, false, hover === 'finish-demo')
-    txt('预览斩杀', 886, 611, 27, yellow, 'center', 200, false, 1)
-    bevel(1016, 575, 225, 73, true)
-    txt('进入训练场', 1129, 611, 27, ink, 'center', 200, false, 1)
+    for (const { id, x, w, name } of galleryButtons) {
+      const label = id === 'demo' && s.skill === 4 ? '演示召唤' : name
+      bevel(x, 575, w, 73, id === 'try', hover === id)
+      const color = id === 'try' ? ink : id === 'victory-demo' ? ice : id === 'finish-demo' ? yellow : white
+      txt(label, x + w / 2, 611, 27, color, 'center', w - 16, false, 1)
+    }
     txt(
       touchLayout.matches
         ? '轻触头像切换角色，点选招式查看效果'

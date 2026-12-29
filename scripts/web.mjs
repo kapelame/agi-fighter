@@ -14,7 +14,9 @@ let html = '', cursor = 0, count = 0, total = 0
 for (const match of page.matchAll(image)) {
   const id = match[1]
   const width = id === 'keyart' ? 1600 : ({ m: 1160, r: 900, s: 946 })[id[0]] ?? 1280
-  const data = await sharp(Buffer.from(match[2], 'base64'))
+  // The indexed victory portraits are already at native pixel resolution.
+  const source = Buffer.from(match[2], 'base64')
+  const data = id === 'victory-atlas' ? source : await sharp(source)
     .resize({ width, withoutEnlargement: true })
     .webp({ quality: id === 'keyart' ? 88 : 80, alphaQuality: 92 }).toBuffer()
   const name = createHash('sha256').update(data).digest('hex') + '.webp'

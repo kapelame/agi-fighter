@@ -54,6 +54,7 @@ async function compile() {
         'e1',
         'e2',
         'cuts',
+        'victory',
       ]
         .map(
           (name) =>
