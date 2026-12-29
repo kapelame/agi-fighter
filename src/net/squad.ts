@@ -1,6 +1,6 @@
 import type { Battle } from '../engine/battle'
 import { SquadMesh } from './squad-mesh'
-import { roomEndpoint, rulesVersion } from './rules'
+import { roomEndpoint, rulesVersion, validFighter, validLineup } from './rules'
 import { SquadSync } from './squad-sync'
 import { SquadUI } from './squad-ui'
 import { arrange, initialSeating, outstanding, seats, validChoice, validSeating, type SeatChoice, type Seating } from './seating'
@@ -35,15 +35,14 @@ type Packet = SeatChoice & {
 }
 const now = () => performance.now()
 const valid = (n: unknown, max: number) => Number.isSafeInteger(n) && Number(n) >= 0 && Number(n) <= max
-const roster = (a: unknown) => Array.isArray(a) && a.length === 4 && a.every((n) => valid(n, 8))
 function read(data: string): Packet | undefined {
   if (!data) return
   try {
     const p = JSON.parse(data)
     if (
       p?.v === teamVersion && validChoice(p) && (p.plan === undefined || validSeating(p.plan)) &&
-      valid(p.game, 1e7) && valid(p.pick, 8) && valid(p.stage, 2) &&
-      typeof p.ready === 'boolean' && roster(p.cpu) && (!p.lineup || roster(p.lineup)) &&
+      valid(p.game, 1e7) && validFighter(p.pick) && valid(p.stage, 2) &&
+      typeof p.ready === 'boolean' && validLineup(p.cpu) && (p.lineup === undefined || validLineup(p.lineup)) &&
       typeof p.input === 'string' && p.input.length <= 2048 && valid(p.vote, 2)
     ) return p
   } catch {}
@@ -260,6 +259,7 @@ class Session {
     if (action === 'start' && (this.me.move || this.me.answer || this.incoming() !== undefined)) return
     this.message = ''
     if (action === 'pick') {
+      if (!validFighter(n)) return
       if (this.target === this.seat) this.me.pick = n
       else if (this.host && !this.slots()[this.target].human) this.me.cpu[this.target] = n
     } else if (action === 'slot') {

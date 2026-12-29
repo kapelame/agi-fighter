@@ -1,7 +1,7 @@
 /**
  * Unfiltered 2025-2026 AI-circle trash talk & dark memes: fighter gallery bios,
- * summon cut-in lines, and post-match banter (39 rivalry matchups, per-fighter
- * mirror matches, and 12 2v2 duo synergy lines).
+ * summon cut-in lines, and post-match banter for rivalries, mirror matches
+ * and 2v2 duos.
  *
  * Kept strictly within pixel HUD visual-width budgets:
  * - fighterBios: <= 28 CJK em (2 lines in gallery)
@@ -10,7 +10,7 @@
  */
 
 // 0: 山姆·奥特曼, 1: 达里奥·阿莫迪, 2: 戴密斯·哈萨比斯, 3: 梁文锋,
-// 4: 杨植麟, 5: 唐杰, 6: 闫俊杰, 7: 姚顺雨, 8: 罗福莉
+// 4: 杨植麟, 5: 唐杰, 6: 闫俊杰, 7: 姚顺雨, 8: 罗福莉, 9: 梁汝波
 export const fighterBios: readonly string[] = [
   '创始团队快走光了，画饼融七万亿，新模型永远“下周”。',
   '嘴上全是人类末日，手里吸干华尔街，顺手再封你号。',
@@ -21,6 +21,7 @@ export const fighterBios: readonly string[] = [
   '嘴上喊算力账单心疼，背地靠星野陪聊闷声狂赚美元。',
   '从 OpenAI 跳槽补腾讯漏船，98 后空降吓傻大厂 P10。',
   '深陷千万年薪与出走争议，干脆直播炼丹用榜一堵嘴。',
+  '多看了他一拳，推荐页就全是他的连招。长按也没用。',
 ]
 
 export const summonLines: readonly string[] = [
@@ -33,6 +34,7 @@ export const summonLines: readonly string[] = [
   '「别挣扎了，你的丑态正好给海螺当鬼畜素材！」',
   '「不充 Q 币还想赢？红围巾企鹅给我冻死他！」',
   '「谁说小米 AI 是笑话？吃我一记开源榜一轰炸！」',
+  '「镜头别晃，逆风局也能剪成爽片！」',
 ]
 
 export const winQuotes: readonly string[] = [
@@ -45,6 +47,7 @@ export const winQuotes: readonly string[] = [
   '「你们卖 API 亏穿底裤，我靠陪聊赢麻了。」',
   '「大厂老油条赶紧退场，AI 下半场归 98 后。」',
   '「再酸千万年薪？有本事你也直播炼个榜一出来！」',
+  '「说好最后一局，你怎么又点了再来一局？」',
 ]
 
 export const mirrorQuotes: readonly string[] = [
@@ -57,6 +60,7 @@ export const mirrorQuotes: readonly string[] = [
   '「星野克隆的假货也敢上台？光头只能有一个！」',
   '「总办只容得下一个 98 后，另一个去修元宝吧。」',
   '「别拿“天才少女”人设碰瓷我，用权重说话！」',
+  '「A/B 测试结束，全量推送我这一版。」',
 ]
 
 // Directed rivalry trash talk: `${winnerId}-${loserId}`
@@ -100,6 +104,12 @@ export const matchupQuotes: Readonly<Record<string, string>> = {
   '5-7': '「空降总办威风八面，元宝留存拉起来了吗？」',
   '6-3': '「开源卷死全行业，老子偏靠海外陪聊活成首富！」',
   '3-6': '「天天喊算力账单心疼，早开源省电不就完了？」',
+  '9-7': '「红包领完就走，豆包刷到天亮。」',
+  '7-9': '「豆包，这条别推了，群里已经传疯了。」',
+  '9-3': '「都是梁总，怎么评论区只催你扩容？」',
+  '3-9': '「别推了，再来一波又要 503 了！」',
+  '9-1': '「你封我的号，我把申诉视频送上热门。」',
+  '1-9': '「连续上滑太快，判定为自动化操作。」',
 }
 
 // Memorable 2v2 duo synergy lines keyed by sorted pair `${minId}+${maxId}`
@@ -116,6 +126,8 @@ export const duoWinQuotes: Readonly<Record<string, string>> = {
   '3+7': '「腾讯元宝疯狂接入 DeepSeek，官方背刺最致命！」',
   '0+2': '「七万亿画饼配谷歌砍项目，硅谷双霸专治不服！」',
   '7+8': '「27 岁总办配千万年薪，大厂老登连夜写离职信！」',
+  '3+9': '「双梁联手，一个开源，一个推上热门。」',
+  '7+9': '「元宝发红包，豆包发战报。」',
 }
 
 const defaultDuoQuote = '「MoE 多专家混双，把对面直接打成赛博外包！」'

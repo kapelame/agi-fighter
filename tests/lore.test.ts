@@ -46,6 +46,9 @@ test('matchup, mirror, and 2v2 duo victory quotes resolve deterministically and 
   assert.equal(victoryQuote([5], [4]), '「就这种水平，还国模一哥吗？」')
   assert.equal(victoryQuote([3], [0]), matchupQuotes['3-0'])
   assert.equal(victoryQuote([0], [1]), matchupQuotes['0-1'])
+  assert.match(victoryQuote([9], [7]), /红包/)
+  assert.match(victoryQuote([7], [9]), /豆包/)
+  assert.match(victoryQuote([9], [9]), /A\/B/)
   // Per-fighter mirror matches
   for (let i = 0; i < fighters.length; i++) {
     assert.equal(victoryQuote([i], [i]), mirrorQuotes[i])
@@ -56,6 +59,8 @@ test('matchup, mirror, and 2v2 duo victory quotes resolve deterministically and 
   assert.equal(victoryQuote([2, 6], [0, 1]), victoryQuote([6, 2], [0, 1]))
   assert.equal(victoryQuote([2, 6], [0, 1]), duoWinQuotes['2+6'])
   assert.equal(victoryQuote([1, 3], [0, 2]), duoWinQuotes['1+3'])
+  assert.match(victoryQuote([9, 3], [7, 0]), /双梁/)
+  assert.equal(victoryQuote([3, 9], [0, 7]), victoryQuote([9, 3], [7, 0]))
   // Generic 2v2 fallback
   assert.ok(victoryQuote([0, 6], [1, 2]).length > 0)
 })

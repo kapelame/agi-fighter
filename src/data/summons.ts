@@ -12,6 +12,7 @@ export type SummonActions = {
   record: () => void
   reflect: () => void
   flash: () => void
+  doubao: () => void
 }
 
 type Profile = {
@@ -129,6 +130,17 @@ const profiles: Profile[] = [
     duration: 110,
     onCast: (fx) => fx.flash(),
     refs: ['09_mimo_chan_adult.png', '09_mimo_chan_turnaround.png'],
+  },
+  {
+    name: '豆包',
+    model: 'Doubao',
+    alias: '多模态助手',
+    title: '豆包全家桶 · 国民流量轰炸',
+    desc: '声波打断并减速，定点落下四轮光雨。登场 1.5 秒内每 0.25 秒回 2 算力。',
+    color: '#56e4ff',
+    duration: 90,
+    onCast: (fx) => fx.doubao(),
+    refs: ['10_doubao_official.png'],
   },
 ]
 

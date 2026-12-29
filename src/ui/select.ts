@@ -28,7 +28,7 @@ import {
 } from './draw'
 import { drawStage } from '../art/stages'
 import { drawFighter, drawFace } from '../art/fighters'
-import { drawSummon } from '../art/summons'
+import { drawSummon, drawSummonFace } from '../art/summons'
 import { fighters } from '../data/fighters'
 import { summons } from '../data/summons'
 import { fighterBios } from '../data/lore'
@@ -49,8 +49,10 @@ export const stages = ['硅谷算力中心', '北京五道口深夜实验室', '
 export const levels = ['简单', '普通', '地狱']
 export const modes = ['人机对战', '', '训练场', '角色图鉴', '联机对战']
 export const rivals = ['CPU', '', '陪练', '', '2P']
-export const gridX = (i: number) => 38 + (i % 3) * 158
-export const gridY = (i: number) => 104 + Math.floor(i / 3) * 148
+// Portrait, partner and both labels form a single keyboard / touch target.
+export const gridColumns = 5
+export const pickRect = (i: number) =>
+  [38 + (i % gridColumns) * 94, 104 + Math.floor(i / gridColumns) * 221, 86, 208] as const
 export const stageX = (i: number) => 38 + i * 218
 export type Selection = {
   mode: number
@@ -93,7 +95,7 @@ function preview(s: Selection, t: number) {
     id,
     774,
     435 + Math.round(Math.sin(t / 14) * 4),
-    236,
+    id === 9 ? 211 : 236,
     -1,
     perform > 0 && skill === 4 ? 'cast' : 'idle',
     t,
@@ -207,10 +209,9 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
       )
     else if (step) txt('1P   ' + fighters[first].short, 790, 43, 24, ice, 'left', 179)
   }
-  for (let i = 0; i < 9; i++) {
-    const f = fighters[i],
-      x = gridX(i),
-      y = gridY(i)
+  for (const [i, f] of fighters.entries()) {
+    const [x, y, w, h] = pickRect(i)
+    const partner = summons[i]
     const active = id === i,
       locked = net ? net.other?.pick === i : step === 1 && first === i
     const rivalTint = net && !step ? rose : ice
@@ -219,25 +220,29 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
       c.save()
       c.shadowColor = col
       c.shadowBlur = 16
-      box(x - 3, y - 3, 151, 140, col, 7)
+      box(x - 3, y - 3, w + 6, h + 6, col, 7)
       c.restore()
     }
-    panel(x, y, 145, 134, rim, grad(y, 111, f.color + 'aa', '#0e163a'), 6, active ? 4 : 3)
+    panel(x, y, w, h, rim, grad(y, 88, f.color + 'aa', '#0e163a'), 6, active ? 4 : 3)
     c.save()
-    cut(x + 4, y + 4, 137, 127, 5)
+    cut(x + 4, y + 4, w - 8, h - 8, 4)
     c.clip()
-    lines(x + 4, y + 4, 137, 100, '#ffffff11')
-    drawFace(c, i, x + 18, y + 1, 109, 1)
-    rect(x + 4, y + 101, 137, 30, active ? rim : '#070c27ee')
-    txt(f.short, x + 72, y + 116, 22, active ? ink : white, 'center', 132, false, active ? 1 : 0)
+    lines(x + 4, y + 4, w - 8, 76, '#ffffff11')
+    drawFace(c, i, x + 2, y + 3, 82)
+    drawSummonFace(c, i, x + 4, y + 105, w - 8)
+    if (!active && !locked) rect(x + 4, y + 106, w - 8, 75, '#0a113c36')
+    rect(x + 4, y + 79, w - 8, 27, active ? rim : ink)
+    txt(f.short, x + w / 2, y + 92, 21, active ? ink : white, 'center', w - 12, false, active ? 1 : 0)
+    rect(x + 4, y + 181, w - 8, 23, ink)
+    txt(partner.model, x + w / 2, y + 192, 18, partner.color, 'center', w - 12)
     c.restore()
     if (locked || (active && !archive)) {
-      let badge = locked ? (net && !step ? '2P' : '1P') : player
-      box(x - 4, y - 3, 46, 25, locked ? rivalTint : col, 4)
-      txt(badge, x + 19, y + 9, 20, ink, 'center', 42, false, 1)
+      const badge = locked ? (net && !step ? '2P' : '1P') : player
+      box(x - 3, y - 3, 42, 22, locked ? rivalTint : col, 4)
+      txt(badge, x + 18, y + 8, 18, ink, 'center', 38, false, 1)
       if (active && locked) {
-        box(x + 102, y - 3, 46, 25, col, 4)
-        txt(player, x + 125, y + 9, 20, ink, 'center', 42, false, 1)
+        box(x + w - 39, y - 3, 42, 22, col, 4)
+        txt(player, x + w - 18, y + 8, 18, ink, 'center', 38, false, 1)
       }
     }
   }

@@ -1,3 +1,4 @@
+import { fighters } from '../src/data/fighters.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Battle } from '../src/engine/battle.ts'
@@ -53,7 +54,7 @@ test('Even two taps inside one sample give a double tap. Holding never repeats.'
 })
 
 test('Sub-frame J U K inputs reach all nine fighters in order, carrying through hitstop', () => {
-  for (let id = 0; id < 9; id++) {
+  for (let id = 0; id < fighters.length; id++) {
     const { p, q, b, sound } = setup(false, id)
     p.x = 590
     q.x = 690

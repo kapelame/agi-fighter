@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { checksum, decode, heldMask, mask, maxMask } from '../src/net/rules.ts'
 import { SquadSync } from '../src/net/squad-sync.ts'
+import { fighters } from '../src/data/fighters.ts'
 import { activePair } from '../src/ui/active-pair.ts'
 import { roundVictory, type RoundVictory } from '../src/ui/victory-data.ts'
 
@@ -56,6 +57,30 @@ function room(occupied = seats, picks = [0, 8, 4, 1]) {
   }
   return { clients, cues, errors, out, finished, sync, cycle }
 }
+
+test('The tenth fighter works in human and CPU slots, with old clients and invalid lineups rejected', () => {
+  for (const occupied of [seats, [0, 1]]) {
+    const { clients, errors, out, sync } = room(occupied, [9, 0, 4, 9])
+    for (const c of clients) c.battle.state = 'fight'
+    for (let t = 0; t < 110; t++) {
+      for (const c of clients) c.step(() => (c.seat === 0 && t === 0 ? [new Set(['c']), new Set()] : idle()))
+      // Let other clients predict past the start of the traffic boost.
+      if (t >= 15) sync()
+    }
+    assert.deepEqual(errors, [])
+    for (const c of clients) {
+      assert.ok(c.battle.players[0].feedBoost > 0)
+      assert.equal(checksum(c.battle), checksum(clients[0].battle))
+    }
+    const stale = JSON.parse(out[1])
+    stale.rules = stale.rules.replace(/^s\d+\//, 's18/')
+    clients[0].receive(1, JSON.stringify(stale))
+    assert.match(errors[0], /版本/)
+  }
+  for (const id of [-1, 9.5, fighters.length]) {
+    assert.throws(() => room(seats, [9, 0, 4, id]), /fighter slots/)
+  }
+})
 
 test('Four independent seats attack immediately and a single late peer does not hold back the others', () => {
   const { clients, errors, out, sync, cycle } = room()

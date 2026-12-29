@@ -3,7 +3,7 @@
  * is sampled from the simulated tick so pause, KO slow motion and hitstop agree.
  */
 import type { Battle, Effect, Player } from '../engine/battle.ts'
-import { citations, inZone, veoDelay } from '../engine/zones'
+import { citations, seedanceZone, inZone, doubaoZone, veoDelay } from '../engine/zones'
 import { samplePose, strikeWeight } from './choreography.ts'
 import { drawFighter } from './fighters.ts'
 import { paintSU7 } from './su7.ts'
@@ -22,6 +22,7 @@ const WHITE = '#ffffff',
   INK = '#101233',
   CYAN = '#58faff',
   GOLD = '#ffe567'
+const ice = '#56e4ff', pop = '#ff487d'
 const tone = [
   '#38ffae',
   '#ff9a44',
@@ -32,6 +33,7 @@ const tone = [
   '#ff709e',
   '#3af1fe',
   '#ff862e',
+  ice,
 ]
 const prism = ['#ff4c7e', '#ffa02b', '#ffe565', '#55ff9c', '#31edff', '#7a9eff', '#df79ff']
 const { cos, sin, PI, round, min, max, abs } = Math
@@ -311,8 +313,8 @@ function bodyMotion(c: Ctx, p: Player, scale: number) {
     pose === 'upper'
   ) {
     const rise = pose === 'upper'
-    const x = rise ? 64 : [82, 69, 68, 78, 79, 86, 83, 88, 88][p.id]
-    const y = rise ? -210 : [-143, -137, -141, -139, -138, -138, -142, -136, -138][p.id]
+    const x = rise ? 64 : [82, 69, 68, 78, 79, 86, 83, 88, 88, 80][p.id]
+    const y = rise ? -210 : [-143, -137, -141, -139, -138, -138, -142, -136, -138, -138][p.id]
     c.translate(x, y)
     c.globalAlpha *=
       pose === 'upper' ? clamp(1.2 - u) * Number(cel === 27) : clamp(0.92 - p.phase) * clamp(5 * p.phase)
@@ -1274,6 +1276,7 @@ function status(c: Ctx, b: Battle, p: Player) {
 }
 
 const backLayer = new Set([
+  'boostFeed',
   'echo',
   'clone',
   'taiji',
@@ -1319,7 +1322,7 @@ function dangerZone(c: Ctx, e: Effect) {
 function onLayer(e: Effect, b: Battle, front: boolean) {
   if (e.kind === 'warning') return !front
   if (e.kind === 'partnerCast' || e.kind === 'partnerBlast') return false
-  if (e.kind === 'camera' || e.kind === 'decode') return true
+  if (e.kind === 'camera' || e.kind === 'decode' || e.kind === 'seedance' || e.kind === 'doubao') return true
   if (e.kind === 'assist') {
     if (front) return false
     const caster = actor(b, e)
@@ -1377,7 +1380,9 @@ export function drawEffects(c: Ctx, b: Battle, front: boolean) {
     ink.translate(pixel(e.x), pixel(screenY(e)))
     ink.scale(e.dir, 1)
     ink.globalAlpha = e.projectile ? 1 : fade(e, 7)
-    if (e.kind === 'camera' && !front) project(ink, e, b)
+    if (e.kind === 'seedance') storyboard(ink, e, front)
+    else if (e.kind === 'doubao') viewfinder(ink, e, front)
+    else if (e.kind === 'camera' && !front) project(ink, e, b)
     else if (e.kind === 'decode' && front) predictSlash(ink, e)
     else if (e.kind === 'assist') assist(ink, e, b)
     else if (e.kind === 'echo') phantom(ink, e, b)
@@ -2423,8 +2428,269 @@ function predictSlash(c: Ctx, e: Effect) {
   if (t < 10) glint(c, extent * 0.64, -13, 31, WHITE)
 }
 
+// Two offset inks keep the heart legible inside a luminous wave.
+function heart(c: Ctx, x: number, y: number, unit: number) {
+  c.save()
+  c.translate(pixel(x), pixel(y))
+  c.scale(unit, unit)
+  for (const [dx, dy, color] of [[-1, 0, ice], [1, 1, '#7a1671'], [0, 0, pop]] as const) {
+    c.fillStyle = color
+    c.fillRect(dx - 5, dy - 4, 4, 1)
+    c.fillRect(dx + 1, dy - 4, 4, 1)
+    c.fillRect(dx - 6, dy - 3, 12, 3)
+    for (let k = 0; k < 5; k++) c.fillRect(dx - 5 + k, dy + k, 10 - k * 2, 1)
+  }
+  c.fillStyle = '#ff9ebb'
+  c.fillRect(-5, -3, 4, 2)
+  c.fillRect(2, -3, 2, 1)
+  c.fillStyle = WHITE
+  c.fillRect(-5, -2, 1, 2)
+  c.fillRect(-4, -3, 2, 1)
+  c.restore()
+}
+
+function raceWave(c: Ctx, e: Effect) {
+  const t = e.age, second = e.text === 'B'
+  const blue = '#4485ff', primary = second ? blue : ice
+  aura(c, 0, 0, 76, primary)
+  streaks(c, t, primary, 139, 44, 9)
+  // Two crests straddle the hitbox. A and B trade the lead and swap inks.
+  for (const side of [-1, 1]) {
+    const lead = (side > 0) === second
+    const col = lead ? ice : blue
+    const h = 29 + sin(t * 0.47 + side) * 4
+    c.save()
+    c.scale(1, side)
+    c.translate(lead ? 0 : -7, 0)
+    poly(c, INK, -80, 1, -11, h + 4, 12, h, 40, 4, 8, 0, -36, 15)
+    poly(c, col, -128, 4, -56, 9, -11, h, 11, h - 4, 38, 5, 8, 2, -22, 17)
+    poly(c, WHITE, -38, h - 3, 3, h - 8, 36, 5, 10, h - 3)
+    glint(c, 29, 11, 9 + 3 * sin(t * 0.6 + side), WHITE)
+    c.restore()
+  }
+  heart(c, -3, -2, 3)
+  text(c, second ? 'B' : 'A', -47, 0, WHITE, 18)
+}
+
+function swipeUp(c: Ctx, t: number) {
+  // Sweep upward through the six active frames, then let the tail follow.
+  const head = clamp((t + 4) / 10)
+  const tail = clamp((t - 3) / 11)
+  for (const [dx, col, width] of [[-10, pop, 14], [8, ice, 18], [3, WHITE, 7]] as const) {
+    let x = 0, y = 0, w = 0
+    for (let i = 0; i <= 14; i++) {
+      const f = tail + (head - tail) * i / 14
+      const u = 28 + 118 * sin(f * 2.17) + dx, v = -32 - 172 * f
+      const size = width * sin(PI * i / 14)
+      if (i) poly(c, col, x - w, y, x + w, y, u + size, v, u - size, v)
+      x = u
+      y = v
+      w = size
+    }
+  }
+  const x = 28 + 118 * sin(head * 2.17), y = -32 - 172 * head
+  glint(c, x, y, 27, ice)
+  glint(c, x, y, 18, WHITE)
+  for (let i = 0; i < 8; i++) {
+    const dy = (t * 16 + i * 21) % 170
+    if (dy < 172 * head) rect(c, 92 + hash(i) * 84, -32 - dy, 3, -8 - hash(i + 5) * 24, i % 2 ? pop : WHITE)
+  }
+}
+
+function boostFeed(c: Ctx, t: number) {
+  ring(c, 0, -6, 77, 16, '#14133e', 6)
+  for (const s of [-1, 1]) {
+    const color = s < 0 ? ice : pop
+    const a = t * 0.08 + s * PI / 2
+    ring(c, 0, -6, 77, 16, color, 4, a, a + 2.78)
+    glint(c, 77 * cos(a), -6 + 16 * sin(a), 10, WHITE)
+    for (let k = 0; k < 4; k++) {
+      const f = ((t + k * 11) % 44) / 44
+      const x = s * (70 + sin(f * PI) * 8), y = -12 - f * 142
+      c.save()
+      c.globalAlpha *= sin(f * PI)
+      poly(c, color, x - 12, y + 9, x, y - 2, x + 12, y + 9, x + 12, y + 1, x, y - 10, x - 12, y + 1)
+      line(c, WHITE, 2, x - 11, y, x, y - 10, x + 11, y)
+      c.restore()
+    }
+  }
+}
+
+function storyboard(c: Ctx, e: Effect, front: boolean) {
+  const { first, second, third, rx } = seedanceZone
+  const t = e.age
+  const beat = t >= third ? third : t >= second ? second : first
+  const elapsed = t - beat
+  const take = beat === first ? 0 : beat === second ? 1 : 2
+  const colors = [ice, pop, GOLD]
+  const accent = colors[take]
+  if (!front) {
+    c.scale(e.dir, 1) // The play triangle always points to the right.
+    const slide = clamp(t / 9) * clamp((e.life - t) / 10)
+    const start = t < first ? 0 : t < second ? first : second
+    const end = t < first ? first : t < second ? second : third
+    const progress = clamp((t - start) / (end - start))
+    c.globalAlpha *= slide
+    // The clips stay behind the fighters and above the warning rim.
+    for (const side of [-1, 1, 0]) {
+      const index = (take + side + 3) % 3
+      const col = colors[index]
+      const y = -94 - slide * (side ? 12 : 34) - (elapsed >= 0 ? 14 * (1 - clamp(elapsed / 9)) : 0)
+      c.save()
+      c.translate(pixel(side * (rx - 66) * slide), pixel(y))
+      c.rotate(side * 0.16)
+      if (side) c.scale(0.8, 0.8)
+      slab(c, -65, -97, 130, 194, INK, 10)
+      slab(c, -61, -93, 122, 186, col, 8)
+      slab(c, -57, -89, 114, 178, '#171942', 6)
+      for (let j = 0; j < 11; j++) {
+        const h = 14 + 60 * (0.5 + 0.5 * cos(0.31 * t + side + j * 0.87))
+        rect(c, -52 + j * 10, 53, 6, -h, col + '55')
+      }
+      ring(c, 0, -9, 33, 33, '#101233c0')
+      ring(c, 0, -9, 33, 33, col, 3)
+      poly(c, WHITE, -9, -26, 17, -9, -9, 9)
+      for (let j = -3; j <= 3; j++) rect(c, j * 14 - 4, -81, 8, 5, col)
+      text(c, '0' + (index + 1), side * 23, -57, WHITE, 18)
+      rect(c, -46, 68, 92, 4, '#565785')
+      rect(c, -46, 68, 92 * progress, 4, col)
+      c.restore()
+    }
+    return
+  }
+  if (elapsed < 0 || elapsed > 10) return
+  const f = elapsed / 11, lift = beat === third
+  c.globalAlpha *= 1 - f * f
+  // Cut left to right, reverse the cut, then launch vertically. Keep the
+  // opaque core of each flash narrower than the transparent scene behind it.
+  for (const x of [-rx, rx]) for (const y of [-195, -22]) {
+    const dx = x < 0 ? 1 : -1, dy = y < -100 ? 1 : -1
+    rect(c, x, y, dx * 32, dy * 5, accent)
+    rect(c, x, y, dx * 5, dy * 24, accent)
+  }
+  ring(c, 0, -8, rx * (0.5 + f * 0.5), 17 + 24 * f, accent, 6 * (1 - f))
+  c.translate(0, lift ? -102 : beat === first ? -132 : -69)
+  if (beat === second) c.scale(-1, 1)
+  c.rotate(lift ? -PI / 2 : -0.12)
+  const w = lift ? 112 : rx, point = w * (2 * f - 1)
+  c.globalAlpha *= 1 - f
+  const h = (lift ? 26 : 17) * (1 - f)
+  poly(c, accent, -w, 0, point, -h, w, 0, point, h)
+  poly(c, WHITE, -w, 0, point, -h / 3, w, 0, point, h / 3)
+  for (let i = 0; i < 8; i++) {
+    const y = (i % 2 ? -1 : 1) * (8 + hash(i) * 42 * f)
+    const x = w * ((i + f) / 4 - 1)
+    rect(c, x, y, 12 + hash(i + 8) * 19, 3, i % 3 ? WHITE : accent)
+  }
+  glint(c, point, 0, 28, WHITE)
+}
+
+function voiceBubble(c: Ctx, t: number, side: number) {
+  c.save()
+  c.translate(side * 106, pixel(-28 + 7 * sin(t * 0.19 + side)))
+  c.scale(side, 1)
+  const col = side > 0 ? ice : '#89abff'
+  poly(c, col, -13, 16, -31, 29, -26, 14)
+  slab(c, -33, -19, 66, 38, col, 8)
+  slab(c, -30, -16, 60, 32, '#16338d', 5)
+  for (let i = -3; i <= 3; i++) {
+    const h = 3 + (10 - abs(i) * 2) * abs(sin(i * 0.98 + t * 0.35))
+    rect(c, i * 7 - 2, -h, 4, h * 2, i % 2 ? col : WHITE)
+  }
+  c.restore()
+}
+
+function lightRain(c: Ctx, t: number, front: boolean) {
+  // Start each shower inside the viewfinder. Its first pixel hits the
+  // ground on the exact tick that the corresponding damage check runs.
+  for (const [index, hit] of doubaoZone.rain.entries()) {
+    const elapsed = t - hit
+    if (elapsed < -10 || elapsed >= 9) continue
+    const col = index % 2 ? '#7c99ff' : ice
+    for (let i = 0; i < 8; i++) {
+      // Only the outside pair of streaks are drawn in front of the actors.
+      if (front !== (i === 0 || i === 7)) continue
+      const x = pixel((i - 3.5) * 36 + hash(i + hit) * 14 - 7)
+      if (elapsed < 0) {
+        const progress = 1 + elapsed / 10
+        const y = -88 + 168 * progress ** (1.5 + hash(i + index))
+        const length = min(y + 88, 35 + hash(i) * 59)
+        rect(c, x - 5, y - length, 10, length, col + '5a')
+        rect(c, x - 2, y - length, 4, length, col)
+        glint(c, x, y, 10, WHITE)
+      } else {
+        const f = elapsed / 9
+        c.save()
+        c.globalAlpha *= 1 - f
+        ring(c, x, 80, 7 + 26 * f, 3 + 7 * f, col, 3)
+        glint(c, x, 75 - 22 * f, (1 - f) * 22, WHITE)
+        rect(c, x - 6, 75, 12, -52 * (1 - f), col + '88')
+        c.restore()
+      }
+    }
+  }
+}
+
+function viewfinder(c: Ctx, e: Effect, front: boolean) {
+  const { first, rx } = doubaoZone
+  const t = e.age, elapsed = t - first
+  const flash = elapsed < 0 ? 0 : clamp(1 - elapsed / 9)
+  const w = rx - 8 * flash, h = 90 - 6 * flash
+  c.translate(0, -117)
+  if (!front) {
+    rect(c, -w, -h, 2 * w, 2 * h, '#198bff30')
+    for (const s of [-1, 1]) {
+      rect(c, s * w / 3, -h, 2, h * 2, '#ffffff40')
+      rect(c, -w, s * h / 3, w * 2, 2, '#ffffff40')
+    }
+    if (elapsed < 0) {
+      const scan = -h * cos(PI * t / first)
+      rect(c, -w, scan - 10, w * 2, 10, '#56e4ff44')
+      rect(c, -w, scan, w * 2, 3, ice)
+    }
+    lightRain(c, t, false)
+    return
+  }
+  lightRain(c, t, true)
+  for (const side of [-1, 1]) voiceBubble(c, t, side)
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    const color = sx === sy ? ice : '#779dff'
+    const x = w * sx, y = h * sy
+    rect(c, x, y, -sx * 37, -sy * 7, color)
+    rect(c, x, y, -sx * 7, -sy * 32, color)
+    rect(c, x, y, -sx * 37, -sy * 3, WHITE)
+    rect(c, x, y, -sx * 3, -sy * 32, WHITE)
+    if (elapsed > 0) continue
+    const focus = 24 + 46 * (1 - clamp(t / first)) ** 2
+    rect(c, focus * sx, focus * sy, -sx * 10, -sy * 3, WHITE)
+    rect(c, focus * sx, focus * sy, -sx * 3, -sy * 10, WHITE)
+  }
+  if (elapsed < 0) {
+    rect(c, -w + 16, -h + 16, 10, 10, t % 12 < 8 ? pop : WHITE)
+    rect(c, -w + 34, -h + 20, 60 * t / first, 4, WHITE)
+  } else if (flash) {
+    c.globalAlpha *= flash
+    rect(c, -w, -h, 2 * w, 2 * h, '#ffffff66')
+    glint(c, 0, 0, 65 * flash, WHITE)
+    ring(c, 0, 0, 34 + 103 * (1 - flash), 34 + 46 * (1 - flash), ice, 6)
+  }
+}
+
 function modelSkill(c: Ctx, e: Effect, b: Battle) {
   switch (e.kind) {
+    case 'swipeUp': {
+      const owner = actor(b, e)
+      // Follow the lunge through the active frames, including a whiff.
+      c.translate(pixel((owner.x - e.x) * e.dir), pixel(screenY(owner) - screenY(e)))
+      swipeUp(c, e.age)
+      break
+    }
+    case 'okr':
+      raceWave(c, e)
+      break
+    case 'boostFeed':
+      boostFeed(c, e.age)
+      break
     case 'agree':
       agree(c, e.age)
       break

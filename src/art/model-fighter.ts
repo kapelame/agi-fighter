@@ -19,8 +19,9 @@ export const tones = [
   ['#ff94af', '#ec356c', '#fff090'],
   ['#7ce3ff', '#2555a2', '#ff544d'],
   ['#ff9432', '#f54d16', '#ffef6c'],
+  ['#63e1ff', '#2268d6', '#f1fdff'],
 ]
-// Cloud, sunburst, four-point star, water, music, Z, waveform, yin-yang, hare.
+// Cloud, sunburst, four-point star, water, music, Z, waveform, yin-yang, hare, chat.
 const insignia = [
   ['...###...', '..#***#..', '.#*****#.', '#**#*#**#', '#**#*#**#', '.#######.'],
   ['.#..#..#.', '..#.#.#..', '#..***..#', '.##***##.', '#..***..#', '..#.#.#..', '.#..#..#.'],
@@ -51,6 +52,7 @@ const insignia = [
   ],
   ['..####...', '.######..', '###**###.', '###*####.', '##*****#.', '****#***.', '.**##**..', '..****...'],
   ['.#....#..', '.##..##..', '.##..##..', '..####...', '.##**##..', '#*#**#*#.', '#**##**#.', '.######..'],
+  ['..#####..', '.#######.', '#########', '##*#*#*##', '#########', '.#######.', '..#####..', '..##.....'],
 ]
 export function mark(c: Ctx, id: number, x: number, y: number, size: number) {
   const rows = insignia[id]
@@ -75,11 +77,20 @@ export function mark(c: Ctx, id: number, x: number, y: number, size: number) {
 
 // Local dimensions at the same 248 px scale as the human fighters. Feet and
 // hips stay put through the transition from anticipation to the striking cel.
-const heights = [1, 1, 0.84, 0.89, 0.9, 0.98, 0.94, 1.09, 0.64, 0.99, 0.93, 1]
-const pivot = [0.52, 0.52, 0.59, 0.5, 0.49, 0.48, 0.45, 0.5, 0.42, 0.4, 0.56, 0.52]
+const base = {
+  heights: [1, 1, 0.84, 0.89, 0.9, 0.98, 0.94, 1.09, 0.64, 0.99, 0.93, 1],
+  pivot: [0.52, 0.52, 0.59, 0.5, 0.49, 0.48, 0.45, 0.5, 0.42, 0.4, 0.56, 0.52],
+}
+// Doubao's sheet uses a consistent head size even in crouch and low sweep.
+const doubao = {
+  heights: [1, 1, 0.83, 0.87, 0.78, 0.96, 0.84, 1.01, 0.72, 0.99, 0.97, 0.99],
+  pivot: [0.48, 0.47, 0.57, 0.56, 0.48, 0.41, 0.45, 0.45, 0.3, 0.33, 0.47, 0.52],
+}
+const profile = (id: number) => id === 9 ? doubao : base
 
 // Use the gameplay atlas and its foot pivots for the scripted follow-up.
 export function drawPartnerCel(c: Ctx, id: number, cel: number, x: number, y: number, h: number, dir: number) {
+  const { heights, pivot } = profile(id)
   c.save()
   c.translate(round(x), round(y))
   c.scale(dir, 1)
@@ -87,8 +98,8 @@ export function drawPartnerCel(c: Ctx, id: number, cel: number, x: number, y: nu
   stamp(c, sprite('r' + id, cel), 0, 0, h * heights[cel], pivot[cel])
   c.restore()
 }
-const windup = [0.48, 0.63, 0.38, 0.57, 0.5, 0.61, 0.39, 0.72, 0.32]
-const stride = [6, 7, 5, 7, 6, 6, 5, 7, 4]
+const windup = [0.48, 0.63, 0.38, 0.57, 0.5, 0.61, 0.39, 0.72, 0.32, 0.44]
+const stride = [6, 7, 5, 7, 6, 6, 5, 7, 4, 5]
 const contactCel = { lp: 5, hp: 6, lk: 8, hk: 9, a: 6, b: 7, c: 10, d: 7 }
 const pose = (cel: number, dx = 0, dy = 0, slash = -1) => ({ cel, dx, dy, slash })
 
@@ -142,7 +153,7 @@ function sample(p: Player) {
     default: {
       if (p.landing > 2) return pose(4)
       const a = (2 * PI * f) / (stride[p.id] * 9)
-      return pose(0, 3 * sin(a), -[3, 0, 2, 1, 2, 0, 2, 1, 4][p.id] * (1 - cos(a)))
+      return pose(0, 3 * sin(a), -[3, 0, 2, 1, 2, 0, 2, 1, 4, 2][p.id] * (1 - cos(a)))
     }
   }
 }
@@ -160,6 +171,7 @@ const tips = [
     [109, 159],
     [127, 163],
     [120, 145],
+    [101, 141],
   ],
   [
     [159, 136],
@@ -171,6 +183,7 @@ const tips = [
     [127, 140],
     [134, 139],
     [134, 125],
+    [145, 114],
   ],
   [
     [61, 245],
@@ -182,6 +195,7 @@ const tips = [
     [86, 235],
     [95, 243],
     [88, 226],
+    [75, 247],
   ],
   [
     [130, 14],
@@ -193,6 +207,7 @@ const tips = [
     [130, 15],
     [150, 23],
     [114, 25],
+    [158, 19],
   ],
   [
     [148, 186],
@@ -204,6 +219,7 @@ const tips = [
     [127, 177],
     [150, 188],
     [143, 166],
+    [137, 187],
   ],
 ]
 // Quadratic arcs in local space. Parameter zero coincides with the leading
@@ -288,6 +304,7 @@ function dash(c: Ctx, p: Player, t: number) {
 
 function dissolve(c: Ctx, p: Player, body: HTMLCanvasElement) {
   const u = clamp(p.frame / 27)
+  const { heights, pivot } = profile(p.id)
   const [light, edge, glint] = tones[p.id]
   c.save()
   c.globalAlpha *= 1 - ease(clamp((u - 0.14) * 1.6))
@@ -316,6 +333,7 @@ export function drawModelFighter(c: Ctx, p: Player, x: number, y: number, h: num
     return
   }
   const { cel, dx, dy, slash: u } = sample(p)
+  const { heights, pivot } = profile(p.id)
   const body = sprite('r' + p.id, cel)
   const unit = h / 248
   c.save()

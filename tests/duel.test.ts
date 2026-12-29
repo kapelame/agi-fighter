@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Controls } from '../src/engine/control.ts'
 import { Duel } from '../src/net/duel.ts'
+import { rulesVersion } from '../src/net/rules.ts'
+import { fighters } from '../src/data/fighters.ts'
 import { Player } from '../src/engine/battle.ts'
 import { finishFrames } from '../src/engine/finish.ts'
 import { directionMoves } from '../src/engine/directions.ts'
@@ -194,13 +196,45 @@ test('Malformed peer data and inconsistent results stop the game cleanly', () =>
 })
 
 test('Rooms with older attack timing or network rules cannot start a mixed-version match', () => {
-  for (const v of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]) {
+  for (let v = 1; v < rulesVersion; v++) {
     const { players, errors } = pair()
     players[0].pick(0, 0, true)
     players[0].receive(JSON.stringify({ ...players[1].me, ready: true, v }))
     assert.equal(players[0].battle, undefined)
     assert.match(errors[0], /版本/)
   }
+})
+
+test('The tenth fighter can lock in from either side and invalid IDs cannot enter a duel', () => {
+  for (const ids of [[9, 0], [0, 9], [9, 9]]) {
+    const { players, errors, sync, teams } = pair()
+    players.forEach((d, i) => d.pick(ids[i], 2, true))
+    sync()
+    assert.deepEqual(errors, [])
+    assert.deepEqual(teams, [ids.concat(2), ids.concat(2)])
+  }
+  for (const change of [
+    { pick: -1 }, { pick: 9.5 }, { pick: '9' }, { pick: fighters.length }, { mate: fighters.length },
+  ]) {
+    const { players: [host, guest], errors } = pair()
+    host.pick(0, 0, true)
+    host.receive(JSON.stringify({ ...guest.me, ...change, ready: true }))
+    assert.equal(host.battle, undefined)
+    assert.match(errors[0], /版本/)
+  }
+})
+
+test('A selected tenth CPU teammate survives invalid local picks', () => {
+  const { players: [host, guest], sync, errors } = pair()
+  host.team(true, 9)
+  host.team(false, fighters.length)
+  host.pick(fighters.length, 0, true)
+  assert.equal(host.me.ready, false)
+  host.pick(1, 0, true)
+  guest.pick(2, 0, true)
+  sync()
+  assert.deepEqual(errors, [])
+  for (const d of [host, guest]) assert.equal(d.battle!.mates![0].id, 9)
 })
 
 test('Escape timers and health remain synchronized across a batched relay and direct link', () => {
@@ -419,6 +453,7 @@ test('Depth input is instant locally, predicted while held, and eased after a la
 })
 
 test('Only the host selects team mode, even when the guest locks first or the mailbox skips a packet', () => {
+  const last = fighters.length - 1
   const {
     players: [host, guest],
     sync,
@@ -432,10 +467,10 @@ test('Only the host selects team mode, even when the guest locks first or the ma
   assert.equal(guest.me.mate, 4)
   guest.team(false, 2)
   sync()
-  host.pick(8, 2)
-  host.team(true, 8)
+  host.pick(last, 2)
+  host.team(true, last)
   assert.equal(host.me.mate, 0)
-  host.pick(8, 2, true)
+  host.pick(last, 2, true)
   host.team(false, 7)
   sync()
   const checkTeams = () => {
@@ -443,7 +478,7 @@ test('Only the host selects team mode, even when the guest locks first or the ma
       assert.equal(d.me.team, true)
       assert.deepEqual(
         d.battle!.players.map((p) => p.id),
-        [8, 3],
+        [last, 3],
       )
       assert.deepEqual(
         d.battle!.mates?.map((p) => p.id),
@@ -462,7 +497,7 @@ test('Only the host selects team mode, even when the guest locks first or the ma
     assert.equal(host.me.mate, 0)
     assert.equal(guest.me.mate, 4)
     if (repick) {
-      host.pick(8, 2, true)
+      host.pick(last, 2, true)
       guest.pick(3, 0, true)
       sync()
     }
@@ -474,7 +509,7 @@ test('Only the host selects team mode, even when the guest locks first or the ma
 test('Network selection rejects invalid masks and mode or teammate changes after lock', () => {
   for (const change of [
     { keys: [1 << 17] },
-    { mate: 9 },
+    { mate: fighters.length },
     { mate: 0 },
     { team: 1 },
     { team: true },
@@ -520,7 +555,7 @@ test('Default AI teammates and summoned actors stay synchronized through repeate
   for (const d of players) {
     assert.deepEqual(
       d.battle!.mates?.map((p) => p.id),
-      [2, 0],
+      [2, 9],
     )
     d.battle!.state = 'fight'
     d.battle!.players[0].meter = 100
@@ -587,6 +622,7 @@ test('Confirmed checks detect divergence in depth, cooldowns, status effects, pi
     (p: Player) => p.held.add('guard'),
     (p: Player) => p.cooldowns[1]++,
     (p: Player) => (p.slow = 7),
+    (p: Player) => (p.feedBoost = 180),
     (p: Player) => (p.fracture = 7),
     (p: Player) => (p.jam = 7),
     (p: Player) => (p.pilot = 1),

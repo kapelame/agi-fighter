@@ -1,6 +1,7 @@
 import { Battle, type Player } from '../engine/battle'
+import { fighters } from '../data/fighters'
 import type { Link } from './link'
-import { checksum, decode, heldMask, mask, maxMask, rulesVersion } from './rules'
+import { checksum, decode, heldMask, mask, maxMask, rulesVersion, validFighter } from './rules'
 
 // Bound divergence even if a tab is suspended. At 60 Hz this bridges a
 // short relay outage without letting either machine run a private match.
@@ -42,8 +43,8 @@ function read(s: string): Packet | undefined {
       p?.v !== rulesVersion ||
       !valid(p.game, 1e6) ||
       typeof p.fast !== 'boolean' ||
-      !valid(p.pick, 8) ||
-      !(p.mate === -1 || (valid(p.mate, 8) && p.mate !== p.pick)) ||
+      !validFighter(p.pick) ||
+      !(p.mate === -1 || (validFighter(p.mate) && p.mate !== p.pick)) ||
       typeof p.team !== 'boolean' ||
       !valid(p.stage, 2) ||
       typeof p.ready !== 'boolean' ||
@@ -87,7 +88,8 @@ function initial(pick: number, stage: number, game = 0, fast = false, team = fal
     vote: 0,
   }
 }
-const partner = (p: Packet) => (p.mate < 0 || p.mate === p.pick ? (p.pick + 1) % 9 : p.mate)
+const nextFighter = (pick: number) => (pick + 1) % fighters.length
+const partner = (p: Packet) => (p.mate < 0 || p.mate === p.pick ? nextFighter(p.pick) : p.mate)
 export class Duel {
   me: Packet
   other?: Packet
@@ -135,15 +137,15 @@ export class Duel {
     return true
   }
   team(enabled: boolean, mate: number) {
-    if (this.me.ready || this.stopped || !(mate === -1 || valid(mate, 8))) return
+    if (this.me.ready || this.stopped || !(mate === -1 || validFighter(mate))) return
     if (!this.link.side) this.me.team = enabled
-    this.me.mate = mate === this.me.pick ? (this.me.pick + 1) % 9 : mate
+    this.me.mate = mate === this.me.pick ? nextFighter(this.me.pick) : mate
     this.send()
   }
   pick(id: number, stage: number, lock = false) {
-    if (this.me.ready || this.stopped) return
+    if (this.me.ready || this.stopped || !validFighter(id)) return
     this.me.pick = id
-    if (this.me.mate === id) this.me.mate = partner(this.me)
+    if (this.me.mate === id) this.me.mate = nextFighter(id)
     if (!this.link.side) this.me.stage = stage
     this.me.ready = lock
     this.send()

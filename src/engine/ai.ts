@@ -170,6 +170,12 @@ export class CPU {
         weights.c = high || e.reflect || e.crouch ? 0 : 5
         weights.d = d < 440 ? 8 + 6 * p.reward : 0
         break
+      case 9:
+        weights.a = d < 244 ? 8 : 0
+        weights.b = d >= 180 && d < 785 && !e.reflect ? 7 : 0
+        weights.c = !p.feedBoost && safe && d > 240 ? 5 : 0
+        weights.d = safe && d < 720 && !high ? 11 : 0
+        break
     }
     const options = (Object.keys(SLOT) as Technique[]).filter((k) => weights[k] && this.canSpend(p, k))
     let pick = this.random() * options.reduce((sum, k) => sum + weights[k], 0)

@@ -262,6 +262,77 @@ function overdrive(t: number, runway: number) {
   }
 }
 
+// Slide the defeated fighter and the clip together, leaving the stage and
+// partner in place. Derive the offset from KO age so skipped frames are safe.
+const clipStep = 560
+export function feedLift(after: number) {
+  const u = unit((after - 2) / 19)
+  return clipStep * u * u * (3 - 2 * u)
+}
+
+function swipeClip(t: number, _runway: number, dir: number, after: number) {
+  const cyan = '#56e4ff', pink = '#ff458c'
+  const open = out(t / 10)
+  const slide = feedLift(after)
+  // The first clip has a transparent centre around the actual KO pose.
+  c.save()
+  c.scale(1.4 - 0.4 * open, 1.25 - 0.25 * open)
+  for (const next of [false, true]) {
+    if (next && !slide) break
+    c.save()
+    if (next) {
+      c.translate(0, clipStep)
+      box(-159, -220, 318, 440, grad(-220, 440, '#18124a', '#3f27a6', '#111546'), 14)
+      glow(0, -10, 146, '#704cff')
+      for (const x of [-26, 26])
+        poly([x - 27, -66, x + 47, -10, x - 27, 46], x > 0 ? cyan : white)
+      en('NEXT', 0, 91, 27, white, 'center')
+    }
+    for (const s of [-1, 1]) {
+      const color = s === 1 ? pink : cyan
+      rect(s * 158 - 3, -207, 6, 414, color)
+      rect(-146, s * 218 - 3, 292, 6, color)
+      for (const y of [-1, 1]) {
+        rect(s * 151 - 6, y * 211 - 6, 12, 12, white)
+        rect(s * 157 - 4, y * 184 - 22, 8, 44, white)
+      }
+    }
+    box(-146, -208, 292, 42, '#100f32ef')
+    box(-146, 157, 292, 51, '#100f32ef')
+    txt('推荐', -126, -188, 24, white, 'left', 64, false, 1)
+    rect(-122, -171, 41, 4, pink)
+    for (let i = 0; i < 13; i++) {
+      const h = 6 + Math.round(4 + 4 * Math.sin(t * 0.44 + i * 1.5)) * 3
+      rect(35 + 8 * i, -187 - h / 2, 5, h, i % 3 ? cyan : white)
+    }
+    if (!next) {
+      txt('完播率', -127, 176, 22, white)
+      en('0%', 119, 176, 19, pink, 'right')
+      rect(-126, 193, 252, 5, '#615281')
+      rect(-126, 190, 10, 11, cyan)
+    } else txt('猜你喜欢', 0, 183, 22, cyan, 'center')
+    c.restore()
+  }
+  c.restore()
+  if (t < 11 || after >= 19) return
+  // Touch ring and velocity streaks run on the outside edge in either seat.
+  c.translate(218 * dir, 0)
+  const push = unit((t - 29) / 12)
+  const y = 149 - 241 * push ** 2
+  for (let i = 0; i < 16; i++) {
+    const offset = (i * 115 + t * 14) % 435
+    rect((i % 6) * 12 - 30, y - 155 + offset, 4, 12 + push * 64, i % 3 ? '#64eaff66' : '#ff458caa')
+  }
+  c.translate(0, y)
+  glow(0, 0, 81, '#6048ff')
+  ring(25, 6, white)
+  ring(33 + (t % 9), 3, cyan)
+  for (let i = 0; i < 3; i++) {
+    c.translate(0, i === 0 ? -56 : -29)
+    poly([-34, 11, 0, -13, 34, 11, 34, 23, 0, 0, -34, 23], [white, cyan, pink][i])
+  }
+}
+
 export const strikes = [
   { name: '千亿清算', color: '#27ffb3', shade: '#006d6e', draw: funding },
   { name: '永久封号', color: '#ff8744', shade: '#a50923', draw: ban },
@@ -272,4 +343,5 @@ export const strikes = [
   { name: '定格杀青', color: '#ff80a5', shade: '#b90958', draw: slate },
   { name: '极寒封盘', color: '#7bf7ff', shade: '#12739d', draw: glacier },
   { name: '超频电驱', color: '#ffae41', shade: '#db3915', draw: overdrive },
+  { name: '划走，下一条', color: '#56e4ff', shade: '#603be2', draw: swipeClip },
 ]

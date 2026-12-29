@@ -11,6 +11,20 @@ import { chargeLabel } from './charge'
 // Hand-drawn 12×12 glyphs. Each ability has its own compact name so the four
 // buttons remain in a stable reading order on a shared keyboard and on mobile.
 const glyphs = {
+  heart: [
+    '            ',
+    '  xxx  xxx  ',
+    ' xwwwxxwwwx ',
+    ' xwwwwwwwwx ',
+    ' xwwwwwwwwx ',
+    ' xwwwwwwwwx ',
+    '  xwwwwwwx  ',
+    '   xwwwwx   ',
+    '    xwwx    ',
+    '     xx     ',
+    '            ',
+    '            ',
+  ],
   bolt: [
     '        xxx ',
     '       xwwx ',
@@ -223,6 +237,10 @@ export const skills: Record<Special['technique'], [string, keyof typeof glyphs]>
   car: ['冲撞', 'bolt'],
   vacuum: ['清扫', 'sweep'],
   decode: ['预测斩', 'star'],
+  swipeUp: ['上划', 'fist'],
+  okr: ['赛马', 'heart'],
+  boostFeed: ['加热', 'bolt'],
+  seedance: ['分镜斩', 'cards'],
 }
 const icons = new Map<string, HTMLCanvasElement>()
 export function icon(shape: keyof typeof glyphs, slot: number) {
@@ -452,6 +470,7 @@ const countdown: Record<string, keyof StatusPlayer> = {
   'Z 易伤': 'mark',
   算力吞噬: 'drain',
   双瞳同步: 'haste',
+  流量加热: 'feedBoost',
   带薪干饭: 'meal',
   代打中: 'follow',
   回放中: 'assist',

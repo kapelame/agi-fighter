@@ -330,7 +330,7 @@ export function fight(
     rect(-600, -600, 2480, 1920, ink)
     c.restore()
     const target = actors.find(({ p }) => p === loser)!
-    point = frameStrike(b.age, target.x, target.y - target.h * 0.51, direction)
+    point = frameStrike(b.age, target.x, target.y - target.h * 0.51, direction, finisher.id)
   }
   if (!ko) drawBanFields(c, b)
   c.save()

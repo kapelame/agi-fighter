@@ -1,13 +1,21 @@
 import type { Battle, Player } from '../engine/battle'
+import { fighters } from '../data/fighters'
+import { seats } from './seating'
 
 // Room compatibility is separate from the permanent public game URL.
-export const rulesVersion = 18
+export const rulesVersion = 19
 export const hostedGame = 'https://kpae.ai/agi-fighter/'
 export const roomEndpoint = './api/room'
 export function inviteUrl(kind: 'room' | 'team', code: string) {
   const path = location.pathname.replace(/\/index\.html$/, '/')
   return location.origin + path + '#' + kind + '=' + code
 }
+
+// Picks, CPU replacements and the final team lock all use the same roster.
+export const validFighter = (id: unknown): id is number =>
+  typeof id === 'number' && Number.isInteger(id) && id >= 0 && id < fighters.length
+export const validLineup = (ids: unknown) =>
+  Array.isArray(ids) && ids.length === seats.length && seats.every((i) => validFighter(ids[i]))
 
 // Both room types send the same controller mask. During packet loss keep
 // continuous inputs only. Never predict a new jump, attack or summon.
@@ -71,6 +79,7 @@ export function checksum(b: Battle) {
     p.partnerRetry,
     p.partnerWait,
     p.slow,
+    p.feedBoost,
     p.fracture,
     p.jam,
     p.cast,

@@ -1,5 +1,5 @@
 import type { Effect, Player, Strike } from './battle.ts'
-import { citations, decodeDelay, inZone, packetRain, veoDelay } from './zones.ts'
+import { citations, decodeDelay, seedanceZone, inZone, packetRain, veoDelay } from './zones.ts'
 import type { Special } from '../data/fighters.ts'
 
 /** The same collision, input, counter and meter rules apply to all techniques.
@@ -47,6 +47,8 @@ export function occupied(p: Player, skill: Special) {
       return p.coffee > 0
     case 'mesh':
       return p.mesh > 0
+    case 'boostFeed':
+      return p.feedBoost > 0
     default:
       return false
   }
@@ -67,6 +69,36 @@ export function signature(s: Script) {
   const escaped = () => q.escapes !== capture
   const aligned = (z: number, radius: number) => Math.abs(q.z - z) <= radius
   switch (skill.technique) {
+    case 'boostFeed': {
+      p.feedBoost = 180
+      const e = fx('boostFeed', origin, p.y, p.feedBoost)
+      e.update = (f) => {
+        f.x = p.x
+        f.y = p.y
+        f.z = p.z
+        if (!p.feedBoost || p.fallen) f.life = 0
+      }
+      break
+    }
+    case 'seedance': {
+      // The shot list freezes at release, never following the defender.
+      const { rx, rz, first, second, third } = seedanceZone
+      const x = clamp(origin + facing * clamp((q.x - origin) * facing, 0, reach))
+      const z = q.z
+      const e = fx('seedance', x, FLOOR, third + 12, { z })
+      s.warn(x, z, rx, rz, first)
+      e.update = (f) => {
+        if (f.age === first) s.warn(x, z, rx, rz, second - first)
+        else if (f.age === second) s.warn(x, z, rx, rz, third - second)
+        else if (f.age !== third) return
+        for (const foe of s.enemies()) {
+          if (foe.fallen || foe.hp <= 0 || foe.y < FLOOR - 220 || !inZone(foe, x, z, rx, rz)) continue
+          if (f.age === third) hit({ ...a, dir: facing }, foe)
+          else hit({ ...a, dir: facing, damage: f.age === first ? 54 : 60, stun: 6, push: 1, launch: 0, status: undefined }, foe)
+        }
+      }
+      break
+    }
     case 'agree':
       // A subsequent successful hit on the marked target is echoed once.
       shot('agree', p.x + facing * 50, chest, facing * 15, 94, 67, 32, { ...a, agree: true })

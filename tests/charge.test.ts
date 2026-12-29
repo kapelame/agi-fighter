@@ -51,7 +51,7 @@ test('A jab interrupts every charged move before release, from either seat, with
       }
     }
   }
-  assert.equal(checked, 18)
+  assert.equal(checked, 20)
 })
 
 test('MoE has tap, partial and full power, auto-releases once and does not spend twice', () => {

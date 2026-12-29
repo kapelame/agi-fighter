@@ -109,6 +109,25 @@ export const partnerSkills: PartnerSkill[] = [
     cooldown: 258,
     hit: { damage: 76, stun: 9, push: 7, launch: 0, status: 'slow' },
   },
+  {
+    name: '语音同传',
+    desc: '解减速封能，回12算力，队友6',
+    cooldown: 330,
+    support(owner, _, hooks) {
+      // Lift the meter penalty before the refill. Claude's field is independent.
+      for (const p of [owner, hooks.teammate]) {
+        if (!p || p.fallen || p.hp <= 0) continue
+        const cleansed = p.slow || p.jam
+        p.slow = p.jam = 0
+        const before = p.meter
+        hooks.add(p, p === owner ? 12 : 6)
+        const gain = Math.floor(p.meter - before)
+        const receipt = [cleansed && '净化', gain && '算力 +' + gain].filter(Boolean)
+        if (receipt.length) hooks.label(p, receipt.join('  '))
+      }
+      hooks.sound('heal')
+    },
+  },
 ]
 
 const windup = 20

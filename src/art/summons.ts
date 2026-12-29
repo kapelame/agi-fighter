@@ -11,6 +11,7 @@ export const summonPalettes: string[][] = [
   ['#9b3540', '#d0534c', '#ff856a', '#ffb686', '#fff4c2', '#c84727', '#ffb62e', '#ff407d'],
   ['#121533', '#1c2251', '#303a62', '#496193', '#9dbff8', '#304575', '#81e1f8', '#e01038'],
   ['#694453', '#ae8e92', '#e3d3d3', '#fff1eb', '#ffffff', '#d44a08', '#ffaa16', '#ff6000'],
+  ['#211621', '#39222a', '#5f3936', '#845449', '#c89175', '#412128', '#aa7450', '#56e4ff'],
 ]
 type Ctx = CanvasRenderingContext2D
 export function drawSummon(
@@ -37,6 +38,20 @@ export function drawSummon(
   c.restore()
 }
 export function drawSummonFace(c: Ctx, id: number, x: number, y: number, size: number, dir = 1) {
+  if (id === 9) {
+    // Keep the icon's sky-blue disk behind the original bob and white collar.
+    c.save()
+    c.translate(Math.round(x + (dir < 0 ? size : 0)), Math.round(y))
+    c.scale(dir < 0 ? -1 : 1, 1)
+    c.imageSmoothingEnabled = false
+    c.fillStyle = '#b4e1ff'
+    c.beginPath()
+    c.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2)
+    c.fill()
+    c.drawImage(sprite('pair9', 1), 0, 0, size, size)
+    c.restore()
+    return
+  }
   const img = document.getElementById('cuts-atlas') as HTMLImageElement
   const q = img.naturalWidth / 3
   c.save()

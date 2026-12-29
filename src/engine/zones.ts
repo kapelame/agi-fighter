@@ -4,6 +4,8 @@ export const decodeDelay = 16
 export const veoDelay = 28
 export const packetRain = { interval: 21, rx: 84, rz: 34, first: 16, gap: 6 }
 export const partnerArea = { rx: 100, rz: 40 }
+export const seedanceZone = { rx: 160, rz: 44, first: 22, second: 34, third: 46 }
+export const doubaoZone = { rx: 158, rz: 46, first: 30, rain: [42, 54, 66, 78] }
 
 export function inZone(p: { x: number; z: number }, x: number, z: number, rx: number, rz: number) {
   return ((p.x - x) / rx) ** 2 + ((p.z - z) / rz) ** 2 <= 1

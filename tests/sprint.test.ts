@@ -1,3 +1,4 @@
+import { fighters } from '../src/data/fighters.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Battle } from '../src/engine/battle.ts'
@@ -17,7 +18,7 @@ function pair(id = 0) {
 const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.0001, a + ' vs ' + b)
 
 test('Each fighter has full speed retreat, 1.6x ground sprint, free reversal and immediate braking', () => {
-  for (let id = 0; id < 9; id++) {
+  for (let id = 0; id < fighters.length; id++) {
     const { p, q, step } = pair(id)
     step('left', 'right')
     close(p.x, 430 - p.speed)

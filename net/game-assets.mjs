@@ -2,7 +2,8 @@
 // so a missing fighter never passes just because another image was added.
 const layers = (prefix, count) => Array.from({ length: count }, (_, i) => prefix + i + '-atlas')
 const requiredImages = [
-  'keyart', 'cuts-atlas', 'victory-atlas', ...layers('f', 9), ...layers('m', 9), ...layers('r', 9), ...layers('s', 3), ...layers('e', 3),
+  'keyart', 'cuts-atlas', 'victory-atlas', 'pair9-atlas',
+  ...layers('f', 10), ...layers('m', 10), ...layers('r', 10), ...layers('s', 4), ...layers('e', 4),
 ]
 
 export function gameMediaFiles(html) {

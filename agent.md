@@ -21,7 +21,8 @@
 | 调整拳脚、蓄力和状态 | [角色数据](src/data/fighters.ts)、[战斗判定](src/engine/battle.ts)、[方向组合](src/engine/directions.ts)、[专属机制](src/engine/signatures.ts) | 左右换边后判定一致。检查纵深、蓄力中断、受控保护和对手能否走出攻击范围 |
 | 调整召唤物 | [伙伴数据](src/data/summons.ts)、[行动](src/engine/partner.ts)、[自动技能](src/engine/partner-skills.ts) | 满算力时默认单按 O 召唤。伙伴有独立血量，能自主施法。击倒伙伴后确认持续效果按设计结束 |
 | 调整单挑斩杀 | [时间轴](src/engine/finish.ts)、[动作和台词](src/data/finishers.ts)、[追击](src/art/finish-actions.ts)、[命中特效](src/art/finish-strikes.ts)、[镜头与字幕](src/art/finish.ts)、[测试](tests/finish.test.ts) | 用 `Battle.finisher` 和 `Battle.age` 驱动 300 帧演出，普通 KO 仍为 125 帧。预览后在联机单挑换边检查慢放、字幕、音效和下一局。绘制时不播放音效或改动伤害 |
-| 调整胜利特写 | [像素图集](assets/atlases/victory.webp)、[结算数据](src/ui/victory-data.ts)、[画面](src/ui/victory.ts)、[测试](tests/victory.test.ts) | 核对图鉴九人、左右换边、镜像与 2v2 同角色。局间由 `roundVictory` 在 KO 尾段和下局开场前 30 帧展示，不改变联机计时。整场结果显示满 60 帧再启用结算选项。核对训练 AI 击倒后复位且不计分、手动预览不改变战况、窄屏投票和重选 |
+| 调整胜利特写 | [前九人图集](assets/atlases/victory.webp)、[梁汝波与豆包](assets/atlases/pair9.webp)、[结算数据](src/ui/victory-data.ts)、[画面](src/ui/victory.ts)、[测试](tests/victory.test.ts) | 核对图鉴十人、左右换边、镜像与 2v2 同角色。局间由 `roundVictory` 在 KO 尾段和下局开场前 30 帧展示，不改变联机计时。整场结果显示满 60 帧再启用结算选项。核对训练 AI 击倒后复位且不计分、手动预览不改变战况、窄屏投票和重选 |
+| 添加角色与图集 | [格斗家](src/data/fighters.ts)、[伙伴](src/data/summons.ts)、[帧坐标](src/art/frames.ts)、[离线打包](build.mjs)、[网站图片清单](net/game-assets.mjs) | 两张角色表按相同顺序追加，保留已有编号。核对单挑和组队能选到最后一位，手机点选与键盘选择一致。分别在离线包和网页版检查头像、动作、召唤、斩杀和胜利 |
 | 改键或调整触控 | [键位](src/engine/bindings.ts)、[动作解析](src/engine/control.ts)、[移动端](src/ui/mobile.ts)、[出招表](src/ui/movelist.ts) | 测简单、组合、街机三套模式。改键后刷新仍生效。手机横屏同时推摇杆和按技能，松手后停止移动 |
 | 修改表现 | [页面](src/page.html)、[主程序](src/main.ts)、[动作编排](src/art/choreography.ts)、[音效](src/audio.ts) | 动作与命中帧对齐。保留音效开关，不加入人声或台词气泡 |
 | 调整房间或 2v2 | [房间服务](net/server.mjs)、[单挑同步](src/net/duel.ts)、[选位](src/net/seating.ts)、[组队同步](src/net/squad-sync.ts) | 用 2 至 4 个独立窗口验证换边、换位、电脑补位和开战后各端的血量与胜负 |
@@ -35,7 +36,7 @@
 
 ## 验证与交付
 
-先跑相关用例。例如，修复连续受控后无法脱身的问题时，运行 `npx tsx --test tests/escape.test.ts`。调整角色强度时，可用 `npx tsx scripts/balance.ts` 比较改动前后的电脑对测结果，再实际换边试玩。
+先跑相关用例。例如，修复连续受控后无法脱身的问题时，运行 `npx tsx --test tests/escape.test.ts`。改梁汝波或豆包时，运行 `npx tsx --test tests/feed.test.ts tests/partner-skills.test.ts`，检查分镜斩定点后能否走出取景框、击倒豆包后光雨是否停止、同传能否解除减速和封能。调整角色强度时，可用 `npx tsx scripts/balance.ts` 比较改动前后的电脑对测结果，再实际换边试玩。
 
 提交前依次执行以下检查。任一步失败，先处理失败原因，再重新验证。
 

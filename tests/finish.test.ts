@@ -24,6 +24,16 @@ test('Each duo has distinct lines and a playable follow-up landing on the impact
   assert.notEqual(dialogue(5, 4).reply, dialogue(5, 0).reply)
 })
 
+test('Doubao swipes up at impact and has a separate exchange against Yuanbao', () => {
+  const move = actions[9]
+  assert.ok(move)
+  assert.match(move.reply, /下一条/)
+  assert.notEqual(dialogue(9, 7).reply, move.reply)
+  const contact = move.keys.findIndex(([t]) => t === finishImpact - finishAction)
+  assert.ok(contact > 0)
+  assert.ok(move.keys[contact][3] > move.keys[contact - 1][3])
+})
+
 function match(ids: [number, number] = [0, 0], mode: Battle['mode'] = 'vs', team = false) {
   const cues: string[] = []
   const play = (s: string) => {

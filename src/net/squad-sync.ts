@@ -1,5 +1,5 @@
 import { Battle, type Player } from '../engine/battle'
-import { checksum, decode, heldMask, mask, maxMask, rulesVersion } from './rules'
+import { checksum, decode, heldMask, mask, maxMask, rulesVersion, validLineup } from './rules'
 
 // 0 and 2 are blue, 1 and 3 are red. Only occupied seats exchange inputs.
 // CPU decisions (including a human taking over a surviving CPU) run in Battle.
@@ -90,7 +90,7 @@ export class SquadSync {
   ) {
     const { ids, stage, game, seat, humans } = config
     this.seat = seat
-    if (!humans[seat] || humans.length !== 4 || ids.length !== 4 || humans.filter(Boolean).length < 2)
+    if (!humans[seat] || humans.length !== 4 || !validLineup(ids) || humans.filter(Boolean).length < 2)
       throw new Error('A squad requires a local player, at least one peer and four fighter slots')
     const rules = 's' + rulesVersion + '/' + stage + '/' + ids.join('') + '/' + humans.map(Number).join('') + '/' + (config.positions ?? [0, 1, 2, 3]).join('')
     this.streams = humans.map((human) =>

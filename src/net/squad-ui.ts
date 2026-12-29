@@ -153,7 +153,7 @@ export class SquadUI {
         </div>`).join('')}
       </div>
       <div class="team-divider" id="team-target"></div>
-      <div class="team-fighters">
+      <div class="team-fighters" style="--roster:${fighters.length}">
         ${fighters.map((f, i) => `<button id="team-pick${i}" title="${f.name}"><canvas></canvas>${f.short}</button>`).join('')}
       </div>
       <div class="team-stages" aria-label="由房主选择舞台">

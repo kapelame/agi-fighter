@@ -44,15 +44,18 @@ async function compile() {
     )
     .replace('<!-- ATLAS -->', () =>
       [
-        ...Array.from({ length: 9 }, (_, i) => 'f' + i),
-        ...Array.from({ length: 9 }, (_, i) => 'm' + i),
-        ...Array.from({ length: 9 }, (_, i) => 'r' + i),
+        ...Array.from({ length: 10 }, (_, i) => 'f' + i),
+        ...Array.from({ length: 10 }, (_, i) => 'm' + i),
+        ...Array.from({ length: 10 }, (_, i) => 'r' + i),
         's0',
         's1',
         's2',
+        's3',
         'e0',
         'e1',
         'e2',
+        'e3',
+        'pair9',
         'cuts',
         'victory',
       ]

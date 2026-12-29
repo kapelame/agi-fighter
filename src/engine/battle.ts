@@ -9,7 +9,7 @@ import {
   type CommandDirection,
   type DirectionMove,
 } from './directions.ts'
-import { inZone, packetRain } from './zones.ts'
+import { inZone, doubaoZone, packetRain } from './zones.ts'
 import { CPU } from './ai.ts'
 import { occupied, signature } from './signatures.ts'
 
@@ -117,7 +117,7 @@ export const controlLimit = 42
 export const immunityDuration = 90
 export const skillCooldowns = [90, 120, 150, 240]
 // Claude can silence both enemies and inherits 12% defense. Make punching out the field viable.
-export const partnerHP = [540, 420, 360, 580, 400, 600, 530, 590, 420]
+export const partnerHP = [540, 420, 360, 580, 400, 600, 530, 590, 420, 480]
 const GROUND = 590
 const clamp = (x: number, a = 62, b = 1218) => Math.max(a, Math.min(x, b))
 const actions: Button[] = ['up', 'lp', 'lk', 'hp', 'hk', 'a', 'b', 'c', 'd', 'summon']
@@ -231,6 +231,7 @@ export class Player {
   assist = 0
   mark = 0
   haste = 0
+  feedBoost = 0
   pro = 0
   armor = 0
   ward = 0
@@ -303,6 +304,7 @@ export class Player {
     return (
       (this.slow ? 0.75 : 1) *
       (this.haste ? 1.13 : 1) *
+      (this.feedBoost ? 1.2 : 1) *
       (this.pro ? 1.25 : 1) *
       (this.caffeine ? 1.18 : 1) *
       this.data.speed
@@ -337,6 +339,7 @@ export class Player {
     if (this.shield) b.push('宪法护盾')
     if (this.drain) b.push('算力吞噬')
     if (this.haste) b.push('双瞳同步')
+    if (this.feedBoost) b.push('流量加热')
     if (this.meal) b.push('带薪干饭')
     if (this.follow) b.push('代打中')
     if (this.recordsAttacks && this.assist) b.push('回放中')
@@ -891,6 +894,7 @@ export class Battle {
       'silence',
       'mark',
       'haste',
+      'feedBoost',
       'pro',
       'follow',
       'reflect',
@@ -1383,7 +1387,7 @@ export class Battle {
     this.shake = Math.max(this.shake, heavy ? 8 : 4)
     this.sound(heavy ? 'heavy' : 'hit')
     this.fx(p, heavy ? 'heavy' : 'hit', impactX, impactY, heavy ? 13 : 9, { dir, z: q.z })
-    if (a.basic) this.add(p, (heavy ? 16 : 12) * p.data.gain)
+    if (a.basic) this.add(p, (heavy ? 16 : 12) * p.data.gain + (p.feedBoost ? 6 : 0))
     this.add(q, (heavy ? 10 : 6) * q.data.gain)
     if (a.mark) q.mark = 180
     if (a.laugh) q.laugh = 120
@@ -1672,6 +1676,22 @@ export class Battle {
           return
         }
         switch (tech) {
+          case 'swipeUp':
+            this.fx(p, 'swipeUp', p.x, p.y, 14)
+            break
+          case 'okr': {
+            // Snapshot both lanes on release so crossing behind the caster beats the second wave.
+            const { dir, z, y } = p
+            const x = p.x + 52 * dir
+            const wave = { ...a, dir, status: undefined }
+            this.missile(p, 'okr', x, y - 126, 17 * dir, 46, 39, 35, wave, 0, 'A', false, z - 10)
+            this.after(10, () => {
+              if (!p.fallen && p.hp > 0)
+                this.missile(p, 'okr', x, y - 95, 17 * dir, 46, 39, 35, wave, 0, 'B', false, z + 10)
+            })
+            p.contacts++
+            return
+          }
           case 'funding':
             this.missile(p, 'wave', p.x + 60 * p.dir, p.y - 115, 17 * p.dir, 77, 55, 46, a)
             p.contacts++
@@ -2005,6 +2025,23 @@ export class Battle {
       missile.z = kind === 'matrix' ? helper.z : lane
     }
     summon.onCast({
+      doubao: () => {
+        const { rx, rz, first, rain } = doubaoZone
+        const target = area(rx, rz, first)
+        const shot = this.fx(p, 'doubao', aimX, GROUND, p.assist, { z: aimZ })
+        scripted((t) => {
+          if (t > 0 && t % 15 === 0) this.add(p, 2)
+          if (t !== first && !rain.includes(t)) return
+          const foe = target()
+          if (!foe || foe.y < GROUND - 215) return
+          if (t === first) this.strike(p, quick(68, { status: 'slow', stun: 9, push: 2 }), foe)
+          else if (t === rain[rain.length - 1]) this.strike(p, finisher(41, { launch: 9 }), foe)
+          else this.strike(p, quick(26, { stun: 4, push: 1 }), foe)
+        })
+        shot.update = (e) => {
+          if (buddy.hp <= 0 || p.fallen) e.life = 0
+        }
+      },
       sora: () => {
         const occupant = area(136, 48, 18)
         const rain = this.fx(p, 'rain', aimX, 230, 78, { z: aimZ })

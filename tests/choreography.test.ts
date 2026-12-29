@@ -5,7 +5,7 @@ import { fighters, type Normal } from '../src/data/fighters.ts'
 import { Battle } from '../src/engine/battle.ts'
 
 function match(id: number, distance = 135) {
-  const battle = new Battle([id, (id + 1) % 9], 'training')
+  const battle = new Battle([id, (id + 1) % fighters.length], 'training')
   const [p, q] = battle.players
   p.x = 500
   q.x = p.x + distance
@@ -44,7 +44,7 @@ test('Every basic moves on key-down, contacts on the first active tick and pause
   }
 })
 
-test('All 36 specials have valid animation tracks from input to recovery, with distinct tracks per fighter', () => {
+test('All 40 specials have valid animation tracks from input to recovery, with distinct tracks per fighter', () => {
   for (const { id, specials } of fighters) {
     const paths = new Set<string>()
     for (const skill of specials) {

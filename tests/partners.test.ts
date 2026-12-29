@@ -28,7 +28,7 @@ function match(id = 3, rival = 3) {
   return { b, p, q, step, ticks, summon }
 }
 
-test('All nine partners close across lanes and keep fighting after their opening technique ends', () => {
+test('All partners close across lanes and keep fighting after their opening technique ends', () => {
   for (let id = 0; id < partnerHP.length; id++) {
     const { p, q, ticks, summon } = match(id)
     p.z = -78

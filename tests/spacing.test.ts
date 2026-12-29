@@ -35,6 +35,7 @@ test('All ground normals hit at the new edge, miss one pixel beyond it, and work
     [189, 208, 233, 243],
     [188, 207, 243, 242],
     [180, 199, 240, 264],
+    [209, 228, 239, 263],
   ]
   const keys: Normal[] = ['lp', 'lk', 'hp', 'hk']
   for (const f of fighters)

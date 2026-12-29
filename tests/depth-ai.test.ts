@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { fighters } from '../src/data/fighters.ts'
 import { CPU } from '../src/engine/ai.ts'
 import { Battle, Player, type Effect } from '../src/engine/battle.ts'
 
@@ -28,7 +29,7 @@ test('All CPU levels approach diagonally at range, then correct depth before att
       const keys = new CPU(level, () => 0.75).act(p, q, [])
       assert.deepEqual(keys, new Set([side > 0 ? 'right' : 'left', side > 0 ? 'north' : 'south']))
     }
-    for (let id = 0; id < 9; id++) {
+    for (const { id } of fighters) {
       const { p, q, battle } = setup(id)
       p.z = id % 2 === 0 ? -88 : 88
       q.z = -p.z

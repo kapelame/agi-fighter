@@ -22,6 +22,7 @@ const castOrigins = [
   [91, 123],
   [79, 118],
   [68, 124],
+  [69, 106],
 ]
 
 // z is already measured in screen pixels. The floor seal must use exactly
@@ -395,7 +396,29 @@ function beam(c: Ctx, t: number, dx: number, dy: number) {
   }
 }
 
-const skills = [lightning, ward, twins, tide, moon, scan, shutter, mirror, beam]
+function waveform(c: Ctx, t: number) {
+  const [light, edge, glint] = tones[9]
+  // The leading pulse opens on the same tick as the cleanse.
+  for (let k = 0; k < 3; k++) {
+    const u = (t - 6 - 5 * k) / 20
+    if (u < 0 || u >= 1) continue
+    const x = 56 + 66 * u
+    for (const s of [-1, 1]) {
+      const points = [s * x, -44, s * (x + 14), -22, s * (x + 14), 22, s * x, 44]
+      trace(c, points, 10 - u * 7, edge, k === 1 ? glint : light)
+    }
+  }
+  for (let i = -7; i <= 7; i++) {
+    const amp = unit(t / 6) * (1 - abs(i) / 9)
+    const h = 3 + amp * (7 + 25 * abs(sin(i * 0.75 - t * 0.39)))
+    const x = i * 9
+    pixel(c, x - 4, 58 - h, 8, 2 * h + 4, ink)
+    pixel(c, x - 2, 60 - h, 4, 2 * h, i % 3 ? light : glint)
+    pixel(c, x - 2, 60 - h, 4, 4, white)
+  }
+}
+
+const skills = [lightning, ward, twins, tide, moon, scan, shutter, mirror, beam, waveform]
 
 // Draw using the simulation clock only. Replaying a rollback must reproduce
 // both the warning and the strike on the same ticks as the collision checks.
@@ -444,7 +467,14 @@ export function drawPartnerFx(c: Ctx, b: Battle, front: boolean, aspect = 1) {
         c.scale(scale, scale)
         skills[id](c, t, ((handX - x) * e.dir) / scale, (handY - y) / scale)
         c.restore()
-        if (id === 0 && e.phase) {
+        if (id === 9 && b.mates && t >= 6) {
+          const mate = (caster.mate ? b.players : b.mates)[caster.index]
+          if (!mate.fallen && mate.hp > 0) {
+            c.translate(grid((mate.x - x) * e.dir), grid(mate.y + mate.z - chest - y))
+            c.scale(scale * 0.75, scale * 0.75)
+            waveform(c, t)
+          }
+        } else if (id === 0 && e.phase) {
           // Drain sparkles only fly back if the bolt actually stole meter.
           for (let i = 0; i < e.phase; i++) {
             const u = (t - 6 - 2 * i) / 17

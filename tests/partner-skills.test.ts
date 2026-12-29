@@ -114,6 +114,64 @@ test('DeepSeek repairs both health bars and restores meter without exceeding the
   }
 })
 
+test('Doubao clears slow and meter jam on impact without breaking a Claude field or hitstun', () => {
+  const b = new Battle([9, 1], 'vs', 1)
+  b.state = 'fight'
+  const [p, q] = b.players
+  attach(p, p.x + 120)
+  const claude = attach(q, p.x + 80)
+  claude.stun = 80
+  const blast = release(b)
+  Object.assign(p, { slow: 90, jam: 90, stun: 20, meter: 0 })
+  until(b, () => blast.age === 5)
+  assert.ok(p.banned && p.slow && p.jam && p.stun)
+  assert.equal(p.meter, 0)
+  b.step(idle)
+  assert.ok(p.banned && p.stun)
+  assert.deepEqual([p.slow, p.jam, p.meter], [0, 0, 12])
+  b.step(idle)
+  assert.equal(p.meter, 12)
+})
+
+test('Doubao assists either living teammate once across a rollback and never credits the other side', () => {
+  for (const isMate of [false, true]) {
+    const b = new Battle([9, 0], 'vs', 1, () => {}, [9, 6], 'rival', [true, true, true, true])
+    b.state = 'fight'
+    const owner = isMate ? b.mates![0] : b.players[0]
+    const mate = isMate ? b.players[0] : b.mates![0]
+    attach(owner, owner.x + 100)
+    const blast = release(b)
+    for (const p of b.roster) Object.assign(p, { slow: 90, jam: 90, meter: 10 })
+    owner.meter = 97
+    const restore = b.checkpoint()
+    const finish = () => {
+      until(b, () => blast.age === 8)
+      assert.deepEqual([owner.slow, owner.jam, owner.meter], [0, 0, 100])
+      for (const enemy of b.roster.filter((p) => p.index === 1))
+        assert.ok(enemy.slow && enemy.jam && enemy.meter === 10)
+    }
+    finish()
+    assert.deepEqual([mate.slow, mate.jam, mate.meter], [0, 0, 16])
+    restore()
+    mate.hp = 0
+    finish()
+    assert.equal(mate.meter, 10)
+  }
+})
+
+test('A jab can interrupt Doubao before its pulse restores meter', () => {
+  const { b, p, q, a } = ready(9)
+  a.x = q.x - 120
+  p.meter = 0
+  b.step([new Set(), new Set(['lp'])])
+  until(b, () => a.partnerRetry)
+  assert.equal(a.cast, 0)
+  const end = b.tick + 24
+  until(b, () => b.tick === end)
+  assert.ok(!b.effects.some((e) => e.kind === 'partnerBlast'))
+  assert.equal(p.meter, 0)
+})
+
 test('Claude halves the next unguarded hit and consumes the ward', () => {
   const { b, p, q } = ready(1)
   const blast = release(b)

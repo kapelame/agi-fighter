@@ -61,6 +61,10 @@ const techniques = {
   packet: {},
   vacuum: {},
   decode: { spacing: 5, charge: 24 },
+  swipeUp: { lunge: 15 },
+  okr: {},
+  boostFeed: { cooldown: 360 },
+  seedance: { charge: 36 },
 }
 type Technique = keyof typeof techniques
 export type Special = Move & {
@@ -129,8 +133,9 @@ function basic(
   damage: number,
   box: [number, number, number],
   impact: [number, number, number],
+  extraReach = 0,
 ): Move {
-  const extension = { lp: 8, lk: 10, hp: 10, hk: 12 }[pose]
+  const extension = { lp: 8, lk: 10, hp: 10, hk: 12 }[pose] + extraReach
   const [reach, top, bottom] = box
   return { ...move(pose, timing, damage, [reach + extension, top, bottom], impact), step, extension }
 }
@@ -581,6 +586,56 @@ const profiles: Profile[] = [
       ),
     ],
     ref: '09_luo_fuli.jpg',
+  },
+  {
+    name: '梁汝波',
+    short: '梁汝波',
+    en: 'Liang Rubo',
+    org: '字节跳动',
+    role: '全栈赛马型',
+    color: '#56e4ff',
+    hp: 2010,
+    speed: 5.6,
+    gain: 1,
+    power: 8,
+    defense: 6,
+    tenacity: 6,
+    hurtbox: { width: 96, height: 221 },
+    basics: {
+      lp: basic('lp', 22, [4, 4, 8], 47, [114, 175, 104], [14, 3, 0], 18),
+      lk: basic('lk', 27, [5, 5, 9], 51, [126, 113, 15], [15, 4, 0], 18),
+      hp: basic('hp', 39, [7, 6, 16], 84, [125, 186, 91], [23, 10, 7], 18),
+      hk: basic('hk', 46.5, [9, 6, 17], 79, [140, 187, 51], [25, 13, 9], 18),
+    },
+    specials: [
+      special(
+        'swipeUp',
+        '上划 · 下一条',
+        '刷到你了！滑步上挑，命中破甲，错线能躲。',
+        move('upper', [7, 6, 17], 113, [147, 205, 31], [20, 6, 14]),
+      ),
+      special(
+        'okr',
+        'OKR 赛马重压',
+        '两路算力波先后压进，每发 62 伤害，上下走位能躲。',
+        move('cast', [10, 6, 18], 62, [820, 160, 77], [10, 3, 0]),
+      ),
+      special(
+        'boostFeed',
+        'DOU+ 流量加热',
+        '花 15 算力买热度！3 秒移速加两成，普攻命中多回 6 算力。',
+        move('cast', [6, 2, 10], 0, [0, 0, 0], [0, 0, 0]),
+        15,
+      ),
+      special(
+        'seedance',
+        'Seedance 2.0 分镜斩',
+        '蓄力 0.6 秒后定点三连斩，末击挑空。跑出取景框能躲。',
+        move('cast', [36, 4, 19], 94, [730, 220, 0], [21, 12, 10]),
+        40,
+      ),
+    ],
+    ref: '10_liang_rubo.png',
   },
 ]
 

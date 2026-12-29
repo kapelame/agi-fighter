@@ -23,6 +23,7 @@ const styles: Style[] = [
   { speed: 5.4, gap: 133, rest: 32, block: 2, role: 'flank', attacks: ['hp', 'hk', 'lp'] }, // MiniMax
   { speed: 5.2, gap: 127, rest: 36, block: 4, role: 'flank', attacks: ['hk', 'lift', 'lk', 'hp'] }, // Hunyuan
   { speed: 6.7, gap: 105, rest: 40, block: 1, role: 'flank', attacks: ['hk', 'lp', 'lift', 'hp'] }, // MiMo
+  { speed: 5.8, gap: 120, rest: 42, block: 3, role: 'chase', attacks: ['lp', 'lk', 'lift', 'hp'] }, // Doubao
 ]
 
 function targetOf(a: Player, enemy: Player, style: Style) {

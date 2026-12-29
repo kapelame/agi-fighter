@@ -12,7 +12,7 @@ import { keySettings } from './ui/key-settings'
 import { actionCodes, skillCode, keyMap, keyAction, labelFor } from './engine/bindings'
 import { Controls } from './engine/control'
 import { title, rowY, menus, modeIds } from './ui/title'
-import { Selection, previewTicks, galleryButtons, drawSelect, stages, gridX, gridY, stageX } from './ui/select'
+import { Selection, previewTicks, galleryButtons, drawSelect, stages, gridColumns, pickRect, stageX } from './ui/select'
 import { c, rect, key, txt, ink, box, white, canvas, touchLayout } from './ui/draw'
 import { help, options, tool, pauseItems, endItems, previewItems } from './ui/menus'
 import { activePair } from './ui/active-pair'
@@ -210,7 +210,7 @@ function confirmFighter() {
   }
   if (!select.step) {
     select.first = select.id
-    if (opponent === select.first) opponent = (opponent + 1) % 9
+    if (opponent === select.first) opponent = (opponent + 1) % fighters.length
     select.id = opponent
     select.step = 1
     select.skill = 4
@@ -531,7 +531,7 @@ function events(e: KeyboardEvent) {
   const dy = ['KeyW', 'ArrowUp'].includes(k) ? -1 : ['KeyS', 'ArrowDown'].includes(k) ? 1 : 0
   if ((dx || dy) && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur()
   if (scene === 'choose') {
-    if (dx || dy) peek((select.id + 9 + 3 * dy + dx) % 9)
+    if (dx || dy) peek((select.id + fighters.length + gridColumns * dy + dx) % fighters.length)
     if (select.mode !== 3) {
       if (k === 'KeyQ') stage(select.stage - 1)
       if (k === 'KeyE') stage(select.stage + 1)
@@ -685,10 +685,7 @@ function buttons() {
       button(
         'f' + i,
         f.name,
-        gridX(i),
-        gridY(i),
-        145,
-        134,
+        ...pickRect(i),
         () => {
           if (duel) {
             peek(i)

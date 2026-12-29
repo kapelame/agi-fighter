@@ -2,7 +2,7 @@ import { c, en, grad, ink, poly, rect, star, txt, white, yellow } from '../ui/dr
 import { summons } from '../data/summons'
 import type { Battle, Player } from '../engine/battle'
 import { drawSummonFace } from './summons'
-import { glow, strikes, unit } from './finish-strikes'
+import { feedLift, glow, strikes, unit } from './finish-strikes'
 import { finishAction, finishImpact, finishReply, finishStamp } from '../engine/finish'
 import { dialogue } from '../data/finishers'
 import { followUp } from './finish-actions'
@@ -46,14 +46,14 @@ function title(s: string, size: number, width: number, color: string, shade: str
 // The hit can happen in a corner, off the ground, or across the entire stage.
 // Pan the foreground to make space on the attacker's side, then let the target
 // drop out of the freeze on the second impact.
-export function frameStrike(age: number, x: number, y: number, dir: number) {
+export function frameStrike(age: number, x: number, y: number, dir: number, id: number) {
   const view = c.getTransform()
   const at = view.transformPoint({ x, y })
   const pan = unit((age - finishAction + 24) / 38)
   const travel = pan * pan * (3 - 2 * pan)
-  const fall = ease((age - finishImpact) / 30)
+  const fall = id === 9 ? 0 : ease((age - finishImpact) / 30)
   const aimX = 640 + dir * (235 + 102 * fall)
-  const aimY = 336 + 136 * fall
+  const aimY = id === 9 ? 336 - feedLift(age - finishImpact) : 336 + 136 * fall
   const high = Math.max(0, 218 - at.y)
   c.translate(
     Math.round((aimX - at.x) * travel / view.a),
@@ -110,9 +110,9 @@ export function drawStrike(p: Player, opponent: number, age: number, x: number, 
     // The original prop drawings use a local clock with contact on frame 41.
     const t = after < 0 ? 41 * elapsed / (finishImpact - finishAction) : 41 + after * 0.4
     c.save()
-    c.globalAlpha = unit(elapsed / 12) * unit((24 - after) / 14)
+    c.globalAlpha = unit(elapsed / 12) * (p.id === 9 ? 1 : unit((24 - after) / 14))
     if (p.id === 8 || p.id === 4 || p.id === 3) c.scale(dir, 1)
-    fx.draw(t, dir === 1 ? x : 1280 - x, dir)
+    fx.draw(t, dir === 1 ? x : 1280 - x, dir, after)
     c.restore()
     c.save()
     c.scale(dir, 1)

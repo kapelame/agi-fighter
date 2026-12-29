@@ -5,7 +5,7 @@ import { finishAction, finishImpact, finishStamp } from './engine/finish'
 const RATE = 24000
 const TAU = 2 * Math.PI
 type Wave = 'tri' | 'pulse' | 'sine' | 'saw' | 'noise'
-const finisher = /^finish[0-8]$/
+const finisher = /^finish[0-9]$/
 
 function synthesize(ctx: AudioContext, cue: string): AudioBuffer | undefined {
   const mix = new Float32Array((finisher.test(cue) ? 5 : 2) * RATE)
@@ -156,6 +156,14 @@ function synthesize(ctx: AudioContext, cue: string): AudioBuffer | undefined {
         layer('sine', at(0.25), windup * 0.75, 298, 1580, 0.17, windup * 0.31, 0.63)
         layer('noise', at(0.68), windup * 0.32 + 0.36, 9300, 1460, 0.28, windup * 0.19, 1)
         layer('saw', impact, 0.61, 468, 54, 0.32)
+        break
+      case 'finish9': // Doubao: snap to frame, fast swipe, then the next clip clicks in.
+        for (const t of [at(0.21), at(0.66), impact + 0.44]) {
+          layer('noise', t, 0.047, 13400, 920, 0.21)
+          layer('sine', t, 0.074, 1087, 235, 0.28)
+        }
+        layer('tri', at(0.8), windup * 0.2, 184, 912, 0.18, 0.14, 0.55)
+        layer('noise', impact, 0.49, 420, 12900, 0.4, 0.19, 0.6)
         break
     }
     layer('noise', impact, 0.46, 16900, 370, 0.45)

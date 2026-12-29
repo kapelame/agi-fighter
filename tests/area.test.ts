@@ -1,3 +1,4 @@
+import { fighters } from '../src/data/fighters.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Battle, Player, partnerHP } from '../src/engine/battle.ts'
@@ -20,7 +21,7 @@ function citationsMatch(id: number, mirror = false) {
 }
 
 test('Both seats and every fighter can walk clear of all three citations after the warning', () => {
-  for (let id = 0; id < 9; id++) {
+  for (let id = 0; id < fighters.length; id++) {
     for (const mirror of [false, true]) {
       for (const key of ['north', 'south', 'left', 'right']) {
         const { b, p, q, step } = citationsMatch(id, mirror)
@@ -116,7 +117,7 @@ test('The first page hits exactly the marked ellipse, including its rim', () => 
 })
 
 test('After taking the first page a defender can still walk out before the second lands', () => {
-  for (let id = 0; id < 9; id++) {
+  for (let id = 0; id < fighters.length; id++) {
     const { p, q, step } = citationsMatch(id)
     for (let i = 0; i <= p.data.specials[3].startup + citations.first && q.hp === q.maxHp; i++) step()
     assert.equal(q.maxHp - q.hp, 75)

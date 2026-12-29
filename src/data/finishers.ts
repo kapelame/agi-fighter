@@ -101,11 +101,23 @@ export const actions: Sequence[] = [
       [99, 8, -305, 0], [113, 'win', -364, 0],
     ],
   },
+  {
+    call: '豆包，这条完播率多少？',
+    reply: '零！划走，下一条。',
+    // Mark the clip, dip below it and sweep upwards at the impact cue.
+    keys: [
+      [0, 2, -765, 0], [13, 5, -493, 0], [23, 'cast', -440, 32],
+      [39, 'cast', -433, 49], [54, 10, -467, 0], [66, 4, -409, 0],
+      [78, 8, -302, 0], [hit, 7, -243, 110], [94, 3, -273, 166],
+      [105, 4, -366, 0], [114, 'win', -398, 0],
+    ],
+  },
 ]
 
-// These two call-and-response exchanges are specific to the matchup.
+// Matchup-specific call-and-response exchanges.
 export function dialogue(id: number, opponent: number) {
   if (id === 4 && opponent === 5) return { call: '老师，这题我有新解。', reply: '这一刀，超出教学大纲。' }
   if (id === 5 && opponent === 4) return { call: '植麟，这题再做一遍。', reply: '答案已清空，请重新作答。' }
+  if (id === 9 && opponent === 7) return { call: '元宝又发红包了？', reply: '领完了，划走！' }
   return actions[id]
 }

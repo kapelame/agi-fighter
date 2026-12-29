@@ -39,7 +39,7 @@ function duel(id = 0, enemy = 0, distance = 115) {
 }
 
 test('Full health in every mode and the gallery uses the same roster values', () => {
-  const expected = [2000, 2120, 2040, 1980, 1940, 2160, 2060, 1960, 1900]
+  const expected = [2000, 2120, 2040, 1980, 1940, 2160, 2060, 1960, 1900, 2010]
   assert.deepEqual(fighters.map(f => f.hp), expected)
   for (const mode of ['vs', 'ai', 'training'] as const) {
     for (const f of fighters) {
@@ -166,7 +166,7 @@ test('Buffered light → kick → heavy, hitstop and hit flash', () => {
   assert(q.y < 590)
 })
 
-test('All 36 specials have meter gates, a HUD timer and a usable active window', () => {
+test('All 40 specials have meter gates, a HUD timer and a usable active window', () => {
   const spacing = [
     [410, 110],
     [120, 415],
@@ -177,6 +177,7 @@ test('All 36 specials have meter gates, a HUD timer and a usable active window',
     [130, 420],
     [130, 370],
     [120, 485],
+    [210, 420],
   ]
   for (const [id, f] of fighters.entries())
     for (const [idx, m] of f.specials.entries()) {
@@ -198,6 +199,7 @@ test('All 36 specials have meter gates, a HUD timer and a usable active window',
       if (id === 3 && idx === 0) assert(p.x > q.x)
       else if (m.technique === 'rewind') assert(p.rewind > 0)
       else if (m.technique === 'delivery') assert(p.caffeine > 0)
+      else if (m.technique === 'boostFeed') assert(p.feedBoost > 0)
       else if (m.technique === 'mesh') assert(p.mesh > 0)
       else if (m.technique === 'busy') assert.equal(p.specialTimer, 10)
       else assert(q.hp < q.data.hp, m.name)
@@ -459,7 +461,7 @@ test('BO3 awards rounds, resets transient effects and ends with the winner', () 
 
 test('All AI levels can summon; an aggressive CPU chains ordinary inputs', () => {
   for (const level of [0, 1, 2])
-    for (let id = 0; id < 9; id++) {
+    for (let id = 0; id < fighters.length; id++) {
       const { p, q } = duel(id)
       p.meter = 100
       assert(new CPU(level).act(p, q, []).has('summon'))
@@ -689,7 +691,7 @@ test('Vacuum sweeps both directions; each RL stack adds one decoding hit', () =>
 })
 
 test('All new skills behave symmetrically for P2, and respect silence', () => {
-  for (let id = 0; id < 9; id++)
+  for (let id = 0; id < fighters.length; id++)
     for (const key of ['c', 'd']) {
       const first = duel(id, id, 280)
       const second = duel(id, id, 280)

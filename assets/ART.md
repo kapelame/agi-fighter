@@ -11,3 +11,16 @@ Image 1 is the previous generation style and composition guide only: exactly mat
 LEFT BLUE TEAM entirely within the LEFT 31%, all facing RIGHT. Large dominant foreground leader is exactly the middle LEFT portrait of image 2, Chinese man Liang Wenfeng, short tousled straight BLACK hair, thin dark rectangular glasses, strong angular face, very blue cobalt suit jacket and open white dress shirt, closed fist raised before the chest. His face centered around x=22%, y=48%. Above and behind him the very center portrait of image 2, younger Chinese man Yang Zhilin with dark shaggy indigo hair, narrow rectangular spectacles, black dress shirt. Below and behind the leader is the BOTTOM RIGHT portrait from image 2, young adult Chinese woman Luo Fuli, stern, cream knit hat, dark ponytail with bangs, cream cable-knit sweater, focused fight stance. All three outlined by electric cyan and blue light, blue lightning tears the sky behind them.
 RIGHT FIRE TEAM entirely within the RIGHT 31%, all facing LEFT. Large dominant foreground leader is exactly the TOP CENTER portrait of image 2, Dario, dark brown curly hair with a receding hairline, prominent thick black ROUND glasses, fuller face, navy suit jacket, blue shirt and patterned tie, raised fist. His face centered at x=78%, y=48%. Behind him and above is Sam, the TOP LEFT character of image 2, clean-shaven, tousled short wavy brown hair, blue eyes, no glasses, blue henley. Behind him and below is Demis, the TOP RIGHT portrait of image 2, BALD head with cobalt blue glasses and subtle five o'clock shadow, dark suit. All three outlined by molten orange and crimson fire, gold embers arc behind them.
 ESSENTIAL center 38% of the picture is negative space reserved for a game menu to be added later. Between the two teams a broad uninterrupted breathing space of DARK blue-purple night sky with a few faint distant stars. Across the very bottom in the distance a narrow glittering neon harbor cityscape and a glowing bay reflecting the pink and blue lights. Matching the style and quality of Image 1, carefully balanced rich pixel clusters, bold dynamic perspective, inked pixel edges, assertive color, crisp facial details; not a painting or a photograph. Six characters only, no duplicate, no extra figures, no props, no UI, no letters, no words, no signage, no watermark, no frames, no collage, no central burst.
+
+## 梁汝波与豆包
+
+第十组角色使用内置 ImageGen 对照项目提供的两张原图制作。出处见[素材清单](references/MANIFEST.md)中格斗家和召唤模型各自的第 10 项。公开版本只收录游戏像素图集。前九位模型的同人素材许可不涵盖字节跳动的人物照和豆包官方头像。
+
+- **梁汝波** 保留齐短黑发、细框矩形眼镜和带白色标志的黑色圆领 T 恤。胜利时举起手机，屏幕显示一颗红心。
+- **豆包** 沿用官方头像的深棕偏分短发、深棕眼睛和黑色上衣里的白色领口。全身动作补全浅蓝长裤和白蓝运动鞋。战斗时用蓝色声波表现「语音同传」，游戏没有人声录音。
+
+| 用途 | 成品图集 |
+| --- | --- |
+| 梁汝波的站姿、移动和招式 | [基础动作](atlases/f9.webp) · [补充动作](atlases/e3.webp) · [连招与蓄力](atlases/m9.webp) |
+| 豆包的登场、施法和拳脚 | [召唤姿势](atlases/s3.webp) · [战斗动作](atlases/r9.webp) |
+| 两人特写 | [左侧梁汝波，右侧豆包](atlases/pair9.webp) |

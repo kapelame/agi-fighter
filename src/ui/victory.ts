@@ -1,4 +1,5 @@
 import { fighters } from '../data/fighters'
+import { sprite } from '../art/atlas'
 import { drawStage } from '../art/stages'
 import { c, en, grad, ink, poly, rect, star, txt, white, yellow } from './draw'
 import type { RoundVictory, Victory } from './victory-data'
@@ -20,6 +21,7 @@ const lights: [string, string, number, number, number][] = [
   ['#ffabc6', '#ba1b66', 143, 208, 12],
   ['#ffe277', '#da3a13', 245, 211, -15],
   ['#ffc253', '#c23915', 126, 263, -7],
+  ['#56e4ff', '#1747af', 216, 94, -20],
 ]
 
 function slash(x: number, y: number, w: number, h: number, slant: number, color: string) {
@@ -152,6 +154,21 @@ function accent(id: number, age: number) {
         c.globalAlpha = 1
       }
       break
+    case 9: // A double tap sends a pair of likes up from the phone screen.
+      for (const delay of [12, 25]) {
+        const t = (beat - delay) / 40
+        if (t < 0 || t > 1) continue
+        const cx = 281 + Math.round(8 * Math.sin(7 * t + delay))
+        const cy = 178 - Math.round(95 * t)
+        const r = 2 + Math.round(2 * Math.sin(t * Math.PI))
+        c.globalAlpha = Math.min(1, (1 - t) * 4)
+        rect(cx - 3 * r, cy - 3 * r, 2 * r, r, '#ff3862')
+        rect(cx + r, cy - 3 * r, 2 * r, r, '#ff3862')
+        for (let i = 0; i < 4; i++) rect(cx - (3.5 - i) * r, cy + (i - 2) * r, (7 - 2 * i) * r, r, '#ff3862')
+        rect(cx - 2 * r, cy - 2 * r, r, r, white)
+        c.globalAlpha = 1
+      }
+      break
     case 8: // A single headlamp sweep on the die-cast SU7.
       if (peak) {
         c.globalAlpha = peak
@@ -182,7 +199,8 @@ function portrait(id: number, x: number, team: boolean, age: number, still: bool
     c.lineTo(-200, 720)
     c.clip()
   }
-  c.drawImage(portraits, (id % 3) * cell, Math.floor(id / 3) * cell, cell, cell, left, top, size, size)
+  if (id === 9) c.drawImage(sprite('pair9', 0), left, top, size, size)
+  else c.drawImage(portraits, (id % 3) * cell, Math.floor(id / 3) * cell, cell, cell, left, top, size, size)
   c.restore()
   if (age < 24) {
     slash(edge - 36, 0, 54, 720, 148, light)

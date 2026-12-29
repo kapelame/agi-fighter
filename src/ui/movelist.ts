@@ -50,6 +50,8 @@ const statuses = [
   { label: '封能', effect: '对手获得的算力减半', seconds: 1.5, color: modelTint },
 ]
 export function statusHint(move: Special | undefined, i: number, x: number, y: number, width: number) {
+  // Both OKR waves trade the usual slow for a second hit.
+  if (move?.technique === 'okr') return
   const status = move?.damage ? statuses[i] : undefined
   if (!status) return
   const { color, label, effect, seconds } = status
