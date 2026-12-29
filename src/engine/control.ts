@@ -4,7 +4,10 @@ const p1: Record<string, string> = {
   KeyW: 'north',
   KeyS: 'south',
   Space: 'up',
-  ShiftLeft: 'down',
+  ShiftLeft: 'run',
+  ShiftRight: 'run',
+  KeyQ: 'guard',
+  KeyE: 'down',
   KeyJ: 'lp',
   KeyK: 'hp',
   KeyN: 'lk',
@@ -20,6 +23,7 @@ const p2: Record<string, string> = {
   ArrowRight: 'right',
   ArrowUp: 'north',
   ArrowDown: 'south',
+  Comma: 'guard',
   NumpadDecimal: 'down',
   Period: 'down',
 }
@@ -37,15 +41,20 @@ for (const [k, v] of Object.entries({
 })) {
   p2['Digit' + k] = p2['Numpad' + k] = v
 }
-const movement = new Set(['left', 'right', 'up', 'down', 'north', 'south'])
+const axes = new Set(['left', 'right', 'north', 'south'])
+const movement = new Set([...axes, 'up', 'down', 'guard', 'run'])
 // Offsets normalized to the pad radius. Each cardinal and diagonal gets
 // the same 45° sector. The center releases both axes without lifting.
-export function stickCodes(x: number, y: number) {
-  if (Math.hypot(x, y) < 0.2) return []
+export function stickCodes(x: number, y: number, running = false) {
+  const radius = Math.hypot(x, y)
+  if (radius < 0.2) return []
   const keys: string[] = []
   const edge = Math.SQRT2 - 1
   if (Math.abs(x) >= Math.abs(y) * edge) keys.push(x < 0 ? 'KeyA' : 'KeyD')
   if (Math.abs(y) >= Math.abs(x) * edge) keys.push(y < 0 ? 'KeyW' : 'KeyS')
+  // Crossing the outer band engages run. Keep a wider release threshold
+  // so a thumb resting near the boundary does not alternate walk and run.
+  if (radius >= (running ? 0.68 : 0.84)) keys.push('ShiftLeft')
   return keys
 }
 
@@ -71,7 +80,8 @@ export class Controls {
       if (!owners.delete(source)) return
       if (!owners.size) {
         held.delete(key)
-        if (cancel) this.pending[seat] = this.pending[seat].filter((p) => p.key !== key || p.source !== source)
+        if (cancel)
+          this.pending[seat] = this.pending[seat].filter((p) => p.key !== key || p.source !== source)
       }
       return
     }
@@ -79,6 +89,13 @@ export class Controls {
     owners.add(source)
     held.set(key, owners)
     if (!initial) return
+    // Either Shift is shared by both layouts. Sample run and its axes as
+    // held state: old taps must not replay as a dash after a quick reversal.
+    if (key === 'run') {
+      this.pending = this.pending.map((edges) => edges.filter((p) => !axes.has(p.key)))
+      return
+    }
+    if (axes.has(key) && this.held[0].has('run')) return
     const edges = this.pending[seat]
     // Queue two taps per action at most, including double taps for dashes.
     if (edges.filter((p) => p.key === key).length < 2) edges.push({ key, source })
@@ -103,7 +120,8 @@ export class Controls {
         out = keys[seat],
         edges = this.pending[seat]
       for (const key of held.keys()) {
-        if (last.has(key) && !edges.some((p) => p.key === key)) out.add(key)
+        if ((last.has(key) || key === 'run' || axes.has(key)) && !edges.some((p) => p.key === key))
+          out.add(key)
       }
       // A repeat press must follow a release sample. Walking both axes,
       // jumping and striking are simultaneous; attacks preserve their order.
@@ -143,7 +161,7 @@ export class Controls {
       const x = (p.x - center.x) / travel,
         y = (p.y - center.y) / travel
       const length = Math.hypot(x, y)
-      const next = stickCodes(x, y)
+      const next = stickCodes(x, y, held.includes('ShiftLeft'))
       const source = 'touch' + id
       for (const key of held) if (!next.includes(key)) this.update(key, false, source, true)
       for (const key of next) if (!held.includes(key)) this.update(key, true, source)
@@ -154,12 +172,13 @@ export class Controls {
       stick.style.setProperty('--sy', y * scale + 'px')
       stick.style.setProperty('--angle', degrees + 'deg')
       stick.classList.toggle('moving', !!next.length)
+      stick.classList.toggle('running', next.includes('ShiftLeft'))
     }
     function reset() {
       id = undefined
       held = []
       stick.removeAttribute('style')
-      stick.classList.remove('moving', 'dragging')
+      stick.classList.remove('moving', 'dragging', 'running')
     }
     field.onpointerdown = (e) => {
       if (id !== undefined || e.button !== 0) return
@@ -189,7 +208,8 @@ export class Controls {
       field.onlostpointercapture =
         (e) => {
           if (e.pointerId !== id) return
-          for (const key of held) this.update(key, false, 'touch' + id, e.type !== 'pointerup')
+          const cancel = e.type !== 'pointerup' || held.includes('ShiftLeft')
+          for (const key of held) this.update(key, false, 'touch' + id, cancel)
           reset()
         }
     for (const button of buttons) {

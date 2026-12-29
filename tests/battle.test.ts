@@ -63,7 +63,7 @@ test('Sam’s three-hit string takes 9% of Luo’s full life bar', () => {
   assert.equal(q.hp, 1729)
 })
 
-test('Directional double-tap, jump, crouch and landing', () => {
+test('Directional double-tap, jump, low guard and landing', () => {
   const { p, step, ticks } = duel(0, 0, 600)
   step('right')
   step()
@@ -74,14 +74,15 @@ test('Directional double-tap, jump, crouch and landing', () => {
   assert(p.y < 590)
   ticks(50, 'down')
   assert.equal(p.y, 590)
-  assert.equal(p.pose, 'crouch')
+  assert.equal(p.pose, 'lowguard')
+  assert.ok(p.crouch && p.guard)
 })
 
 test('High and low guarding, perfect parry window and hold cost', () => {
   for (const [action, guard, blocked] of [
-    ['lp', 'right', true],
-    ['lk', 'right', false],
-    ['lk', 'right down', true],
+    ['lp', 'guard', true],
+    ['lk', 'guard', false],
+    ['lk', 'down', true],
   ] as const) {
     const { q, sounds, step, ticks } = duel()
     step(action, guard)
@@ -93,10 +94,52 @@ test('High and low guarding, perfect parry window and hold cost', () => {
     }
   }
   const { q, sounds, ticks } = duel()
-  ticks(8, '', 'right down')
-  ticks(12, 'lk', 'right down')
+  ticks(8, '', 'down')
+  ticks(12, 'lk', 'down')
   assert(sounds.includes('block'))
   assert.equal(q.hp, q.data.hp)
+})
+
+test('Perfect guard covers exactly six ticks from the press, for both high and low stances', () => {
+  for (const [key, stance] of [['lp', 'guard'], ['lk', 'down']] as const) {
+    for (const contact of [6, 7]) {
+      const { p, q, sounds, step, ticks } = duel()
+      const startup = p.data.basics[key].startup
+      ticks(contact - startup - 1, '', stance)
+      step(key, stance)
+      ticks(startup, '', stance)
+      assert.equal(q.hp, q.maxHp)
+      assert.equal(q.guardstun, contact === 6 ? 5 : 11)
+      assert.equal(sounds.includes('perfect'), contact === 6)
+      assert.equal(sounds.includes('block'), contact === 7)
+    }
+  }
+})
+
+test('Movement and posture changes cannot refresh a held guard. A full release allows a new parry', () => {
+  for (const [before, after] of [
+    ['guard', 'right guard'],
+    ['guard', 'left guard'],
+    ['guard', 'down'],
+    ['down', 'guard'],
+    ['down', 'guard down'],
+  ]) {
+    const { p, q, sounds, step, ticks } = duel(0, 0, 140)
+    const x = q.x
+    ticks(8, '', before)
+    step('lp', after)
+    ticks(p.data.basics.lp.startup, '', after)
+    assert.equal(q.x, x)
+    assert.ok(q.guard && q.guardstun && sounds.includes('block'))
+    assert.ok(!sounds.includes('perfect'))
+  }
+  const { p, q, sounds, step, ticks } = duel()
+  ticks(10, '', 'guard')
+  step()
+  assert.ok(!q.guard)
+  step('lp', 'guard')
+  ticks(p.data.basics.lp.startup, '', 'guard')
+  assert.ok(q.guardstun && sounds.includes('perfect'))
 })
 
 test('Buffered light → kick → heavy, hitstop and hit flash', () => {
@@ -181,7 +224,7 @@ test('Claude interrupts and breaks guard without global silence', () => {
   summon()
   assert.equal(q.move, null)
   assert.equal(q.silence, 0)
-  ticks(65, '', 'right down')
+  ticks(65, '', 'down')
   assert(q.hp < q.data.hp)
   ticks(115)
   assert.equal(q.silence, 0)
@@ -303,20 +346,20 @@ test('Hunyuan reflects, then empowers exactly one guard-piercing skill', () => {
   p.meter = 100
   p.x = q.x - 120
   const hp = q.hp
-  step('a', 'right down')
+  step('a', 'down')
   // The ally's rising strike is guarded just before the player's empowered strike.
   const startup = p.data.specials[0].startup
-  ticks(startup - 1, '', 'right down')
+  ticks(startup - 1, '', 'down')
   assert(p.ally?.boosted && p.ally.contacts === 1)
   assert(q.guardstun > 0 && sounds.includes('block'))
   assert.equal(hp - q.hp, Math.ceil(82 * 0.075))
   assert.equal(q.fracture, 0)
   const guarded = q.hp
-  ticks(1, '', 'right down')
+  ticks(1, '', 'down')
   assert(sounds.includes('break'))
   assert.equal(guarded - q.hp, Math.round(p.data.specials[0].damage * 1.4))
   assert.equal(q.fracture, Math.round(90 * (1 - q.data.tenacity / 100)))
-  ticks(32 - startup, '', 'right down')
+  ticks(32 - startup, '', 'down')
   assert.equal(guarded - q.hp, Math.round(p.data.specials[0].damage * 1.4))
   assert(!p.nextBoost)
 })
@@ -495,8 +538,8 @@ test('503 caches one hostile projectile and R1 observes enemy actions', () => {
 test('Moonlight can replay a piercing needle and all three slides', () => {
   const { p, q, b, step, ticks, summon } = duel(4, 0, 470)
   p.meter = 100
-  step('c', 'right down')
-  ticks(30, '', 'right down')
+  step('c', 'down')
+  ticks(30, '', 'down')
   assert.equal(q.data.hp - q.hp, p.data.specials[2].damage)
   step('d')
   ticks(80)

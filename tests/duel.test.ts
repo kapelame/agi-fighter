@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { Controls } from '../src/engine/control.ts'
 import { Duel } from '../src/net/duel.ts'
 import { Player } from '../src/engine/battle.ts'
 import { directionMoves } from '../src/engine/directions.ts'
@@ -191,7 +192,7 @@ test('Malformed peer data and inconsistent results stop the game cleanly', () =>
 })
 
 test('Rooms with older attack timing or network rules cannot start a mixed-version match', () => {
-  for (const v of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+  for (const v of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     const { players, errors } = pair()
     players[0].pick(0, 0, true)
     players[0].receive(JSON.stringify({ ...players[1].me, ready: true, v }))
@@ -240,7 +241,7 @@ test('Batched inputs restore a missed parry before showing KO, without replaying
   }
   for (let t = 0; t < 120; t++) {
     players[0].step(() => [new Set(t === 0 ? ['lp'] : []), new Set()])
-    players[1].step(() => [new Set(t < 18 ? ['right'] : []), new Set()])
+    players[1].step(() => [new Set(t < 18 ? ['guard'] : []), new Set()])
     if (t >= 13 && t % 2 === 1) sync()
     for (const d of players) assert.equal(d.battle!.state, 'fight')
   }
@@ -416,7 +417,7 @@ test('Only the host selects team mode, even when the guest locks first or the ma
 
 test('Network selection rejects invalid masks and mode or teammate changes after lock', () => {
   for (const change of [
-    { keys: [32768] },
+    { keys: [1 << 17] },
     { mate: 9 },
     { mate: 0 },
     { team: 1 },
@@ -516,6 +517,13 @@ test('After a team knockout, the surviving pilot takes depth inputs and receives
 test('Confirmed checks detect divergence in depth, cooldowns, status effects, pilot and summon state', () => {
   for (const change of [
     (p: Player) => p.z++,
+    (p: Player) => (p.sprinting = true),
+    (p: Player) => (p.heading = p.heading === 1 ? -1 : 1),
+    (p: Player) => (p.guard = true),
+    (p: Player) => (p.guardTap = 4),
+    (p: Player) => (p.guardstun = 4),
+    (p: Player) => (p.crouch = true),
+    (p: Player) => p.held.add('guard'),
     (p: Player) => p.cooldowns[1]++,
     (p: Player) => (p.slow = 7),
     (p: Player) => (p.fracture = 7),
@@ -600,4 +608,57 @@ test('Delayed inputs replay a summon and its automatic ward with one summon soun
   }
   assert.deepEqual(players[0].me.checks, players[1].me.checks)
   assert.equal(players[0].battle!.players[0].ward, players[1].battle!.players[0].ward)
+})
+
+test('Duel predicts each eight-way sprint and restores the exact guard press after dropped snapshots', () => {
+  for (const [x, z] of [
+    [-1, 0],
+    [-1, 1],
+    [0, 1],
+    [1, 1],
+    [1, 0],
+    [1, -1],
+    [0, -1],
+    [-1, -1],
+  ]) {
+    const { players, errors, sync } = pair()
+    players.forEach((d) => d.pick(0, 0, true))
+    sync()
+    for (const d of players) d.battle!.state = 'fight'
+    const controls = new Controls()
+    // Mix the two physical key layouts on a single device.
+    controls.set('ShiftLeft', true)
+    if (x) controls.set(x > 0 ? 'ArrowRight' : 'ArrowLeft', true)
+    if (z) controls.set(z > 0 ? 'ArrowDown' : 'ArrowUp', true)
+    const start = players[0].battle!.players[1].x
+    const [remote, local] = players.map((d) => d.battle!.players[1])
+    for (let t = 0; t < 94; t++) {
+      if (t === 5 || t === 15 || t === 24) controls.clear()
+      if (t === 5) controls.set('KeyQ', true)
+      if (t === 15) controls.set('KeyE', true)
+      players[0].step(() => [new Set(), new Set()])
+      players[1].step(() => controls.frame())
+      // Drop the first switch to guard, the stance change, then the release.
+      if (t === 0 || t === 10 || t === 19 || t >= 28) sync()
+      if (t === 4) {
+        assert.ok(local.sprinting && remote.sprinting)
+        assert.ok(!local.guard && !remote.guard)
+        assert.equal(Math.sign(remote.x - start), x)
+        assert.equal(Math.sign(remote.z), z)
+        assert.deepEqual([remote.x, remote.z, remote.look], [local.x, local.z, local.look])
+      }
+      if (t === 8) assert.ok(remote.sprinting && local.guard)
+      if (t === 11) {
+        assert.ok(remote.guard && !remote.sprinting && !remote.crouch)
+        assert.deepEqual([remote.x, remote.z, remote.guardTap], [local.x, local.z, local.guardTap])
+      }
+      if (t === 17) assert.ok(remote.guard && !remote.crouch && local.crouch)
+      if (t === 21) assert.ok(remote.guard && remote.crouch)
+      if (t === 26) assert.ok(remote.guard && !local.guard)
+      if (t === 30) assert.ok(!remote.guard && !remote.crouch)
+    }
+    assert.deepEqual(errors, [])
+    assert.equal(players[0].me.checks[0][0], 90)
+    assert.deepEqual(players[0].me.checks, players[1].me.checks)
+  }
 })

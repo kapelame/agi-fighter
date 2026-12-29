@@ -31,7 +31,11 @@ const glyphs: Record<string, string> = {
     face('M3 19L19 3H21L37 19H27V27H13V19Z') +
     stripe('M16 16L20 12L24 16V24H16Z') +
     face('M6 35L20 25L34 35L31 38L20 32L9 38Z', 'currentColor', 2),
-  ShiftLeft:
+  KeyQ:
+    face('M4 8L20 3L36 8V19L33 27L27 33L20 37L13 33L7 27L4 19Z') +
+    face('M10 12L20 9L30 12V20L27 25L20 31L13 25L10 20Z', 'currentColor', 2) +
+    face('M12 21L20 14L28 21V26L20 21L12 26Z', white, 1.8),
+  KeyE:
     face('M4 8L20 3L36 8V19L33 27L27 33L20 37L13 33L7 27L4 19Z') +
     face('M10 12L20 9L30 12V20L27 25L20 31L13 25L10 20Z', 'currentColor', 2) +
     face('M12 15L20 20L28 15V21L20 27L12 21Z', white, 1.8),

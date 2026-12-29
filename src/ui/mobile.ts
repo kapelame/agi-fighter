@@ -1,6 +1,7 @@
 import { icon, skills, badge } from './fight-hud'
 import type { Battle, Player } from '../engine/battle'
 import { directionMoves, directionKeys, readDirection } from '../engine/directions'
+import { actorHeight } from '../art/battle-layout'
 import { padIcon } from './pad-icons'
 import { skillCooldowns } from '../engine/battle'
 import { activePair } from './active-pair'
@@ -9,17 +10,18 @@ const cab = document.getElementById('cab')!
 const pad = document.getElementById('pad')!
 const mobile = matchMedia('(pointer:coarse),(max-width:740px)')
 const sprites = new Map<string, string>()
-// All centers are measured inward from the bottom right edge. The two arcs
-// leave a gap between a strike, a movement action and a meter-consuming skill.
+// Centers measured inward from the bottom right edge. Both guard buttons
+// sit together between the jump button and the special moves.
 const layout: [string, string, string, number, number, number][] = [
   ['KeyJ', '轻拳', 'basic main', 65, 57, 77],
   ['KeyK', '重拳', 'basic fierce', 43, 131, 55],
   ['KeyN', '轻脚', 'basic', 137, 40, 54],
   ['KeyM', '重脚', 'basic fierce', 110, 111, 56],
   ['Space', '跳跃', 'mobility', 198, 44, 55],
-  ['ShiftLeft', '蹲防', 'mobility', 173, 104, 52],
+  ['KeyQ', '站防', 'mobility defense', 173, 104, 54],
+  ['KeyE', '蹲防', 'mobility defense', 236, 104, 54],
   ['KeyU', '必杀一', 'special s0', 265, 44, 61],
-  ['KeyI', '必杀二', 'special s1', 236, 110, 61],
+  ['KeyI', '必杀二', 'special s1', 248, 170, 61],
   ['KeyY', '模型一', 'special s2', 181, 171, 59],
   ['KeyL', '模型二', 'special s3', 112, 188, 60],
   ['KeyO', '召唤', 'summon', 41, 206, 64],
@@ -37,7 +39,7 @@ const setText = (el: Element, str: string) => {
 }
 export function initMobile(reset: () => void, wire: () => void) {
   pad.innerHTML =
-    '<div class="field"><div class="stick" role="group" aria-label="八向摇杆"><em></em><i></i></div></div><div class="actions"></div><div class="gauges"><div><i></i><span></span></div><div><i></i><span></span></div></div>'
+    '<div class="field"><div class="stick" role="group" aria-label="八向摇杆，推向外圈快跑"><em></em><i></i></div></div><div class="actions"></div><div class="gauges"><div><i></i><span></span></div><div><i></i><span></span></div></div>'
   const area = pad.querySelector('.actions')!
   for (const [code, label, kind, x, y, r] of layout) {
     const btn = document.createElement('button')
@@ -182,7 +184,7 @@ function avoidActors(b: Battle) {
       (p) =>
         !p.fallen &&
         Math.abs(x - p.x) < (x < 480 ? 162 : 113) &&
-        y > p.y - 64 + p.z - (b.mates ? 235 : 264) &&
+        y > p.y - 64 + p.z - actorHeight(b, p) - 18 &&
         y < p.y - 64 + p.z + 26,
     )
     btn.classList.toggle('covered', dim)
@@ -196,6 +198,9 @@ export function drawMobile(b: Battle, seat?: number) {
   const me = players[(seat ?? 0) % 2]
   const spectator = seat !== undefined && me.pilot !== seat
   pad.classList.toggle('spectator', spectator)
+  // The amber ring is stick intent. Show the run text only when moving,
+  // so blocking or finishing a strike never looks like a running guard.
+  pad.classList.toggle('sprinting', !spectator && me.sprinting)
   if (!spectator) {
     avoidActors(b)
     specials(me)

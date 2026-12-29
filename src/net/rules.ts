@@ -1,11 +1,20 @@
 import type { Battle, Player } from '../engine/battle'
 
 // Keep invitation links and match negotiation on the same ruleset.
-export const rulesVersion = 10
+export const rulesVersion = 11
 export const hostedGame = 'https://agi-fighter-arcade.kape.chatgpt.site/?v=' + rulesVersion
 export function inviteUrl(kind: 'room' | 'team', code: string) {
   return location.origin + location.pathname + '?v=' + rulesVersion + '#' + kind + '=' + code
 }
+
+// Both room types send the same controller mask. During packet loss keep
+// continuous inputs only. Never predict a new jump, attack or summon.
+const heldKeys = ['left', 'right', 'north', 'south', 'run', 'guard', 'down']
+const keys = [...heldKeys, 'up', 'lp', 'hp', 'lk', 'hk', 'a', 'b', 'c', 'd', 'summon']
+export const heldMask = (1 << heldKeys.length) - 1
+export const maxMask = (1 << keys.length) - 1
+export const mask = (s: Set<string>) => keys.reduce((v, k, i) => (s.has(k) ? v | (1 << i) : v), 0)
+export const decode = (bits: number) => new Set(keys.filter((_, i) => bits & (1 << i)))
 
 // Confirmed simulation state only. Send a fixed-size check even if all
 // four fighters have partners, spells in flight and buffered moves.
@@ -26,6 +35,16 @@ export function checksum(b: Battle) {
     p.directional?.direction,
     p.buffer.map((press) => [press.key, press.direction, press.until]),
     p.runningBlow,
+    p.sprinting,
+    p.heading,
+    p.guard,
+    p.crouch,
+    p.guardTap,
+    p.guardstun,
+    p.dash,
+    p.dashDir,
+    p.taps,
+    mask(p.held),
     p.attackRest,
     p.stun,
     p.root,

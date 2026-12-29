@@ -121,8 +121,8 @@ test('Rewind across a KO, the next round and the match result', () => {
   assert.equal(predicted.battle.state, 'end')
   beforeEnd()
   for (let t = 0; t < 160; t++) {
-    predicted.step('', 'right')
-    control.step('', 'right')
+    predicted.step('', 'guard')
+    control.step('', 'guard')
     compare(predicted.battle, control.battle, 'block ' + t)
   }
   assert.equal(predicted.battle.state, 'fight')

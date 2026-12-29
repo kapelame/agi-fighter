@@ -68,7 +68,7 @@ test('Dodge toward open ground, stay clear until the wave passes, then line up a
 test('An off-line wave is harmless. Late projectiles call for guarding instead of a doomed sidestep', () => {
   const { p, q } = setup()
   assert(new CPU(2, () => 0.25).act(p, q, [wave(p.x + 100, 45)]).has('lp'))
-  assert.deepEqual(new CPU(2, () => 0.25).act(p, q, [wave(p.x + 100, 0)]), new Set(['left']))
+  assert.deepEqual(new CPU(2, () => 0.25).act(p, q, [wave(p.x + 100, 0)]), new Set(['guard']))
   const incoming = wave(p.x + 445, 0)
   const rookie = new CPU(0, () => 0.47).act(p, q, [incoming])
   const expert = new CPU(2, () => 0.47).act(p, q, [incoming])

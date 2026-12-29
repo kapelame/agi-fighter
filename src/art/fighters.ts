@@ -1,4 +1,4 @@
-import { samplePose, type Motion } from './choreography.ts'
+import { samplePose, strikeWeight, type Motion } from './choreography.ts'
 import { portrait, sprite, stamp } from './atlas'
 import { drawDirectionalCut, drawFootwork } from './directional-fx.ts'
 type Ctx = CanvasRenderingContext2D
@@ -98,6 +98,65 @@ function maskedCel(c: Ctx, mask: number[], cell: HTMLCanvasElement, y: number, h
   c.restore()
 }
 
+// The two rushing cels have outstretched arms. For the opposite half
+// of the gait pitch the passing and planting torsos about the belt,
+// keeping the leg position and the crop's original pixel proportions.
+function strideCel(c: Ctx, cell: HTMLCanvasElement, h: number, foot: number, tilt: number) {
+  if (!tilt) return stamp(c, cell, 0, 0, h, foot)
+  c.save()
+  c.beginPath()
+  c.moveTo(-120, -62)
+  c.lineTo(-38, -62)
+  c.lineTo(-22, -78)
+  c.lineTo(-12, -112)
+  c.lineTo(120, -112)
+  c.lineTo(120, 6)
+  c.lineTo(-120, 6)
+  c.closePath()
+  c.clip()
+  stamp(c, cell, 0, 0, h, foot)
+  c.restore()
+  c.translate(-9, -105)
+  c.rotate(tilt)
+  c.translate(5, 105)
+  c.beginPath()
+  c.rect(-120, -266, 240, 171)
+  c.clip()
+  stamp(c, cell, 0, 0, h, foot)
+}
+
+// Dust drifts from the previous footprint, including the depth component
+// of a diagonal run. Sample the same stride clock as the foot plants.
+function tread(c: Ctx, motion: Motion, frame: number, color: string) {
+  const keys = motion.held
+  const z = Number(!!keys?.has('south')) - Number(!!keys?.has('north'))
+  const x = z && !(keys?.has('left') || keys?.has('right')) ? 0 : 1
+  const stride = motion.stride ?? frame * 9
+  const phase = (stride % 72) / 72
+  const step = x && z ? 0.72 : 1
+  c.save()
+  const alpha = c.globalAlpha
+  for (let i = 0; i < 6; i++) {
+    const t = (phase + 1 - i * 0.103) % 1
+    const travel = t * step * 100
+    const dx = -x * (34 + travel) + (z ? (i % 2 ? 1 : -1) * (28 + t * 25) : 0)
+    const dy = -5 - z * 0.62 * travel - (6 + 7 * (i % 4)) * (1 - (1 - t) ** 2)
+    c.globalAlpha = alpha * 0.88 * (1 - t * t)
+    c.fillStyle = i % 3 ? color : '#fffbe0'
+    const size = 2 + 2 * Math.round((1 - t) * 2)
+    c.fillRect(Math.round(dx), Math.round(dy), size * (x ? 2 : 1), size)
+  }
+  if (x) {
+    for (let i = 0; i < 3; i++) {
+      const t = (phase + i / 3) % 1
+      c.globalAlpha = alpha * 0.59 * Math.sin(Math.PI * t)
+      c.fillStyle = i === 1 ? '#fffde7' : color
+      c.fillRect(-Math.round(61 + 68 * t), -116 + i * 16, 31 + i * 11, 3)
+    }
+  }
+  c.restore()
+}
+
 export function drawFighter(
   c: Ctx,
   id: number,
@@ -147,7 +206,13 @@ export function drawFighter(
     c.rotate(-Math.min(0.19, frame * 0.018))
   }
   const unit = height / 248
-  if (motion?.directional && motion.attack?.pose === pose) {
+  if (motion?.attack?.pose === pose) c.translate(Math.round(strikeWeight(motion, unit)), 0)
+  if (pose === 'walk' && motion?.sprinting) {
+    c.scale(unit, unit)
+    tread(c, motion, frame, coats[id][5])
+    c.translate(Math.round(dx), Math.round(dy))
+    strideCel(c, cell, h / unit, foot, tilt)
+  } else if (motion?.directional && motion.attack?.pose === pose) {
     c.scale(unit, unit)
     drawFootwork(c, id, motion.directional, motion.moveAge)
     c.save()
@@ -168,6 +233,8 @@ export function drawFighter(
       stamp(c, cell, -leg, 0, h / unit, foot)
     }
     c.restore()
+    // Let the outer stroke reach the hitbox in the wider team view.
+    if (unit < 1) c.scale(1 + (1 / unit - 1) * 0.55, 1)
     drawDirectionalCut(c, id, motion.directional, motion.moveAge, dy)
   } else stamp(c, cell, dx * unit, dy * unit, h, foot)
   c.restore()

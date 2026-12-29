@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { decode, heldMask, mask, maxMask } from '../src/net/rules.ts'
 import { SquadSync } from '../src/net/squad-sync.ts'
 
 const seats = [0, 1, 2, 3]
@@ -182,11 +183,12 @@ test('KO, result and restoring all four pilots across rounds are synchronized', 
 
 test('Stale matches are ignored and contradictory, impossible or invalid masks are rejected', () => {
   for (const change of [
-    { keys: [1 << 15] },
+    { keys: [1 << 17] },
     { keys: [4] },
     { keys: new Array(40).fill(0) },
     { rules: 'wrong' },
     { rules: 's1/2/0841/1111' },
+    { rules: 's10/2/0841/1111' },
     { played: 10 },
     { start: 1, played: 1 },
   ]) {
@@ -278,13 +280,19 @@ test('Late 2v2 input restores Claude’s field and sidestepping out re-enables s
     if ((t >= 10 && t < 75) || t >= 89) sync()
     if (t === 88) {
       // The other clients still predict the fighter is standing inside.
-      assert.deepEqual(clients.map((c) => c.battle.roster[1].banned), [true, false, true, true])
+      assert.deepEqual(
+        clients.map((c) => c.battle.roster[1].banned),
+        [true, false, true, true],
+      )
     }
     if (t === 74) {
       for (const c of clients) {
         const roster = c.battle.roster
         assert.equal(roster[2].ally?.id, 1)
-        assert.deepEqual(roster.map((p) => p.banned), [false, true, false, false])
+        assert.deepEqual(
+          roster.map((p) => p.banned),
+          [false, true, false, false],
+        )
         assert.equal(roster[1].meter, 100)
         assert.equal(roster[1].cooldowns[0], 0)
       }
@@ -300,4 +308,78 @@ test('Late 2v2 input restores Claude’s field and sidestepping out re-enables s
     assert.equal(checks[0][0], 90)
     assert.deepEqual(checks, JSON.parse(out[0]).checks)
   }
+})
+
+test('Four seats can sprint, brake to guard, and release independently through a relay outage', () => {
+  const { clients, sync, errors, out } = room()
+  for (const c of clients) c.battle.state = 'fight'
+  const snapshot = (c: SquadSync) =>
+    c.battle.roster.map((p) => [p.x, p.z, p.heading, p.sprinting, p.guard, p.guardTap, p.crouch])
+  for (let t = 0; t < 94; t++) {
+    for (const c of clients) {
+      const i = c.seat
+      c.step(() =>
+        t < 5 + i
+          ? [new Set(['run']), new Set([i % 2 ? 'right' : 'left', i < 2 ? 'north' : 'south'])]
+          : t < 17 + i
+            ? [new Set([i % 2 ? 'down' : 'guard']), new Set()]
+            : idle(),
+      )
+    }
+    if (t === 1 || t === 12 || t >= 23) sync()
+    if (t === 4) {
+      for (const c of clients) {
+        assert.ok(c.battle.roster.every((p) => p.sprinting && !p.guard))
+        assert.deepEqual(snapshot(c), snapshot(clients[0]))
+      }
+    }
+    if (t === 10) {
+      // Each local guard is immediate while the missing seats still run.
+      for (const c of clients) {
+        for (const [i, p] of c.battle.roster.entries()) {
+          assert.equal(p.sprinting, i !== c.seat)
+          assert.equal(p.guard, i === c.seat)
+        }
+      }
+    }
+    if (t === 14) {
+      for (const c of clients) {
+        assert.deepEqual(snapshot(c), snapshot(clients[0]))
+        assert.ok(c.battle.roster.every((p) => p.guard && !p.sprinting))
+        assert.deepEqual(
+          c.battle.roster.map((p) => p.crouch),
+          [false, true, false, true],
+        )
+      }
+    }
+    if (t === 21)
+      for (const c of clients)
+        assert.deepEqual(
+          c.battle.roster.map((p) => p.guard),
+          seats.map((i) => i !== c.seat),
+        )
+    if (t === 25)
+      for (const c of clients) assert.ok(c.battle.roster.every((p) => !p.sprinting && !p.guard && !p.crouch))
+  }
+  assert.deepEqual(errors, [])
+  assert.equal(JSON.parse(out[0]).checks[0][0], 90)
+  for (const c of clients) assert.deepEqual(JSON.parse(out[c.seat]).checks, JSON.parse(out[0]).checks)
+})
+
+test('Full 17-bit inputs fit the 2v2 relay budget, with only movement and defense retained in prediction', () => {
+  const { out } = room()
+  const continuous = ['left', 'right', 'north', 'south', 'run', 'guard', 'down']
+  const all = [...continuous, 'lp', 'hp', 'lk', 'hk', 'a', 'b', 'c', 'd', 'summon', 'up']
+  const bits = mask(new Set(all))
+  assert.equal(bits, maxMask)
+  assert.equal(bits, (1 << 17) - 1)
+  assert.deepEqual(decode(bits), new Set(all))
+  assert.deepEqual(decode(bits & heldMask), new Set(continuous))
+  const packet = JSON.parse(out[0])
+  packet.game = Number.MAX_SAFE_INTEGER
+  packet.start = 99999856
+  packet.keys = new Array(144).fill(bits)
+  packet.played = packet.start + packet.keys.length
+  packet.checks = seats.map((i) => [packet.played - i * 90, 0xffffffff])
+  assert.ok(Buffer.byteLength(JSON.stringify(packet)) <= 2048)
 })

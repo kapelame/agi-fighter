@@ -159,7 +159,7 @@ test('A timed guard deflects lightning and prevents its debuff', () => {
   const { b, p, q } = ready()
   const blast = release(b)
   const meter = p.meter
-  for (let i = blast.age; i < 6; i++) b.step([new Set(), new Set(['right'])])
+  for (let i = blast.age; i < 6; i++) b.step([new Set(), new Set(['guard'])])
   assert.ok(q.guardstun > 0)
   assert.equal(q.hp, q.maxHp)
   assert.equal(q.jam, 0)

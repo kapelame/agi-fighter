@@ -3,13 +3,12 @@
  * is sampled from the simulated tick so pause, KO slow motion and hitstop agree.
  */
 import type { Battle, Effect, Player } from '../engine/battle.ts'
-import { samplePose } from './choreography.ts'
+import { samplePose, strikeWeight } from './choreography.ts'
 import { drawFighter } from './fighters.ts'
+import { actorHeight as height, companionH } from './battle-layout.ts'
 import { drawSummon } from './summons.ts'
 
 type Ctx = CanvasRenderingContext2D
-const companionH = 188
-const height = (b: Battle, p: Player) => (p.model ? companionH : b.mates ? 215 : 248)
 const pilotTags = (b: Battle) => !!b.mates || b.players[0].id === b.players[1].id || b.tick < 160
 // Owner is a team number. The second member can still be fighting after
 // the first has fallen, so the pilot and the current front fighter can differ.
@@ -56,9 +55,8 @@ function clearTop(b: Battle, x: number, halfWidth: number) {
     if (b.players[0].move && abs(x - 640) < halfWidth + 159) bottom = 220
   }
   for (const p of b.players) {
-    if ((p.index ? 1280 - x : x) > 382 + halfWidth) continue
-    // The two teammates share a banner and combo counter. Their sources
-    // can be different, including a combo that outlives its attack.
+    if ((p.index ? 1280 - x : x) > (b.mates ? 496 : 382) + halfWidth) continue
+    // Teammates have separate banners and a shared combo counter.
     const mate = b.mates?.[p.index]
     const banner = b.state === 'fight' && !!(p.specialTimer || mate?.specialTimer)
     const combo = max(p.combo, mate?.combo ?? 0) > 1
@@ -240,7 +238,7 @@ function trail(c: Ctx, p: number, r: number, color: string, up: boolean) {
 }
 
 function bodyMotion(c: Ctx, p: Player, scale: number) {
-  const { frame: t, dir } = p
+  const { frame: t, look: dir } = p
   const { cel, stroke, dy } = samplePose(p.id, p.pose, t, p.phase, p)
   const tech = p.skill?.technique
   const multi = !!p.skill?.spacing
@@ -251,7 +249,7 @@ function bodyMotion(c: Ctx, p: Player, scale: number) {
   const color = tone[p.id]
   c.save()
   const extension = stroke < 0 ? 0 : (p.attack?.extension ?? 0)
-  c.translate(pixel(p.x + dir * extension * scale), pixel(screenY(p) + dy * scale))
+  c.translate(pixel(p.x + dir * (extension * scale + strikeWeight(p, scale))), pixel(screenY(p) + dy * scale))
   c.scale(pose === 'dash' ? p.dashDir || dir : dir, 1)
   c.scale(1.07 * scale, 1.15 * scale)
   if (
@@ -629,11 +627,11 @@ function rain(c: Ctx, e: Effect, b: Battle) {
   if (t < 18) {
     const caster = actor(b, e)
     const source = caster.ally?.hp ? caster.ally : caster
-    const start = (source.x + source.dir * 34 - e.x) * e.dir
+    const start = (source.x + source.look * height(b, source) * 0.18 - e.x) * e.dir
     const p = t / 18
     const x = start * (1 - p),
       y =
-        (1 - p) * (screenY(source) - (source.model ? 126 : height(b, source) * 0.84) - screenY(e) - inset) -
+        (1 - p) * (screenY(source) - height(b, source) * (source.model ? 0.67 : 0.84) - screenY(e) - inset) -
         min(100, ground * 0.23) * sin(p * PI)
     c.translate(x, y)
     c.scale(0.35 + 0.65 * p, 0.35 + 0.65 * p)
@@ -967,7 +965,7 @@ function assist(c: Ctx, e: Effect, b: Battle) {
       const f = (t - i * 1.8) / 16
       if (f < 0 || f >= 1) continue
       const x = dx * (1 - f)
-      const y = dy * (1 - f) - 92 * f - sin(f * PI) * 51
+      const y = dy * (1 - f) - h * 0.49 * f - sin(f * PI) * 51
       glint(c, x, y, 16 - i * 1.8, i % 2 ? color : WHITE)
     }
     aura(c, 0, -h * 0.51, h * 0.78, color)
@@ -1093,7 +1091,7 @@ function labels(c: Ctx, b: Battle, roster: Player[]) {
     if (p.fallen || !p.hp) continue
     const tag = screenY(p) - height(b, p) - 36
     if (pilotTags(b) && tag >= 147) used.push({ x: p.x, y: tag, w: 30 })
-    if (p.ally?.hp) used.push({ x: p.ally.x, y: max(153, screenY(p.ally) - companionH - 17), w: 48 })
+    if (p.ally?.hp) used.push({ x: p.ally.x, y: max(153, screenY(p.ally) - companionH - 26), w: 48 })
   }
   for (let i = b.effects.length - 1; i >= 0; i--) {
     const e = b.effects[i]

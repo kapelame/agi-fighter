@@ -8,6 +8,10 @@ export type Motion = {
   moveAge: number
   grounded?: boolean
   runningBlow?: boolean
+  sprinting?: boolean
+  stride?: number
+  model?: boolean
+  held?: ReadonlySet<string>
   landing?: number
   guard?: boolean
   reward?: number
@@ -286,6 +290,36 @@ function attackPose(id: number, motion: Motion) {
   )
 }
 
+// At smaller battle sizes, recover part of the space lost to the shorter
+// arm or leg by shifting weight forward. Don't stretch the sprite or
+// change the simulation, and stay centred on the feet outside the strike.
+export function strikeWeight(motion: Motion, scale: number) {
+  const m = motion.attack
+  if (!m || motion.model || motion.skill || scale >= 1) return 0
+  const age = motion.moveAge - m.startup
+  const load = clamp(1 + Math.min(age / Math.min(4, m.startup), (m.active - age) / 5, 0))
+  const ratio = motion.directional ? 0.78 : 0.56
+  return Math.min(22, m.hitbox.reach * (1 - scale) * ratio) * ease(load)
+}
+
+// The stride counter travels with the fighter, so a slowed runner, a
+// speeding one and a replay of either all plant their feet in the same place.
+function sprintPose(id: number, stride: number) {
+  const beat = (stride % 144) / 36
+  const i = Math.floor(beat)
+  const u = beat - i
+  const flight = i % 2 ? Math.sin(u * Math.PI) : 0
+  const push = i % 2 ? 0 : Math.sin(u * Math.PI)
+  const lift = [8, 5, 7, 6, 10, 5, 7, 9, 13][id]
+  const cel = [3, 19, 1, 17][i]
+  // In contact, weight passes over a planted foot. The trailing toe
+  // and leading heel recover this displacement on the airborne beats.
+  const shift = (i % 2 ? u - 0.5 : 0.5 - u) * 22
+  const dx = [-26, -19, 21, 2][i] + shift
+  const tilt = [0.47, 0.48, 0.43, 0.5, 0.49, 0.43, 0.45, 0.47, 0.42][id]
+  return body(cel, dx, flight ? -lift * flight : 0, -1, i < 2 ? 0 : tilt + 0.05 * push)
+}
+
 export function samplePose(id: number, pose: string, frame: number, phase: number, motion?: Motion) {
   if (motion?.attack && pose === motion.attack.pose) return attackPose(id, motion)
   const cycle = [39, 69, 70, 55, 47, 74, 63, 76, 31][id]
@@ -295,9 +329,10 @@ export function samplePose(id: number, pose: string, frame: number, phase: numbe
   switch (pose) {
     case 'walk': {
       const stride = [5, 6, 6, 4, 5, 6, 5, 6, 4][id]
-      const t = frame / stride
+      if (motion?.sprinting) return sprintPose(id, motion.stride ?? frame * 9)
+      const t = motion?.stride !== undefined && !motion.model ? motion.stride / 36 : frame / stride
       const index = Math.floor(t) % 4
-      const cel = (motion?.guard ? [17, 18, 23, 1] : [17, 1, 23, 18])[index]
+      const cel = [17, 1, 23, 18][index]
       return body(cel, 0, -2.5 * (1 + Math.cos(t * Math.PI)))
     }
     case 'dash': {

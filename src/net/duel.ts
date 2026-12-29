@@ -1,32 +1,10 @@
 import { Battle, type Player } from '../engine/battle'
 import type { Link } from './link'
-import { checksum, rulesVersion } from './rules'
+import { checksum, decode, heldMask, mask, maxMask, rulesVersion } from './rules'
 
-// The only game actions received from the network are controller masks.
-// Both machines run the same 60 Hz game, ordered by seat, never by arrival time.
-const keys = [
-  'left',
-  'right',
-  'up',
-  'down',
-  'lp',
-  'hp',
-  'lk',
-  'hk',
-  'a',
-  'b',
-  'c',
-  'd',
-  'summon',
-  'north',
-  'south',
-]
-const mask = (s: Set<string>) => keys.reduce((v, k, i) => (s.has(k) ? v | (1 << i) : v), 0)
-const decode = (v: number) => new Set(keys.filter((k, i) => (v & (1 << i)) !== 0))
 // Bound divergence even if a tab is suspended. At 60 Hz this bridges a
 // short relay outage without letting either machine run a private match.
 const MAX_PREDICTION = 36
-const DIRECTIONS = mask(new Set(['left', 'right', 'down', 'north', 'south']))
 type Prediction = {
   remote: number
   restore: () => void
@@ -74,7 +52,7 @@ function read(s: string): Packet | undefined {
       !valid(p.played, 1e8) ||
       !Array.isArray(p.keys) ||
       p.keys.length > 180 ||
-      !p.keys.every((k: unknown) => valid(k, (1 << keys.length) - 1)) ||
+      !p.keys.every((k: unknown) => valid(k, maxMask)) ||
       !Array.isArray(p.checks) ||
       p.checks.length > 4 ||
       !p.checks.every(
@@ -382,14 +360,12 @@ export class Duel {
       const result = this.simulate(m.played, this.frames.shift()!, false)!
       if (!this.commit(result)) return
     }
-    // Predict continued movement and crouching only. Never invent an
-    // attack, jump, summon or vote on behalf of the other player.
-    const direction = this.lastMask & DIRECTIONS
+    const continued = this.lastMask & heldMask
     for (let n = m.played + this.pending.length; n < end && n !== this.barrier && b.state !== 'end'; n++) {
-      const frame = this.simulate(n, direction, true)
+      const frame = this.simulate(n, continued, true)
       if (!frame?.restore) break
       this.pending.push({
-        remote: direction,
+        remote: continued,
         restore: frame.restore,
         check: frame.check,
         ended: frame.ended,

@@ -108,19 +108,18 @@ test('Movement and reach depend on the attack, including retreat and cross-lane 
 })
 
 test('Standing, crouching and auto guard read the strike height of the actual variation', () => {
-  for (const [command, level] of [
-    ['south hk', 'low'],
-    ['south hp', 'high'],
-    ['north lk', 'mid'],
-  ])
-    for (const defense of ['right', 'right down', 'auto']) {
-      const { p, q, step, frames } = setup(0, false, 120, defense === 'auto')
-      step(command, defense)
-      frames(p.attack!.startup, '', defense)
-      const wrong = (level === 'low' && defense === 'right') || (level === 'high' && defense === 'right down')
-      assert.equal(q.guardstun > 0, !wrong, command + ' / ' + defense)
-      assert.equal(q.hp < q.maxHp, wrong)
-    }
+  for (const dir of ['forward', 'back', 'north', 'south'] as const)
+    for (const [i, key] of attacks.entries())
+      for (const defense of ['guard', 'down', 'auto']) {
+        const { p, q, step, frames, input } = setup(0, false, 120, defense === 'auto')
+        const command = input[dir] + ' ' + key
+        const level = levels[dir][i]
+        step(command, defense)
+        frames(p.attack!.startup, '', defense)
+        const wrong = (level === 'low' && defense === 'guard') || (level === 'high' && defense === 'down')
+        assert.equal(q.guardstun > 0, !wrong, command + ' / ' + defense)
+        assert.equal(q.hp < q.maxHp, wrong)
+      }
 })
 
 test('Diagonal input favors the horizontal axis, opposite directions cancel, dash and air K still work', () => {

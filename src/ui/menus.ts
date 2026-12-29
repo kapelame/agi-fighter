@@ -21,7 +21,8 @@ export function help(hover: string, seat?: number) {
   txt('备用键  ·  数字行', cols[2], 166, 23, '#ffa08b')
   const rows = [
     ['八向走位', 'W A S D', '↑ ← ↓ →'],
-    ['跳跃 / 下蹲', '空格 左Shift', '0 .'],
+    ['快跑 / 跳跃', 'Shift 空格', 'Shift 0'],
+    ['站防 / 蹲防', 'Q E', ', .'],
     ['轻拳 / 重拳', 'J K', '1 2'],
     ['轻脚 / 重脚', 'N M', '7 8'],
     ['专属必杀', 'U I', '4 5'],
@@ -29,21 +30,21 @@ export function help(hover: string, seat?: number) {
     ['召唤伙伴', 'O', '6'],
   ]
   rows.forEach(([desc, p1, p2], i) => {
-    const y = 202 + i * 39
-    if (i % 2 === 0) box(202, y - 18, 873, 37, '#334b8e52')
-    txt(desc, cols[0], y, 22, i === 6 ? yellow : white)
+    const y = 199 + i * 35
+    if (i % 2 === 0) box(202, y - 16, 873, 34, '#334b8e52')
+    txt(desc, cols[0], y, 22, i === 7 ? yellow : i === 1 || i === 2 ? ice : white)
     for (let j = 0; j < 2; j++) {
       const codes = (j === 0 ? p1 : p2).split(' ')
-      const wide = i === 1 && !j
+      const wide = i === 1
       codes.forEach((code, k) =>
         key(code, cols[1 + j] + k * (wide ? 100 : 54), y + 1, wide ? 86 : 38, j ? '#ffb4a3' : ice),
       )
     }
   })
   const tips = [
-    '方向 ＋ J / K / N / M 打出 16 种组合招。按 C 再按 E 查看，双击左或右冲刺。',
-    '后退挡上段和跳攻，后退＋下蹲挡下段。连挨两击，按住后退或跳跃脱身。',
-    '满算力按 O 召唤模型。模型拥有独立血条，自动走位、攻击和循环施放专属技能。',
+    '按住 Shift 配合方向快跑，双击左右冲刺。手机摇杆内圈走，外圈跑。',
+    '后退可拉开距离。按住 Q 站防、E 蹲防。连挨两击，后退或跳跃脱身。',
+    '方向 ＋ J / K / N / M 有 16 种招式。满算力按 O 召唤自动战斗的模型。',
   ]
   tips.forEach((tip, i) => {
     const y = 483 + i * 32

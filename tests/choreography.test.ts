@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { samplePose } from '../src/art/choreography.ts'
+import { samplePose, strikeWeight } from '../src/art/choreography.ts'
 import { fighters, type Normal } from '../src/data/fighters.ts'
 import { Battle } from '../src/engine/battle.ts'
 
@@ -106,4 +106,40 @@ test('Close-range spacing, post-impact stops, low sweeps, grabs and flying entri
   for (let t = 0; t < 10; t++) fly.step()
   assert(fly.p.x >= 550)
   assert(fly.frame().dy < -50)
+})
+
+test('Running is distance-driven, plants both feet and leaves normal walking and guard poses intact', () => {
+  for (const { id } of fighters) {
+    const motion = { sprinting: true, moveAge: 0, stride: 0 }
+    const run = (stride: number, frame = 0) => samplePose(id, 'walk', frame, 0, { ...motion, stride })
+    const track = [18, 54, 90, 126].map((distance) => run(distance))
+    assert.deepEqual(
+      track.map((p) => p.cel),
+      [3, 19, 1, 17],
+    )
+    assert.deepEqual(
+      track.map((p) => p.dy < 0),
+      [false, true, false, true],
+    )
+    assert.deepEqual(run(18), run(18, 90))
+    assert.deepEqual(run(0), run(144))
+    assert.ok(run(1).dx > run(33).dx)
+    assert.notEqual(run(0).cel, samplePose(id, 'walk', 0, 0, { ...motion, sprinting: false }).cel)
+    assert.equal(samplePose(id, 'guard', 0, 0, motion).cel, 13)
+    assert.equal(samplePose(id, 'lowguard', 0, 0, motion).cel, 8)
+  }
+})
+
+test('Smaller standing height transfers extra weight on contact only', () => {
+  for (const { basics } of fighters)
+    for (const attack of Object.values(basics)) {
+      const weight = (moveAge: number, height: number) => strikeWeight({ attack, moveAge }, height / 248)
+      const t = attack.startup
+      assert.equal(weight(0, 188), 0)
+      assert.equal(weight(t, 248), 0)
+      assert.ok(weight(t, 220) > 0)
+      assert.ok(weight(t, 188) > weight(t, 220))
+      assert.ok(weight(t, 188) <= 22)
+      assert.equal(weight(t + attack.active + attack.recovery, 188), 0)
+    }
 })

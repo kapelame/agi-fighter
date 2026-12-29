@@ -77,6 +77,9 @@ test('Walk, guard and dash stay responsive while only a recent attack is buffere
   assert.equal(miss.p.sequence, 1)
   for (const [key, pose] of [
     ['right', 'walk'],
+    ['left', 'walk'],
+    ['guard', 'guard'],
+    ['down', 'lowguard'],
     ['left down', 'lowguard'],
   ]) {
     const { p, step, ticks } = setup()
@@ -129,10 +132,10 @@ test('A jump punch preserves forward speed, with a single landing cue and five l
 
 test('Grounded roundhouse hits high, shin kick hits low. Dummy blocks both.', () => {
   for (const [key, stance, block] of [
-    ['hk', 'right', true],
-    ['hk', 'right down', false],
-    ['lk', 'right', false],
-    ['lk', 'right down', true],
+    ['hk', 'guard', true],
+    ['hk', 'down', false],
+    ['lk', 'guard', false],
+    ['lk', 'down', true],
   ] as const) {
     const { p, q, ticks } = setup()
     p.x = 600

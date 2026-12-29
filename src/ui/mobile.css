@@ -122,6 +122,32 @@ body {
     0 0 20px #31dfffa8,
     inset 0 0 15px #44dfff56;
 }
+#pad .stick.running {
+  border-color: #ffdf65;
+  box-shadow:
+    0 0 18px #ffab32bc,
+    inset 0 0 15px #ff97145c;
+}
+#pad .stick.running em {
+  background: conic-gradient(from 60deg, transparent, #ffea76 29deg, transparent 61deg);
+}
+#pad .stick.running i {
+  display: grid;
+  place-items: center;
+  border-color: #fff1a6;
+  background: radial-gradient(circle at 38% 18%, #fff5aa, #ffc34d 40%, #ea7316 80%);
+  box-shadow:
+    0 3px 8px #200d2899,
+    inset 0 -3px 5px #af4d1b99;
+}
+#pad.sprinting .stick.running i::before {
+  content: '快跑';
+  font:
+    normal calc(17 * var(--u))/1 Pixel,
+    sans-serif;
+  color: #301623;
+  text-shadow: 1px 1px #fff2b094;
+}
 #pad .actions {
   position: absolute;
   right: var(--safeR);
@@ -184,6 +210,10 @@ body {
 #pad .mobility {
   --base: #12669e;
   --ring: #72f9ff;
+}
+#pad .defense {
+  --base: #0c756b;
+  --ring: #8affce;
 }
 #pad .s0 {
   --ring: #40e7ff;

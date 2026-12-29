@@ -1,5 +1,5 @@
 import { Battle, type Player } from '../engine/battle'
-import { rulesVersion, checksum } from './rules'
+import { checksum, decode, heldMask, mask, maxMask, rulesVersion } from './rules'
 
 // 0 and 2 are blue, 1 and 3 are red. Only occupied seats exchange inputs.
 // CPU decisions (including a human taking over a surviving CPU) run in Battle.
@@ -33,26 +33,6 @@ type Frame = {
   ended: boolean
 }
 
-const buttons = [
-  'left',
-  'right',
-  'down',
-  'north',
-  'south',
-  'up',
-  'lp',
-  'hp',
-  'lk',
-  'hk',
-  'a',
-  'b',
-  'c',
-  'd',
-  'summon',
-]
-const mask = (s: Set<string>) => buttons.reduce((v, k, i) => (s.has(k) ? v | (1 << i) : v), 0)
-const decode = (bits: number) => new Set(buttons.filter((_, i) => bits & (1 << i)))
-const DIRECTIONS = 0b11111 // hold movement and crouch, never guess jumps or attacks
 const HORIZON = 36
 const HISTORY = 144
 const end = (p: Packet) => p.start + p.keys.length
@@ -69,7 +49,7 @@ function read(raw: string): Packet | undefined {
       !valid(p.played) ||
       !Array.isArray(p.keys) ||
       p.keys.length > HISTORY ||
-      !p.keys.every((k: unknown) => valid(k, (1 << buttons.length) - 1)) ||
+      !p.keys.every((k: unknown) => valid(k, maxMask)) ||
       p.played < p.start ||
       p.played > end(p) ||
       !Array.isArray(p.checks) ||
@@ -178,7 +158,7 @@ export class SquadSync {
     return this.streams.map((p, i) => {
       if (!p) return 0
       const known = p.keys[n - p.start]
-      return known ?? (p.keys.at(-1) ?? this.last[i]) & DIRECTIONS
+      return known ?? ((p.keys.at(-1) ?? this.last[i]) & heldMask)
     })
   }
 

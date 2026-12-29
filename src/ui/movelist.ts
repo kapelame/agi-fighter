@@ -137,7 +137,7 @@ export function moveList(b: Battle, hover: string, seat?: number, directional = 
   rect(76, 630, 1128, 2, '#464f87')
   const note = directional
     ? (training ? '点任意一格试招。' : seat !== undefined ? '联机对战继续。' : '') +
-      '按住方向再按拳脚。转身后左右互换，斜向按前后判定。'
+      '朝对手为前，远离为后。按住方向再按拳脚。'
     : training
       ? '点左侧技能试招。召唤后，伙伴会自动施放专属技能。'
       : seat !== undefined

@@ -1,5 +1,6 @@
 import type { Battle, Effect } from '../engine/battle'
 import { banDepth, banRange, inBanField } from '../engine/battle'
+import { actorHeight, companionH } from './battle-layout'
 import { mark, tones } from './model-fighter'
 
 type Ctx = CanvasRenderingContext2D
@@ -10,6 +11,7 @@ const unit = (n: number) => max(0, min(1, n))
 const white = '#fffef8'
 const ink = '#101137'
 // Leading palm, book or instrument in each 188 px cast sprite, from the feet.
+const castScale = companionH / 188
 const castOrigins = [
   [91, 143],
   [96, 151],
@@ -389,7 +391,7 @@ const skills = [lightning, ward, twins, tide, moon, scan, shutter, mirror, beam]
 
 // Draw using the simulation clock only. Replaying a rollback must reproduce
 // both the warning and the strike on the same ticks as the collision checks.
-export function drawPartnerFx(c: Ctx, b: Battle, front: boolean) {
+export function drawPartnerFx(c: Ctx, b: Battle, front: boolean, aspect = 1) {
   for (const e of b.effects) {
     if (e.kind !== 'partnerCast' && e.kind !== 'partnerBlast') continue
     const caster = e.mate && b.mates ? b.mates[e.owner] : b.players[e.owner]
@@ -397,18 +399,21 @@ export function drawPartnerFx(c: Ctx, b: Battle, front: boolean) {
     const id = caster.id
     const [light, edge, glint] = tones[id]
     const x = grid(e.x)
-    const y = grid(e.y + e.z - 168)
+    const scale = actorHeight(b, caster) / 248
+    const chest = 64 + 104 * scale
+    const y = grid(e.y + e.z - chest)
     const ax = e.vx ?? ally?.x ?? caster.x
     const ay = e.vy ?? (ally ? ally.y + ally.z : caster.y + caster.z)
     const [palm, lift] = castOrigins[id]
-    const handX = grid(ax + e.dir * palm)
-    const handY = grid(ay - 64 - lift)
+    const handX = grid(ax + e.dir * palm * castScale * aspect)
+    const handY = grid(ay - 64 - lift * castScale)
     c.save()
     c.lineJoin = 'bevel'
     if (e.kind === 'partnerCast') {
       if (!front && ally?.inv) {
-        halo(c, ax, ay - 159, 115, '#ffc142')
-        ring(c, ax, ay - 159, 81, 100, '#fffac4', 3)
+        const center = ay - 64 - companionH / 2
+        halo(c, ax, center, 115 * castScale, '#ffc142')
+        ring(c, ax, center, 81 * castScale * aspect, 100 * castScale, '#fffac4', 3)
       }
       windup(c, id, e, handX, handY, front)
     } else {
@@ -420,26 +425,33 @@ export function drawPartnerFx(c: Ctx, b: Battle, front: boolean) {
         ring(c, x, 526 + e.z, 64 + t * 2, 16 + t * 0.5, light, 3)
         if (id === 7) {
           c.translate(x, y)
-          c.scale(e.dir, 1)
+          c.scale(e.dir * scale, scale)
           mirrorOrbit(c, t)
         }
       } else {
         if (t < 7) star(c, handX, handY, 32 - 4 * t, glint)
         c.translate(x, y)
         c.scale(e.dir, 1)
-        skills[id](c, t, (handX - x) * e.dir, handY - y)
+        c.save()
+        c.scale(scale, scale)
+        skills[id](c, t, ((handX - x) * e.dir) / scale, (handY - y) / scale)
+        c.restore()
         if (id === 0 && e.phase) {
           // Drain sparkles only fly back if the bolt actually stole meter.
           for (let i = 0; i < e.phase; i++) {
             const u = (t - 6 - 2 * i) / 17
             if (u < 0 || u > 1) continue
             const dx = (caster.x - x) * e.dir * u
-            const dy = (caster.y + caster.z - 168 - y) * u - 74 * sin(u * PI)
+            const dy = (caster.y + caster.z - chest - y) * u - 74 * sin(u * PI)
             star(c, dx, dy, 11 - i, i % 2 ? light : '#ffe672')
           }
-        } else if (id === 3 && ally?.hp && abs(ally.x - x) + abs(ally.y + ally.z - 168 - y) > 90) {
-          c.translate(grid((ally.x - x) * e.dir), grid(ally.y + ally.z - 152 - y))
-          c.scale(0.74, 0.74)
+        } else if (
+          id === 3 &&
+          ally?.hp &&
+          abs(ally.x - x) + abs(ally.y + ally.z - 64 - companionH / 2 - y) > 90
+        ) {
+          c.translate(grid((ally.x - x) * e.dir), grid(ally.y + ally.z - 64 - companionH / 2 - y))
+          c.scale(0.74 * castScale, 0.74 * castScale)
           tide(c, t)
         }
       }

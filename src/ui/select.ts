@@ -276,12 +276,14 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
       1,
     )
     en(net && net.me.ready ? 'READY' : 'ENTER', 1089, 643, 12, '#723008', 'center')
-    key('WASD', 39, 698, 84, ice)
-    txt('八向走位', 135, 698, 21, white)
-    key('空格', 253, 698, 62, ice)
-    txt('跳跃', 327, 698, 21, white)
-    key('左Shift', 396, 698, 84, ice)
-    txt('下蹲', 492, 698, 21, white)
+    key('Shift', 39, 698, 76, ice)
+    txt('快跑', 125, 698, 21, white)
+    key('空格', 185, 698, 60, ice)
+    txt('跳跃', 255, 698, 21, white)
+    key('Q', 315, 698, 38, ice)
+    txt('站防', 363, 698, 21, white)
+    key('E', 424, 698, 38, ice)
+    txt('蹲防', 472, 698, 21, white)
     if (net) {
       const { ping, route } = net.link
       const hint = net.me.ready ? '阵容已锁定' : step ? '房主选择舞台' : 'Q / E  切换舞台'

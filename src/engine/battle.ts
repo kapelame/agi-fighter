@@ -219,6 +219,15 @@ export class Player {
   landing = 0
   cast = 0
   guard = false
+  guardTap = -999
+  sprinting = false
+  stride = 0
+  heading: Direction | 0 = 0
+  // Travel facing is independent of the target used for directional attacks.
+  // Releasing the stick or passing the opponent doesn't snap the sprite around.
+  get look(): Direction {
+    return (!this.model && this.heading) || this.dir
+  }
   crouch = false
   mistake = 0
   trace: Snapshot[] = []
@@ -302,6 +311,9 @@ export class Player {
     return b
   }
   anim(pose: string, phase = 0) {
+    if (pose !== 'walk') this.sprinting = false
+    if (pose !== 'walk' && pose !== 'dash' && pose !== 'idle' && pose !== 'jump') this.heading = 0
+    else if (!this.heading && !this.model) this.heading = this.dir
     if (this.pose !== pose) {
       this.pose = pose
       this.frame = 0
@@ -521,15 +533,22 @@ export class Battle {
           : undefined
       p.buffer.push({ key, until: this.clock + Math.max(keep, p.cast), ...(direction ? { direction } : {}) })
     }
-    for (const [i, key] of ['left', 'right'].entries()) {
-      if (keys.has(key) && !p.held.has(key)) {
-        if (this.clock - p.taps[i] <= 14) {
-          p.dashRequest = i ? 1 : -1
-          p.dashUntil = this.clock + 5
+    const blocking = keys.has('guard') || keys.has('down')
+    if (blocking && !p.held.has('guard') && !p.held.has('down')) p.guardTap = this.clock
+    // A sprint can reverse as often as needed without banking a double tap.
+    if (keys.has('run') || blocking) {
+      p.taps[0] = p.taps[1] = -999
+      p.dashRequest = 0
+    } else
+      for (const [i, key] of ['left', 'right'].entries()) {
+        if (keys.has(key) && !p.held.has(key)) {
+          if (this.clock - p.taps[i] <= 14) {
+            p.dashRequest = i ? 1 : -1
+            p.dashUntil = this.clock + 5
+          }
+          p.taps[i] = this.clock
         }
-        p.taps[i] = this.clock
       }
-    }
     if (p.locked && keys.has(p.x < this.opponent(p).x ? 'left' : 'right')) p.retreatUntil = this.clock + 6
     p.held = new Set(keys)
   }
@@ -606,7 +625,7 @@ export class Battle {
     } else if (this.mode === 'training') {
       const keys = new Set<string>()
       if (this.dummy === 1) {
-        keys.add(two.back)
+        keys.add('guard')
         if (
           ((one.directional ? one.directional.level === 'low' : one.move === 'lk') && one.grounded) ||
           this.effects.some(
@@ -846,7 +865,7 @@ export class Battle {
       }
       if (p.moveAge >= m.startup + m.active + m.recovery) p.stopAttack()
     }
-    p.guard = p.crouch = false
+    p.guard = p.crouch = p.sprinting = false
   }
   private act(p: Player) {
     const q = this.opponent(p)
@@ -856,6 +875,7 @@ export class Battle {
     const z = Number(p.held.has('south')) - Number(p.held.has('north'))
     const diagonal = x && z ? 0.75 : 1
     const low = p.held.has('down')
+    const blocking = low || p.held.has('guard')
     if (p.stun || p.root) {
       p.anim('hit')
       return
@@ -898,6 +918,7 @@ export class Battle {
         p.jumping = true
         p.landing = p.dashRequest = 0
         p.airDir = x
+        if (x) p.heading = x > 0 ? 1 : -1
         p.dash = 0
         this.sound('jump')
         this.fx(p, 'dust', p.x, GROUND, 16)
@@ -1002,7 +1023,7 @@ export class Battle {
       } else if (!isSpecial(k)) this.sound(p.grounded ? swing[k] : 'air')
       break
     }
-    if (p.move && (x || z || low || dash) && p.moveAge >= p.releaseFrame) p.stopAttack()
+    if (p.move && (x || z || blocking || dash) && p.moveAge >= p.releaseFrame) p.stopAttack()
     if (p.move) {
       const m = p.attack!
       const t = p.moveAge - m.startup
@@ -1054,21 +1075,33 @@ export class Battle {
       }
       if (p.dash) {
         p.dash--
+        p.heading = p.dashDir > 0 ? 1 : -1
         p.x += p.dashDir * p.speed * 2.6 * (z ? 0.84 : 1)
         p.z = clamp(p.z + z * p.speed * 0.95, -88, 88)
         p.anim('dash')
         return
       }
-      p.guard = x === -p.dir
-      p.crouch = low
-      if (!low && !(this.mode === 'training' && p.index === 1 && this.dummy === 1)) {
-        p.x += p.speed * x * diagonal * (p.guard ? 0.64 : 1)
-        p.z = clamp(p.z + z * p.speed * 0.62 * diagonal, -88, 88)
+      if (blocking) {
+        p.guard = true
+        p.crouch = low
+        p.anim(low ? 'lowguard' : 'guard')
+        return
       }
-      const threatened =
-        q.move !== null || q.assist > 0 || this.effects.some((e) => e.projectile && e.owner !== p.index)
-      if (p.guard && (low || threatened)) p.anim(low ? 'lowguard' : 'guard')
-      else p.anim(low ? 'crouch' : x || z ? 'walk' : 'idle')
+      if (x) p.heading = x > 0 ? 1 : -1
+      // Immediate acceleration and braking. Keep depth foreshortening;
+      // sprinting changes travel only, never strike or recovery timing.
+      const running = p.held.has('run')
+      const speed = p.speed * (running ? 1.6 : 1) * diagonal
+      const x0 = p.x,
+        z0 = p.z
+      p.x = clamp(p.x + x * speed)
+      p.z = clamp(p.z + z * 0.62 * speed, -88, 88)
+      const distance = Math.hypot(p.x - x0, (p.z - z0) / 0.62)
+      if (distance > 0) {
+        p.stride = (p.stride + distance) % 144
+        p.sprinting = running
+        p.anim('walk')
+      } else p.anim('idle')
     } else {
       this.steerAir(p, x)
       p.anim('jump', clamp(0.5 + p.vy / 45, 0, 1))
@@ -1156,21 +1189,21 @@ export class Battle {
       this.strike(q, { ...counter, bypass: true, heavy: true, status: 'fracture' }, p)
       return false
     }
-    const back = dir > 0 ? 'right' : 'left'
     const guard =
+      q.guard &&
       q.grounded &&
       !q.move &&
       !q.cast &&
       !q.dash &&
       !q.root &&
       !q.stun &&
-      q.held.has(back) &&
-      (q.guard || dir === q.dir)
+      (q.held.has('guard') || q.held.has('down')) &&
+      dir === -q.dir
     const blocked =
       guard && !a.bypass && (a.level === 'low' ? q.crouch : a.level === 'high' ? !q.crouch : true)
     if (blocked) {
       p.combo = p.comboClock = 0
-      const perfect = this.clock - q.taps[dir > 0 ? 1 : 0] <= 6
+      const perfect = this.clock - q.guardTap <= 6
       q.guardstun = perfect ? 5 : 11
       q.anim(q.crouch ? 'lowguard' : 'guard')
       q.vx = dir * a.push * (perfect ? 0.09 : 0.48)

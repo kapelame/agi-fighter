@@ -192,7 +192,7 @@ export class CPU {
     return null
   }
 
-  private danger(p: Player, e: Player, effects: Effect[], d: number, back: string) {
+  private danger(p: Player, e: Player, effects: Effect[], d: number) {
     const level = this.level
     const incoming = effects.find(
       (fx) =>
@@ -266,7 +266,7 @@ export class CPU {
       return new Set<string>(['up', ...this.held])
     }
     const stance = this.roll(level.block + 0.18) ? low : !low
-    return this.hold('guard', level.think + 4, back, ...(stance ? ['down'] : []))
+    return this.hold('guard', level.think + 4, stance ? 'down' : 'guard')
   }
 
   act(p: Player, rival: Player, effects: Effect[]): Set<string> {
@@ -315,7 +315,7 @@ export class CPU {
     }
     if (p.guardstun) {
       this.remaining = 0
-      return new Set<string>(this.state === 'guard' ? this.held : [back])
+      return new Set<string>(this.state === 'guard' ? this.held : ['guard'])
     }
     if (p.move) {
       const fullString = !p.skill?.count || p.contacts >= p.skill.count
@@ -360,9 +360,9 @@ export class CPU {
     this.dodging = undefined
 
     // A visible counter stance is a cue to wait rather than feed the whale.
-    if (e.meal && this.roll(level.block)) return this.hold('guard', 20, back, 'down')
+    if (e.meal && this.roll(level.block)) return this.hold('guard', 20, 'down')
     if (e.protection) return this.hold('recover', 5)
-    const defend = this.danger(p, e, effects, d, back)
+    const defend = this.danger(p, e, effects, d)
     if (defend) return defend
     const gap = Math.abs(p.z - e.z)
     if (gap > AIM) {
@@ -376,8 +376,8 @@ export class CPU {
     }
     // Stay near the drop point, or wait out a reasoning beam instead of
     // feeding the opponent damage by throwing attacks into the charge.
-    if (p.coffee && d > 165) return this.hold('guard', 6, back, 'down')
-    if (e.thinking && this.roll(level.block)) return this.hold('guard', 12, back, 'down')
+    if (p.coffee && d > 165) return this.hold('guard', 6, 'down')
+    if (e.thinking && this.roll(level.block)) return this.hold('guard', 12, 'down')
     if (!e.stun && this.roll(level.hesitate))
       return this.hold('feint', interval, ...(this.roll(0.55) ? [back] : []))
 
@@ -432,6 +432,8 @@ export class CPU {
       this.hold('jump', 20, forward)
       return new Set<string>(['up', forward])
     }
+    if (d > 330 && !p.dash && this.roll(level.chase))
+      return this.hold('approach', Math.min(12, interval), forward, 'run')
     return this.hold('approach', interval, forward)
   }
 }

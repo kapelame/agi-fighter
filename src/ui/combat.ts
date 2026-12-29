@@ -24,6 +24,7 @@ import { drawBanFields, drawPartnerFx } from '../art/partner-fx'
 import { partnerCharge, partnerSkills } from '../engine/partner-skills'
 import { hud } from './fight-hud'
 import { drawSummonFace, drawSummon } from '../art/summons'
+import { actorHeight } from '../art/battle-layout'
 import { drawStage } from '../art/stages'
 import { drawEffects } from '../art/effects'
 import type { Battle, Player } from '../engine/battle'
@@ -59,7 +60,7 @@ function project(b: Battle, seat?: number, offsets?: Offsets): Actor[] {
         ground,
         x: Math.round(p.x + (delta?.x ?? 0)),
         y: Math.round(ground + p.y - 590 + (delta?.y ?? 0)),
-        h: p.model ? 188 : b.mates ? 215 : 248,
+        h: actorHeight(b, p),
         local: p.pilot !== undefined && (seat === undefined || p.pilot === seat),
       })
     }
@@ -94,7 +95,12 @@ function footprint({ p, x, y, ground, h, local }: Actor) {
 // Give pilot arrows priority. When two partners cross or a gauge would cover
 // a face, place the second gauge at its actor's feet instead.
 function markers(actors: Actor[], b: Battle, showPilots: boolean) {
-  const occupied = actors.map(({ x, y, h }) => ({ x, y: y - h + 52, w: 49, h: 54 }))
+  const occupied = actors.map(({ x, y, h }) => ({
+    x,
+    y: y - 0.77 * h,
+    w: 0.21 * h + 4,
+    h: 0.23 * h + 5,
+  }))
   const free = (x: number, y: number, w: number, h: number) =>
     !occupied.some((r) => Math.abs(r.x - x) < r.w + w && Math.abs(r.y - y) < r.h + h)
   if (showPilots) {
@@ -115,6 +121,9 @@ function markers(actors: Actor[], b: Battle, showPilots: boolean) {
       occupied.push({ x, y: top, w: 28, h: 20 })
     }
   }
+  const barHalf = b.mates ? 40 : 46
+  const titleHalf = b.mates ? 46 : 52
+  const barWidth = 2 * barHalf - 8
   for (const { p, x, y, h } of actors) {
     if (!p.model || !p.hp) continue
     const col = p.index ? rose : ice
@@ -127,30 +136,41 @@ function markers(actors: Actor[], b: Battle, showPilots: boolean) {
         (e.kind === 'partnerCast' || e.kind === 'partnerBlast') && e.owner === p.index && e.mate === p.mate,
     )
     const center = Math.max(62, Math.min(1218, x))
-    const left = center - 46
+    const left = center - barHalf
     // Treat the nameplate and both gauges as one object when avoiding faces.
     // Drop the title first in a crowded 2v2 scrum.
-    const place = (height: number) =>
-      [y - h - height - 10, y - h - height - 40, Math.min(622 - height, y + 4), y - height - 9].find(
-        (t) => t >= (b.mode === 'training' ? 178 : 146) && free(center, t + height / 2, 54, height / 2 + 1),
+    const place = (height: number, half: number) =>
+      [y - h - height - 16, y - h - height - 46, Math.min(622 - height, y + 4), y - height - 9].find(
+        (t) =>
+          t >= (b.mode === 'training' ? 178 : 146) && free(center, t + height / 2, half + 2, height / 2 + 1),
       )
-    const title = casting ? place(45) : undefined
-    const top = title === undefined ? place(20) : title + 25
+    const title = casting ? place(45, titleHalf) : undefined
+    const top = title === undefined ? place(20, barHalf) : title + 25
     if (top === undefined) continue
     if (title !== undefined) {
-      box(center - 52, title, 104, 28, ink, 4)
-      txt(skill.name, center, title + 14, 21, tones[p.id][0], 'center', 94, false, 1)
-      occupied.push({ x: center, y: title + 13, w: 53, h: 14 })
+      box(center - titleHalf, title, titleHalf * 2, 28, ink, 4)
+      txt(
+        skill.name,
+        center,
+        title + 14,
+        b.mates ? 19 : 21,
+        tones[p.id][0],
+        'center',
+        titleHalf * 2 - 10,
+        false,
+        1,
+      )
+      occupied.push({ x: center, y: title + 13, w: titleHalf + 1, h: 14 })
     }
-    occupied.push({ x: center, y: top + 10, w: 46, h: 11 })
-    const fill = Math.round((84 * p.hp) / p.maxHp)
-    box(left, top, 92, 20, ink, 3)
-    rect(left + 4, top + 4, 84, 6, '#464064')
+    occupied.push({ x: center, y: top + 10, w: barHalf, h: 11 })
+    const fill = Math.round((barWidth * p.hp) / p.maxHp)
+    box(left, top, barHalf * 2, 20, ink, 3)
+    rect(left + 4, top + 4, barWidth, 6, '#464064')
     rect(left + 4, top + 4, fill, 6, col)
     rect(left + 4, top + 4, fill, 2, '#fff8')
-    for (let i = 1; i < 4; i++) rect(left + 3 + i * 21, top + 4, 2, 6, '#0909266c')
-    rect(left + 4, top + 13, 84, 3, '#464064')
-    rect(left + 4, top + 13, 84 * ready, 3, ready >= 1 ? white : yellow)
+    for (let i = 1; i < 4; i++) rect(left + 3 + i * (barWidth / 4), top + 4, 2, 6, '#0909266c')
+    rect(left + 4, top + 13, barWidth, 3, '#464064')
+    rect(left + 4, top + 13, barWidth * ready, 3, ready >= 1 ? white : yellow)
   }
 }
 
@@ -268,7 +288,6 @@ export function fight(
   if (!ko) drawBanFields(c, b)
   for (const actor of actors) footprint(actor)
   drawEffects(c, b, false)
-  drawPartnerFx(c, b, false)
   const mobile = document.body.classList.contains('mobile-fight')
   const aspect = mobile
     ? Math.max(
@@ -276,6 +295,7 @@ export function fight(
         Math.min(1.25, ((16 / 9) * Math.min(innerHeight, innerWidth)) / Math.max(innerHeight, innerWidth)),
       )
     : 1
+  drawPartnerFx(c, b, false, aspect)
   for (const [i, actor] of actors.entries()) {
     const { p, x, y, h, local } = actor
     c.save()
@@ -306,10 +326,10 @@ export function fight(
     } else if (p.model) {
       if (ko) c.globalAlpha *= Math.max(0, 1 - b.age / 24)
       drawModelFighter(c, p, x, y, h, b.tick)
-    } else drawFighter(c, p.id, x, y, h, p.dir, p.pose, p.frame, p.phase, shift, p)
+    } else drawFighter(c, p.id, x, y, h, p.look, p.pose, p.frame, p.phase, shift, p)
     c.restore()
   }
-  drawPartnerFx(c, b, true)
+  drawPartnerFx(c, b, true, aspect)
   if (!ko) markers(actors, b, !!b.mates || a.id === d.id || b.tick < 160)
   drawEffects(c, b, true)
   c.restore()
