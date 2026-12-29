@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Battle } from '../src/engine/battle.ts'
 import { finishFrames } from '../src/engine/finish.ts'
 import { fighters } from '../src/data/fighters.ts'
+import { checksum } from '../src/net/rules.ts'
 
 function match(id: number, distance = 280) {
   const audio: string[] = []
@@ -99,6 +100,30 @@ for (const f of fighters) {
     branch(f.id, 'summon', f.id === 4 ? 130 : 290, 72)
   })
 }
+
+test('A slowed Kimi kick checks and restores its recording progress between beats', () => {
+  const { battle, p, step } = match(4, 700)
+  p.laugh = 120
+  step('a')
+  for (let t = 0; t < 20 && !p.recordedBeats; t++) step()
+  assert.equal(p.recordedBeats, 1)
+  const first = checksum(battle)
+  p.recordedBeats = 0
+  assert.notEqual(checksum(battle), first)
+  p.recordedBeats = 1
+
+  const restore = battle.checkpoint()
+  const finish = () => {
+    for (let t = 0; t < 40; t++) step()
+    assert.equal(p.trace.flatMap((frame) => frame.events).length, 3)
+    return checksum(battle)
+  }
+  const expected = finish()
+  restore()
+  assert.equal(p.recordedBeats, 1)
+  assert.equal(checksum(battle), first)
+  assert.equal(finish(), expected)
+})
 
 test('Rewind across a KO, the next round and the match result', () => {
   const predicted = match(0, 125),

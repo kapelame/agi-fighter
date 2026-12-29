@@ -36,6 +36,7 @@ export function checksum(b: Battle) {
     p.move,
     p.sequence,
     p.moveAge,
+    p.recordedBeats,
     p.chargeFrames,
     p.observed,
     p.thinking,
