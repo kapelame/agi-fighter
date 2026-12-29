@@ -1,4 +1,5 @@
 import type { Move, Special, Normal } from '../data/fighters.ts'
+import { decodeDelay } from '../engine/zones.ts'
 import type { CommandDirection, DirectionMove } from '../engine/directions.ts'
 
 export type Motion = {
@@ -239,8 +240,8 @@ function attackPose(id: number, motion: Motion) {
   }
   const run = tech && series[tech]
   if (run && skill?.spacing && beat < active) {
-    const elapsed = tech === 'decode' ? beat - 18 : beat
-    if (elapsed < 0) return body(elapsed < -8 ? wind : launch, -8 + (beat / 18) * 14)
+    const elapsed = tech === 'decode' ? beat - decodeDelay : beat
+    if (elapsed < 0) return body(elapsed < -8 ? wind : launch, -8 + (beat / decodeDelay) * 14)
     const slot = Math.floor(elapsed / skill.spacing)
     const count = tech === 'decode' ? 3 + (motion.reward ?? 0) : run.length
     if (slot >= count) return body(23)

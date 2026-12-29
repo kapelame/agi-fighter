@@ -249,13 +249,13 @@ function overdrive(t: number, runway: number) {
     const a = (i * 17 + t * 48) % 230
     rect(-970 + a, i * 10 - 38, 840, 3 + i % 5, i % 3 ? '#fe7c27' : white)
   }
-  glow(150, 15, 152, '#ffe067')
+  glow(211, 4, 96, '#ffe067')
   c.save()
   c.scale(2.05, 2.05)
   drawProp(c, 'car', 0, 0, 1, t)
   c.restore()
-  poly([140, 6, 888, -29, 790, 21, 140, 14], '#fff6bfa8')
-  star(144, 9, 22, white)
+  poly([180, 1, 888, -23, 790, 24, 180, 7], '#fff6bfa8')
+  star(186, 4, 9, white)
   for (let i = 0; i < 25; i++) {
     const k = (i * 11 + t * 4) % 32
     rect(-152 - 13 * k, 72 - (i % 5) * 0.09 * k * (32 - k), 7 + k, 5, i % 3 ? yellow : white)

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Battle } from '../src/engine/battle.ts'
+import { citations, packetRain, veoDelay } from '../src/engine/zones.ts'
 
 function setup(id: number, side: 0 | 1 = 0) {
   const b = new Battle(side ? [0, id] : [id, 0], 'vs', 1)
@@ -90,8 +91,12 @@ test('Veo captures the depth coordinate, but a sidestep out of frame breaks the 
     q.z = 12
     cast('d')
     assert.equal(effect('veo').z, 12)
+    assert.equal(effect('warning').life, veoDelay + 1)
     q.z -= offset
-    advance(44)
+    advance(veoDelay - 1)
+    assert.equal(q.hp, q.data.hp)
+    assert.equal(q.z, 12 - offset)
+    advance(1)
     assert.equal(q.z, offset === 24 ? 12 : 12 - offset)
     assert.equal(q.hp < q.data.hp, offset === 24)
   }
@@ -102,25 +107,75 @@ test('Research stays on the original lane for all three impacts', () => {
   r.q.z = 68
   r.cast('d')
   r.q.z = -65
-  r.advance(18)
+  r.advance(citations.first)
   assert.equal(r.effect('research').z, 68)
-  r.advance(52)
+  r.advance(citations.repeat * (citations.hits - 1))
   assert.equal(r.q.hp, r.q.data.hp)
 })
 
-test('All five falling packets share the first aim point despite a lane change', () => {
-  const a = setup(7)
-  a.q.z = 61
-  a.cast('d')
-  a.q.z = -44
-  a.q.x += 210
-  a.advance(36)
-  assert.deepEqual(
-    a.b.effects.filter((e) => e.kind === 'packet').map((e) => e.z),
-    [61, 61, 61, 61, 61],
-  )
-  a.advance(44)
-  assert.equal(a.q.hp, a.q.maxHp)
+test('Packet rain resamples both axes only between waves and discards speculative aims on rollback', () => {
+  for (const side of [0, 1] as const) {
+    const { b, q, cast, advance } = setup(7, side)
+    const packets = () => b.effects.filter((e) => e.kind === 'packet')
+    const target = (count: number) => {
+      const ring = b.effects.filter((e) => e.kind === 'warning').at(-1)
+      assert.ok(ring)
+      assert.deepEqual([ring.x, ring.z], [q.x, q.z])
+      const batch = packets().filter((e) => e.z === q.z)
+      assert.equal(batch.length, count)
+      assert.deepEqual([ring.rx, ring.rz], [packetRain.rx, packetRain.rz])
+      assert.equal(batch.reduce((sum, e) => sum + e.x, 0) / count, q.x)
+      return ring
+    }
+    q.z = 61
+    cast('d')
+    const first = target(2)
+    const restore = b.checkpoint()
+    const start = q.x
+    q.x += side ? -180 : 180
+    q.z = -55
+    advance(packetRain.first - 1)
+    assert.deepEqual(packets().map((e) => [e.dropX, e.z]), [[start, 61], [start, 61]])
+    advance(packetRain.interval - packetRain.first)
+    assert.deepEqual([first.x, first.z], [start, 61])
+    // The first envelope has already expired. Its partner is still falling.
+    assert.deepEqual(packets().map((e) => [e.dropX, e.z]), [[start, 61]])
+    advance(1)
+    target(2)
+    restore()
+    assert.deepEqual([q.x, q.z], [start, 61])
+    q.x += side ? -100 : 100
+    q.z = -12
+    advance(packetRain.interval)
+    target(2)
+    q.x = start
+    q.z = -72
+    advance(packetRain.interval)
+    target(1)
+    advance(48)
+    assert.equal(q.maxHp - q.hp, 45)
+  }
+})
+
+test('Packet rain samples at release and keeps the selected opponent when their teammate moves closer', () => {
+  const b = new Battle([7, 0], 'vs', 1, undefined, [3, 8], 'rival', [true, true, true, true])
+  const [p, q] = b.players
+  const other = b.mates![1]
+  b.state = 'fight'
+  p.meter = 100
+  const step = (cast = false) => b.step([new Set(cast ? ['d'] : []), new Set(), new Set(), new Set()])
+  const warning = () => b.effects.filter((e) => e.kind === 'warning').at(-1)
+  step(true)
+  q.x = 790
+  for (let i = 1; i < p.data.specials[3].startup; i++) step()
+  assert.equal(warning(), undefined)
+  step()
+  assert.equal(warning()?.x, 790)
+  q.x = 1080
+  other.x = 605
+  assert.equal(b.opponent(p), other)
+  for (let i = 0; i < packetRain.interval; i++) step()
+  assert.deepEqual([warning()?.x, warning()?.z], [q.x, q.z])
 })
 
 test('Claude restores the saved lane and only recovers the lost health up to the cap', () => {

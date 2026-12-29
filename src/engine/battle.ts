@@ -9,7 +9,7 @@ import {
   type CommandDirection,
   type DirectionMove,
 } from './directions.ts'
-import { inZone } from './zones.ts'
+import { inZone, packetRain } from './zones.ts'
 import { CPU } from './ai.ts'
 import { occupied, signature } from './signatures.ts'
 
@@ -97,6 +97,7 @@ export type Effect = {
   vx?: number
   vy?: number
   projectile?: boolean
+  dropX?: number
   rx?: number
   rz?: number
   // Mutable script state lives on each effect so a correction can rewind it.
@@ -721,7 +722,7 @@ export class Battle {
     // Effects added by another effect or a melee attack begin on the following tick.
     for (const e of this.effects.slice()) {
       const p = e.mate && this.mates ? this.mates[e.owner] : this.players[e.owner]
-      if (++e.age <= e.life) e.update?.(e, p, this.opponent(p, e.x, e.z))
+      if (++e.age <= e.life) e.update?.(e, p, this.opponent(p, e.dropX ?? e.x, e.z))
     }
     // Resolve both normal hitboxes from the same frame before applying
     // hitstun. A simultaneous exchange should not inherently favor 1P.
@@ -1093,8 +1094,8 @@ export class Battle {
         p.boosted = p.nextBoost && special.damage > 0
         if (p.boosted) p.nextBoost = false
         const spec = special
-        // Sample the floor when the button is accepted, before windup or a 2v2 crossing.
-        if (spec.technique === 'research' || spec.technique === 'shadows') p.aim = { x: q.x, z: q.z }
+        // Shadows commit on press. Ground warnings take their own snapshot at release.
+        if (spec.technique === 'shadows') p.aim = { x: q.x, z: q.z }
         if (spec.technique === 'reason') {
           const first = q.sequence
           const cast = p.sequence
@@ -1556,6 +1557,11 @@ export class Battle {
           f.x = target.x + f.dir * (w + 103)
           // A falling attack needs a new trajectory, not just inverted X.
           if (kind === 'packet' || kind === 'text') {
+            // A reflected envelope leaves the marked floor and travels like a normal shot.
+            if (kind === 'packet') {
+              f.dropX = undefined
+              f.life = 41
+            }
             f.dir = owner.x < target.x ? -1 : 1
             f.x = target.x + f.dir * (w + 103)
             const travel = clamp(Math.abs(owner.x - f.x) / 18, 5, Math.max(6, f.life - 1))
@@ -1574,7 +1580,12 @@ export class Battle {
           return
         }
       }
-      if (aligned && this.overlaps(target, f.x, f.y, w, h) && !target.inv) {
+      // The staggered pair shares one marked footprint. Only the landing
+      // tick can damage its occupants, never a sprite lingering after expiry.
+      const contact = f.dropX === undefined
+        ? aligned && this.overlaps(target, f.x, f.y, w, h)
+        : f.age === f.life && inZone(target, f.dropX, f.z, packetRain.rx, packetRain.rz)
+      if (contact && !target.inv) {
         if (kind === 'vacuum' && !f.returning) {
           if (!f.swept) this.strike(owner, { ...a, dir: f.dir }, target)
           f.swept = true

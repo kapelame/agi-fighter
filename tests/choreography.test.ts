@@ -85,6 +85,21 @@ test('Actual damage follows the drawn striking limb even on camera cuts and full
   }
 })
 
+test('MiMo finishes on the impact cel with zero to three RL stacks', () => {
+  for (let reward = 0; reward <= 3; reward++) {
+    const { p, q, step, frame } = match(8)
+    p.reward = reward
+    const hits: number[] = []
+    for (let t = 0; t < 115; t++) {
+      const hp = q.hp
+      step(t === 0 ? 'd' : undefined)
+      if (q.hp < hp) hits.push(frame().cel)
+    }
+    assert.deepEqual(hits, [...[27, 4, 5, 4, 5].slice(0, 2 + reward), 22])
+    assert.equal(p.move, null)
+  }
+})
+
 test('Close-range spacing, post-impact stops, low sweeps, grabs and flying entries have distinct physics', () => {
   const shoulder = match(5, 220)
   shoulder.step('b')

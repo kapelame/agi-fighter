@@ -1,5 +1,8 @@
 // Stage-space footprints. Never sample the victim again to move a warning.
-export const citations = { rx: 96, rz: 36, first: 24, repeat: 20, hits: 3 }
+export const citations = { rx: 84, rz: 36, first: 18, repeat: 20, hits: 3 }
+export const decodeDelay = 16
+export const veoDelay = 28
+export const packetRain = { interval: 21, rx: 84, rz: 34, first: 16, gap: 6 }
 export const partnerArea = { rx: 100, rz: 40 }
 
 export function inZone(p: { x: number; z: number }, x: number, z: number, rx: number, rz: number) {

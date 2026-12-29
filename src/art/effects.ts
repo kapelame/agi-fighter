@@ -3,9 +3,10 @@
  * is sampled from the simulated tick so pause, KO slow motion and hitstop agree.
  */
 import type { Battle, Effect, Player } from '../engine/battle.ts'
-import { citations, inZone } from '../engine/zones'
+import { citations, inZone, veoDelay } from '../engine/zones'
 import { samplePose, strikeWeight } from './choreography.ts'
 import { drawFighter } from './fighters.ts'
+import { paintSU7 } from './su7.ts'
 import { actorHeight as height, companionH, gaugeGap, gaugeHalf, pilotOffset } from './battle-layout.ts'
 import { drawSummon } from './summons.ts'
 
@@ -609,7 +610,7 @@ function special(c: Ctx, e: Effect, b: Battle) {
       streaks(c, t, CYAN, 198, 58)
       poly(c, '#ff862e', -70, 6, -180 - hash(t) * 42, 9, -110, 15, -159, 23, -66, 21)
       poly(c, GOLD, -72, 8, -150, 12, -104, 14, -129, 21, -72, 19)
-      drawProp(c, 'car', 0, 0, 1, t)
+      drawProp(c, 'car', 0, 4, 1, t)
       break
     }
     default:
@@ -1402,7 +1403,7 @@ const propFrames = new Map<string, HTMLCanvasElement>()
 export function drawProp(c: CanvasRenderingContext2D, kind: string, x: number, y: number, dir: number, t: number) {
   const sizes: Record<string, number[]> = {
     crab: [35, 24, 3],
-    car: [62, 24, 3],
+    car: [186, 68, 1],
     penguin: [48, 49, 3],
     bunny: [28, 32, 3],
     cloud: [49, 29, 3],
@@ -1504,117 +1505,9 @@ export function drawProp(c: CanvasRenderingContext2D, kind: string, x: number, y
         })
         break
       }
-      case 'car': {
-        // A low fastback, cyan pearl bodywork and orange sills.
-        const deep = '#0b4976',
-          aqua = '#00b9db',
-          sun = '#80f8ff',
-          flame = '#ff7336'
-        poly(
-          deep,
-          2,
-          11,
-          5,
-          9,
-          12,
-          8,
-          20,
-          4,
-          25,
-          3,
-          33,
-          3,
-          44,
-          9,
-          52,
-          10,
-          59,
-          13,
-          60,
-          18,
-          57,
-          19,
-          3,
-          19,
-          1,
-          16,
-        )
-        poly(
-          aqua,
-          2,
-          11,
-          12,
-          8,
-          21,
-          4,
-          26,
-          3,
-          33,
-          3,
-          44,
-          9,
-          52,
-          10,
-          59,
-          13,
-          57,
-          16,
-          49,
-          15,
-          40,
-          16,
-          26,
-          17,
-          8,
-          14,
-          2,
-          13,
-        )
-        poly('#39def0', 5, 10, 21, 5, 26, 3, 33, 3, 43, 9, 52, 10, 56, 11, 32, 11, 17, 10)
-        poly(ink, 12, 9, 22, 5, 26, 4, 33, 4, 42, 9)
-        poly('#327694', 16, 8, 24, 5, 28, 5, 27, 8)
-        poly('#214c74', 30, 5, 33, 5, 39, 8, 30, 8)
-        line(ice, 32, 5, 36, 8)
-        line('#72b8e6', 33, 5, 37, 8)
-        line('#72b8e6', 23, 6, 20, 8)
-        box(sun, 24, 3, 9)
-        line(sun, 34, 4, 43, 9)
-        box(white, 44, 9, 6)
-        box(ink, 36, 9, 3, 2)
-        box(deep, 35, 8, 3)
-        box(aqua, 36, 8, 2)
-        line(deep, 18, 11, 21, 16)
-        line(deep, 37, 12, 36, 16)
-        box(deep, 28, 11, 1, 5)
-        box(white, 21, 11, 3)
-        box(white, 30, 11, 3)
-        line('#66e9ff', 23, 15, 37, 13)
-        box(sun, 17, 10, 18)
-        line(flame, 19, 18, 40, 18)
-        line(gold, 22, 17, 36, 17)
-        line(ink, 4, 9, 9, 9, 2)
-        box('#fa1d45', 2, 11, 6, 2)
-        box('#ffdeb5', 3, 11, 5)
-        box(flame, 2, 16, 5, 2)
-        poly(ink, 49, 11, 56, 11, 58, 14, 54, 14)
-        line(white, 51, 12, 56, 12)
-        line(sun, 54, 13, 57, 13)
-        box(ink, 54, 16, 6, 2)
-        box(flame, 56, 18, 5)
-        for (const wheel of [12, 47]) {
-          oval(ink, wheel, 17, 6, 5)
-          oval('#384967', wheel, 17, 4)
-          oval('#8198ac', wheel, 17, 3)
-          oval(ink, wheel, 17, 2)
-          for (let j = 0; j < 5; j++) {
-            const a = (j * Math.PI * 2) / 5 + (frame * Math.PI) / 10
-            line(ice, wheel, 17, wheel + Math.round(Math.cos(a) * 3), 17 + Math.round(Math.sin(a) * 3))
-          }
-          box(flame, wheel, 16, 2, 2)
-          box(white, wheel - 2, 14, 3)
-        }
+      case 'car':
+        paintSU7({ box, line, oval, poly }, frame)
         break
-      }
       case 'penguin': {
         const navy = '#273461',
           blue = '#456098',
@@ -1936,7 +1829,7 @@ function research(c: Ctx, e: Effect) {
       dt = t - hit
     if (dt > 11 || dt < -21) continue
     const p = clamp((dt + 19) / 19)
-    const x = anchor * (1 - p) * 133 + i * 14
+    const x = anchor * (1 - p) * (133 + i * 14)
     const y = -184 + 193 * p * p + min(0, -dt * 7)
     c.save()
     c.globalAlpha *= clamp((11 - dt) / 6)
@@ -2091,7 +1984,7 @@ function banana(c: Ctx, e: Effect) {
 
 function videoStrip(c: Ctx, e: Effect, b: Battle) {
   const t = e.age,
-    p = clamp(t / 44)
+    p = clamp(t / veoDelay)
   const opponent = captured(b, e)
   const offset = (opponent.x - e.x) * e.dir
   const fighterH = height(b, opponent)
@@ -2125,12 +2018,12 @@ function videoStrip(c: Ctx, e: Effect, b: Battle) {
   badge(c, p < 1 ? 'Veo   01' : 'Veo   02', 0, -h, 154, WHITE, 24)
   rect(c, -w, h - 3, 2 * w * p, 5, '#86faff')
   poly(c, WHITE, -w + 2 * w * p - 8, h + 9, -w + 2 * w * p + 8, h + 9, -w + 2 * w * p, h - 7)
-  if (t > 34 && t < 44 && distance > 20 && inZone(opponent, e.x, e.z, 112, 44)) {
+  if (t > veoDelay - 10 && t < veoDelay && distance > 20 && inZone(opponent, e.x, e.z, 112, 44)) {
     for (let i = 0; i < 3; i++) line(c, prism[i + 4], 3, offset, dy + 35 * i - 35, 0, 35 * i - 35)
   }
-  if (t >= 44) {
+  if (t >= veoDelay) {
     c.save()
-    c.globalAlpha *= clamp(1 - (t - 44) / 6)
+    c.globalAlpha *= clamp(1 - (t - veoDelay) / 6)
     rect(c, -w, -h, w * 2, h * 2, WHITE)
     c.restore()
     for (let i = 0; i < 10; i++) glint(c, 128 * cos(i), 135 * sin(i), 14 + hash(i + t) * 27, prism[i % 7])
@@ -2465,9 +2358,12 @@ function packet(c: Ctx, e: Effect) {
     if (i % 3) rect(c, x, y, 3, 11 + i, i % 2 ? GOLD : '#ff6440')
     else glint(c, x, y, 5 + i, GOLD)
   }
-  aura(c, 0, 0, 53, '#ffab23')
+  if (e.text === 'bonus') {
+    aura(c, 0, 0, 80, GOLD)
+    for (let i = -1; i <= 1; i += 2) glint(c, i * 41, -11, 11, GOLD)
+  } else aura(c, 0, 0, 53, '#ffab23')
   c.rotate(sin(t * 0.25 + e.x) * 0.21)
-  memeArt(c, e, 0.73)
+  memeArt(c, e, e.text === 'bonus' ? 0.94 : 0.73)
 }
 
 function vacuum(c: Ctx, e: Effect) {

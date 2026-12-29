@@ -1,5 +1,5 @@
 import type { Effect, Player, Strike } from './battle.ts'
-import { citations, inZone } from './zones.ts'
+import { citations, decodeDelay, inZone, packetRain, veoDelay } from './zones.ts'
 import type { Special } from '../data/fighters.ts'
 
 /** The same collision, input, counter and meter rules apply to all techniques.
@@ -72,7 +72,8 @@ export function signature(s: Script) {
       shot('agree', p.x + facing * 50, chest, facing * 15, 94, 67, 32, { ...a, agree: true })
       break
     case 'research': {
-      const { x, z } = p.aim!
+      // Read the post-movement position once, at the end of the interruptible cast.
+      const { x, z } = q
       const { rx, rz, first, repeat, hits } = citations
       const last = first + (hits - 1) * repeat
       const e = fx('research', x, FLOOR - 103, last + 13, { z })
@@ -84,7 +85,9 @@ export function signature(s: Script) {
         // leave after a hit, or walk into a later page in a team fight.
         // The first two pages leave 13 frames to sidestep the next one.
         const blow =
-          f.age === last ? { ...a, push: 13, launch: 12, stun: 27, heavy: true } : { ...a, stun: 7 }
+          f.age === last
+            ? { ...a, push: 13, launch: 12, stun: 27, heavy: true }
+            : { ...a, damage: a.damage + (beat === 0 ? 20 : 0), stun: 7 }
         for (const target of s.enemies()) {
           if (!inZone(target, x, z, rx, rz) || FLOOR - target.y > 148) continue
           hit(blow, target)
@@ -127,7 +130,7 @@ export function signature(s: Script) {
           if (
             !inside() ||
             Math.abs(q.x - origin) > reach ||
-            !hit({ ...a, damage: 22, push: 0, launch: 0, root: 26, stun: 14 })
+            !hit({ ...a, damage: 70, push: 0, launch: 0, root: 26, stun: 14 })
           ) {
             f.life = 0
             return
@@ -153,9 +156,9 @@ export function signature(s: Script) {
     }
     case 'veo': {
       const [x, y, z] = [q.x, q.y, q.z]
-      fx('veo', x, y - 119, 62, { z, targetMate: q.mate })
-      const inside = markedArea(s, x, y, z, 112, 44, 135, 44)
-      after(44, () => {
+      fx('veo', x, y - 119, veoDelay + 18, { z, targetMate: q.mate })
+      const inside = markedArea(s, x, y, z, 112, 44, 135, veoDelay)
+      after(veoDelay, () => {
         if (escaped() || !inside() || !hit(a) || q.controlGuard) return
         fx('dust', q.x, q.y, 15, { z: q.z })
         q.x = x
@@ -249,7 +252,7 @@ export function signature(s: Script) {
           if (
             !inside() ||
             Math.abs(q.x - origin) > reach ||
-            !hit({ ...a, damage: 27, push: 0, launch: 0, stun: 29, root: 30 }) ||
+            !hit({ ...a, damage: 82, push: 0, launch: 0, stun: 29, root: 30 }) ||
             q.controlGuard ||
             !q.root
           ) {
@@ -327,25 +330,46 @@ export function signature(s: Script) {
       break
     }
     case 'packet': {
-      // All five parcels fall on the original tile, even when the target crosses lanes.
-      const x = q.x
-      const z = q.z
-      for (let i = 0; i < 5; i++)
-        after(i * 9, () => {
-          const drift = [-40, 38, 0, -29, 25][i]
-          const last = i === 4
-          shot(
-            'packet',
-            clamp(x + facing * drift),
-            125,
-            facing * 0.1,
-            39,
-            20,
-            26,
-            { ...a, level: 'high', refund: 4, push: last ? 12 : 1, launch: last ? 11 : 0 },
-            12,
-          ).z = z
+      // Each drop samples the same opponent afresh. The two envelopes in a
+      // pair leave together at different heights and cannot steer in flight.
+      const { interval, rx, rz, first, gap } = packetRain
+      for (let wave = 0; wave < 3; wave++) {
+        after(wave * interval, () => {
+          if (q.fallen || !q.hp) return
+          const { x, z } = q
+          const last = wave === 2
+          // Deferred waves run before the effect clock, the first one after it.
+          // Compensate for the same-tick update so every cue gives 16 frames.
+          const landing = first + (wave ? 1 : 0)
+          s.warn(x, z, rx, rz, last ? landing : landing + gap)
+          for (const offset of last ? [0] : [-16, 16]) {
+            const flight = landing + (offset > 0 ? gap : 0)
+            const parcel = shot(
+              'packet',
+              clamp(x + facing * offset),
+              FLOOR - 148 - 18 * flight,
+              0,
+              flight,
+              20,
+              26,
+              {
+                ...a,
+                level: 'high',
+                refund: 5,
+                damage: a.damage + (last ? 12 : 0),
+                stun: last ? a.stun : 5,
+                push: last ? 12 : 1,
+                launch: last ? 11 : 0,
+              },
+              18,
+              last ? 'bonus' : undefined,
+            )
+            parcel.dropX = x
+            parcel.z = z
+            parcel.dir = facing
+          }
         })
+      }
       break
     }
     case 'vacuum':
@@ -353,17 +377,22 @@ export function signature(s: Script) {
       break
     case 'decode': {
       const count = 3 + p.reward
+      // Skip the unused slash slots on a miss or after the last earned cut.
+      const recover = () => {
+        if (p.sequence === release && p.move === 'd') p.moveAge = skill.startup + skill.active
+      }
       if (dx > reach || !aligned(lane, 38) || Math.abs(p.y - q.y) > 195) {
         fx('decode', origin + facing * reach, chest, 17, { dir: facing })
+        recover()
         return
       }
       // Extra predictions extend the series at the original point. Missing
       // the first cut must never teleport MiMo onto a fleeing opponent.
       const x = q.x
       const y = q.y
-      const inside = markedArea(s, x, y, lane, 110, 38, 135, 18)
+      const inside = markedArea(s, x, y, lane, 110, 38, 135, decodeDelay)
       for (let i = 0; i < count; i++)
-        after(18 + 5 * i, () => {
+        after(decodeDelay + skill.spacing! * i, () => {
           if (
             p.sequence !== release ||
             p.move !== 'd' ||
@@ -376,6 +405,8 @@ export function signature(s: Script) {
             return
           const dir = i % 2 ? -facing : facing
           const last = i === count - 1
+          // Keep the actual last slash visible through hitstop at every RL level.
+          if (last) after(1, recover)
           fx('decode', x, y - 119, 17, { dir, z: lane })
           if (!inside() || Math.abs(q.x - origin) > reach) return
           const landed = hit({

@@ -4,6 +4,7 @@ import { Battle } from '../src/engine/battle.ts'
 import { finishFrames } from '../src/engine/finish.ts'
 import { CPU } from '../src/engine/ai.ts'
 import { fighters } from '../src/data/fighters.ts'
+import { veoDelay } from '../src/engine/zones.ts'
 
 /** A pair of simulated controllers. `ticks` advances simulation time, so pauses
  * for hitstop or a cinematic do not shorten buffs and status effects. */
@@ -525,19 +526,23 @@ test('Nano Banana can be jumped over; Veo rewinds only an opponent still inside 
   const video = duel(2, 0, 320)
   video.p.meter = 80
   video.step('d')
-  video.ticks(12)
+  video.ticks(video.p.data.specials[3].startup)
   const start = video.q.x
   video.ticks(8, '', 'right')
   assert(video.q.x > start)
-  video.ticks(36)
+  video.ticks(veoDelay - 8 - 1)
+  assert.equal(video.q.hp, video.q.maxHp)
+  assert(video.q.x > start)
+  video.ticks(1)
   assert.equal(video.q.x, start)
+  assert.equal(video.q.maxHp - video.q.hp, video.p.data.specials[3].damage)
   video.ticks(1)
   assert(video.q.y < 590)
   const escaped = duel(2, 0, 320)
   escaped.p.meter = 80
   escaped.step('d')
-  escaped.ticks(12)
-  escaped.ticks(44, '', 'right')
+  escaped.ticks(escaped.p.data.specials[3].startup)
+  escaped.ticks(veoDelay, '', 'right')
   assert(escaped.q.x > start + 112)
   assert.equal(escaped.q.hp, escaped.q.maxHp)
 })
@@ -613,7 +618,7 @@ test('Speech slows startup, Hailuo moves behind the opponent for the finisher', 
   assert.equal(take.p.combo, 3)
 })
 
-test('A 3D wall stops two projectiles, and each landed packet refunds meter', () => {
+test('A 3D wall stops two projectiles', () => {
   const block = duel(7, 0, 540)
   block.q.meter = 100
   for (let i = 0; i < 3; i++) {
@@ -626,13 +631,31 @@ test('A 3D wall stops two projectiles, and each landed packet refunds meter', ()
   }
   assert.equal(block.p.data.hp - block.p.hp, block.q.data.specials[0].damage)
   assert(block.p.fracture > 0)
-  const rain = duel(7, 0, 435)
-  rain.p.meter = 40
-  rain.step('d')
-  rain.ticks(80)
-  assert.equal(rain.p.combo, 5)
-  assert.equal(rain.p.meter, 21)
-  assert(rain.q.jam > 0)
+})
+
+test('Packet rain gives five meter per clean hit, brief early stun and no refund on block', () => {
+  for (const guard of ['', 'guard']) {
+    const { b, p, q, step, ticks, sounds } = duel(7, 0, 435)
+    p.meter = p.data.specials[3].cost
+    step('d', guard)
+    const damage: number[] = []
+    for (let t = 0; t < 100; t++) {
+      const hp = q.hp
+      ticks(1, '', guard)
+      if (q.hp === hp) continue
+      damage.push(hp - q.hp)
+      if (!guard && damage.length < 5) assert.equal(q.stun, 5)
+      assert.equal(p.meter, Math.floor(b.tick / 60) + (guard ? 0 : damage.length * 5))
+    }
+    if (guard) {
+      assert.equal(sounds.filter((s) => s === 'block').length, 5)
+      assert.equal(p.meter, Math.floor(b.tick / 60))
+    } else {
+      assert.deepEqual(damage, [33, 33, 33, 33, 45])
+      assert.equal(p.combo, 5)
+      assert(q.jam > 0)
+    }
+  }
 })
 
 test('Vacuum sweeps both directions; each RL stack adds one decoding hit', () => {

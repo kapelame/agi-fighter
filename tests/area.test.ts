@@ -22,14 +22,14 @@ function citationsMatch(id: number, mirror = false) {
 test('Both seats and every fighter can walk clear of all three citations after the warning', () => {
   for (let id = 0; id < 9; id++) {
     for (const mirror of [false, true]) {
-      for (const key of ['north', 'south', mirror ? 'left' : 'right']) {
+      for (const key of ['north', 'south', 'left', 'right']) {
         const { b, p, q, step } = citationsMatch(id, mirror)
         const original = [q.x, q.z]
         for (let i = 0; i < p.data.specials[3].startup; i++) step()
         const cue = b.effects.find((e) => e.kind === 'warning')!
         assert.deepEqual([cue.x, cue.z, cue.rx, cue.rz], [...original, citations.rx, citations.rz])
-        for (let i = 0; i < 70; i++) {
-          step(i < 24 ? key : '')
+        for (let i = 0; i < citations.first + 2 * citations.repeat; i++) {
+          step(i < citations.first ? key : '')
           const zone = b.effects.find((e) => e.kind === 'research')!
           assert.deepEqual([zone.x, zone.z], original)
         }
@@ -41,30 +41,55 @@ test('Both seats and every fighter can walk clear of all three citations after t
   }
 })
 
-test('Research commits on press, can hit on re-entry, and preserves all three beats across rewind', () => {
+test('Research samples both coordinates after movement on release, never on the initial press', () => {
+  for (const mirror of [false, true]) {
+    const { b, p, q, step } = citationsMatch(1, mirror)
+    const skill = p.data.specials[3]
+    assert.deepEqual([skill.charge, skill.startup], [24, 24])
+    assert.equal(p.aim, undefined)
+    const move = mirror ? 'right south' : 'left north'
+    for (let i = 0; i < 23; i++) step(move)
+    assert.ok(p.charging)
+    assert.ok(!b.effects.some((e) => e.kind === 'research' || e.kind === 'warning'))
+    const before = { x: q.x, z: q.z }
+    step(move)
+    assert.notEqual(q.x, before.x)
+    assert.notEqual(q.z, before.z)
+    assert.equal(p.charging, false)
+    assert.equal(p.aim, undefined)
+    const cue = b.effects.find((e) => e.kind === 'warning')!
+    const zone = b.effects.find((e) => e.kind === 'research')!
+    assert.deepEqual([cue.x, cue.z, cue.rx, cue.rz], [q.x, q.z, 84, 36])
+    assert.deepEqual([zone.x, zone.z, zone.age], [q.x, q.z, 0])
+  }
+})
+
+test('Research replays a corrected release and all three damage beats across rewind', () => {
   const { b, p, q, step } = citationsMatch(1)
-  const startX = q.x
+  for (let i = 0; i < p.data.specials[3].startup - 1; i++) step()
   const undo = b.checkpoint()
-  for (let i = 0; i < 18; i++) step('run left')
-  assert.equal(p.aim?.x, startX)
-  for (let i = 18; i < p.data.specials[3].startup; i++) step()
-  assert.equal(b.effects.find((e) => e.kind === 'research')?.x, startX)
-  for (let i = 0; i < citations.first + 2; i++) step()
-  assert.equal(q.hp, q.maxHp)
-  for (let i = 0; i < 15; i++) step('run right')
-  for (let i = 0; i < 50; i++) step()
-  assert.ok(q.hp < q.maxHp && q.hp > q.maxHp - 165)
+  step('left north')
+  const predicted = b.effects.find((e) => e.kind === 'research')!
+  const old = [predicted.x, predicted.z]
   undo()
   const checkpoint = b.checkpoint()
   const replay = () => {
-    const beats: number[] = []
-    for (let i = 0; i < p.data.specials[3].startup + 95; i++) {
+    step('right south')
+    const zone = b.effects.find((e) => e.kind === 'research')!
+    assert.notDeepEqual([zone.x, zone.z], old)
+    assert.deepEqual([zone.x, zone.z], [q.x, q.z])
+    const beats: number[][] = []
+    for (let i = 0; i < 95; i++) {
       const hp = q.hp
       step()
-      if (q.hp < hp) beats.push(b.effects.find((e) => e.kind === 'research')!.age)
+      if (q.hp < hp) beats.push([zone.age, hp - q.hp])
     }
-    assert.deepEqual(beats, [24, 44, 64])
-    assert.equal(q.maxHp - q.hp, 165)
+    assert.deepEqual(beats, [
+      [18, 75],
+      [38, 55],
+      [58, 55],
+    ])
+    assert.equal(q.maxHp - q.hp, 185)
     return checksum(b)
   }
   const confirmed = replay()
@@ -72,35 +97,75 @@ test('Research commits on press, can hit on re-entry, and preserves all three be
   assert.equal(replay(), confirmed)
 })
 
+test('The first page hits exactly the marked ellipse, including its rim', () => {
+  for (const [x, z, damage] of [
+    [84, 0, 75],
+    [-85, 0, 0],
+    [0, -36, 75],
+    [0, 37, 0],
+    [60, 24, 75],
+    [60, 26, 0],
+  ]) {
+    const { p, q, step } = citationsMatch(1)
+    for (let i = 0; i < p.data.specials[3].startup; i++) step()
+    q.x += x
+    q.z += z
+    for (let i = 0; i < 18; i++) step()
+    assert.equal(q.maxHp - q.hp, damage, 'offset ' + [x, z])
+  }
+})
+
 test('After taking the first page a defender can still walk out before the second lands', () => {
   for (let id = 0; id < 9; id++) {
     const { p, q, step } = citationsMatch(id)
     for (let i = 0; i <= p.data.specials[3].startup + citations.first && q.hp === q.maxHp; i++) step()
-    assert.equal(q.maxHp - q.hp, 55)
+    assert.equal(q.maxHp - q.hp, 75)
     for (let i = 0; i < 60; i++) step('north')
-    assert.equal(q.maxHp - q.hp, 55, q.data.short)
+    assert.equal(q.maxHp - q.hp, 75, q.data.short)
     assert.ok(!q.locked)
   }
 })
 
-test('A 2v2 crossing before release cannot move the circle to a different player', () => {
+test('A 2v2 crossing changes the target before release, then any enemy entering the fixed circle can be hit', () => {
   const b = new Battle([0, 1], 'vs', 1, () => {}, [2, 3], 'rival', [true, true, true, true])
   b.state = 'fight'
   const [p, enemy, , other] = b.roster
   p.meter = 100
-  const aim = { x: enemy.x, z: enemy.z }
+  const step = () => b.step([blank, blank, blank, blank])
+  assert.equal(b.opponent(p), enemy)
   b.step([new Set(['d']), blank, blank, blank])
+  for (let i = 0; i < p.data.specials[3].startup - 1; i++) step()
   enemy.z = -75
   other.x = 610
   other.z = 42
-  for (let i = 0; i < 42; i++) b.step([blank, blank, blank, blank])
+  assert.equal(b.opponent(p), other)
+  const aim = { x: other.x, z: other.z }
+  step()
   const marker = b.effects.find((e) => e.kind === 'research')!
   assert.deepEqual({ x: marker.x, z: marker.z }, aim)
+  other.x = 1080
+  enemy.x = 580
+  assert.equal(b.opponent(p), enemy)
+  for (let i = 0; i < 18; i++) step()
   assert.equal(enemy.hp + other.hp, enemy.maxHp + other.maxHp)
-  Object.assign(other, aim)
-  for (let i = 0; i < 20; i++) b.step([blank, blank, blank, blank])
-  assert.ok(other.hp < other.maxHp)
-  assert.equal(enemy.hp, enemy.maxHp)
+  Object.assign(enemy, aim)
+  for (let i = 0; i < 20; i++) step()
+  assert.deepEqual({ x: marker.x, z: marker.z }, aim)
+  assert.equal(enemy.maxHp - enemy.hp, 55)
+  assert.equal(other.hp, other.maxHp)
+})
+
+test('A 2v2 opponent eliminated during charge cannot receive the warning', () => {
+  const b = new Battle([0, 1], 'vs', 1, () => {}, [2, 3], 'rival', [true, true, true, true])
+  b.state = 'fight'
+  const [p, enemy, , other] = b.roster
+  p.meter = 100
+  b.step([new Set(['d']), blank, blank, blank])
+  enemy.hp = 0
+  for (let i = 0; i < p.data.specials[3].startup; i++) b.step([blank, blank, blank, blank])
+  assert.ok(enemy.fallen)
+  const cue = b.effects.find((e) => e.kind === 'warning')!
+  assert.deepEqual([cue.x, cue.z], [other.x, other.z])
 })
 
 test('Offensive partners aim on windup. Only friendly boosts travel with their owner', () => {

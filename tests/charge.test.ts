@@ -99,3 +99,24 @@ test('Both self buffs have a six-second real-match cooldown and an unbuffed wind
     assert.ok(p.cooldowns[2] > 0 && !p.move)
   }
 })
+
+test('A charged catch pays for contact even on an escape, without increasing full damage', () => {
+  for (const [id, first, full] of [[1, 70, 198], [5, 82, 175]]) {
+    for (const reverse of [false, true]) {
+      const { p, q, step } = duel(id, reverse)
+      q.meter = 65
+      step('d')
+      for (let t = 0; t < p.data.specials[3].startup + 18; t++) step()
+      assert.equal(q.maxHp - q.hp, first)
+      for (let t = 0; t < 70; t++) step()
+      assert.equal(q.maxHp - q.hp, full)
+      const escape = duel(id, reverse)
+      escape.q.meter = 65
+      escape.step('d')
+      for (let t = 0; t < p.data.specials[3].startup + 18; t++) escape.step()
+      for (let t = 0; t < 80; t++) escape.step('', 'up')
+      assert.ok(escape.q.escapes)
+      assert.equal(escape.q.maxHp - escape.q.hp, first)
+    }
+  }
+})
