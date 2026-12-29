@@ -211,3 +211,43 @@
     margin-top: 0;
   }
 }
+
+#arena .match-modes {
+  display: grid;
+  gap: .55em;
+}
+#arena .match-modes button {
+  display: flex;
+  text-align: left;
+  align-items: center;
+  padding: .46em .64em .6em;
+  min-height: 3.8em;
+  font-size: 1.1em;
+  font-weight: 600;
+}
+#arena .match-modes b {
+  width: 30%;
+  font: .86em Arcade;
+  text-align: center;
+  border-right: 2px solid currentColor;
+  line-height: 2em;
+}
+#arena .match-modes span {
+  padding-left: 5%;
+}
+#arena .match-modes small {
+  display: block;
+  letter-spacing: 0;
+  font-size: max(14px, .74em);
+  font-weight: 400;
+  color: #c9eaff;
+}
+#arena .match-modes .go small { color: #613619 }
+@media (max-height: 510px) {
+  #arena .match-modes { grid-template-columns: 1fr 1fr }
+  #arena .match-modes button { padding: .25em; font-size: 16px }
+  #arena .match-modes b { font-size: 11px }
+  #arena .match-modes small { font-size: 13px }
+  #arena h2 { font-size: 24px }
+  #arena p { font-size: 14px; line-height: 1.35 }
+}

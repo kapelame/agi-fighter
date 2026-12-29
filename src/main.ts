@@ -5,18 +5,18 @@ import { Duel } from './net/duel'
 import { moveList, moveRect } from './ui/movelist'
 import { initTall, layoutTall, drawTall } from './ui/tall'
 import { ArcadeAudio } from './audio'
-import { TeamSelect } from './ui/teams'
-import { BattleVoices } from './voices'
-import { Battle, type TeamMode } from './engine/battle'
+import { Squad } from './net/squad'
+import { BattleCaptions } from './captions'
+import { Battle } from './engine/battle'
 import { Controls } from './engine/control'
-import { title, rowY, menus } from './ui/title'
+import { title, rowY, menus, modeIds } from './ui/title'
 import { Selection, previewTicks, drawSelect, stages, gridX, gridY, stageX } from './ui/select'
 import { c, rect, key, txt, ink, box, white, canvas } from './ui/draw'
 import { help, options, tool, pauseItems, endItems } from './ui/menus'
 import { fight, victory } from './ui/combat'
 import { fighters } from './data/fighters'
 
-type Scene = 'teams' | 'home' | 'choose' | 'play' | 'result'
+type Scene = 'home' | 'choose' | 'play' | 'result'
 const sound = new ArcadeAudio()
 const controls = new Controls()
 const layer = document.querySelector('#buttons')!
@@ -34,31 +34,14 @@ let listing = false,
   menu = 0,
   opponent = 8,
   returnToGallery = false
-const voices = new BattleVoices()
-let voiceEnabled = true
-const unlock = () => {
-  sound.unlock()
-  voices.unlock()
-}
+const captions = new BattleCaptions()
+const unlock = () => sound.unlock()
 const play = (name: string) => {
-  if (name.startsWith('voice:')) {
+  if (name.startsWith('caption:')) {
     const [, actor, line, side] = name.split(':')
-    voices.say(Number(actor), Number(line), Number(side))
+    captions.say(Number(actor), Number(line), Number(side))
   } else sound.play(name)
 }
-let teamIds: [number, number, number, number] = [0, 8, 3, 4]
-let teamMode: TeamMode = 'solo'
-const teams = new TeamSelect(
-  (ids, mode, stage, level) => {
-    teamIds = ids
-    teamMode = mode
-    Object.assign(select, { first: ids[0], stage, level })
-    opponent = ids[1]
-    start()
-  },
-  back,
-  play,
-)
 const show = (s: string) => {
   toast = s
   toastTime = 115
@@ -71,19 +54,44 @@ const choose = (i: number) => {
 }
 
 let duel: Duel | undefined
+function onlineHome() {
+  duel = undefined
+  menu = modeIds.indexOf(4)
+  listing = false
+  home()
+}
+function onlineRun(battle: Battle, stage: number) {
+  captions.clear()
+  b = battle
+  select.stage = stage
+  select.mode = 4
+  manual = paused = listing = false
+  cursor = 0
+  scene = 'play'
+  controls.clear()
+  play('confirm')
+  wire()
+}
+function onlineDone() {
+  manual = paused = listing = false
+  cursor = 0
+  scene = 'result'
+  controls.clear()
+  play('win')
+  wire()
+}
+const squad = new Squad({ play, home: onlineHome, run: onlineRun, done: onlineDone })
+const online = () => !!duel || squad.active
+const localSeat = () => duel?.link.side ?? (squad.active ? squad.seat : undefined)
 const lobby = new Lobby({
   play,
-  home() {
-    duel = undefined
-    menu = 4
-    listing = false
-    home()
-  },
+  home: onlineHome,
+  squad: (invite) => invite ? squad.entry('', invite) : squad.create(),
   connected(link) {
     const resetPick = (id: number, stage: number) => {
       manual = paused = listing = false
       controls.clear()
-      voices.clear()
+      captions.clear()
       Object.assign(select, { mode: 4, id, first: id, step: link.side, stage, skill: 4, perform: 0 })
       scene = 'choose'
       wire()
@@ -91,25 +99,10 @@ const lobby = new Lobby({
     duel = new Duel(link, {
       play,
       choose: resetPick,
-      run(battle, stage) {
-        voices.clear()
-        b = battle
-        select.stage = stage
-        manual = paused = listing = false
-        cursor = 0
-        scene = 'play'
-        controls.clear()
-        play('confirm')
-        wire()
-      },
+      run: onlineRun,
       done() {
         lobby.finish()
-        manual = paused = listing = false
-        cursor = 0
-        scene = 'result'
-        controls.clear()
-        play('win')
-        wire()
+        onlineDone()
       },
       error(reason) {
         lobby.entry(reason)
@@ -118,9 +111,7 @@ const lobby = new Lobby({
     resetPick(duel.me.pick, duel.me.stage)
   },
   data(s) {
-    const prev = duel?.me.team
     duel?.receive(s)
-    if (scene === 'choose' && prev !== duel?.me.team) wire()
   },
 })
 function peek(id: number) {
@@ -139,16 +130,8 @@ function start() {
   cursor = 0
   manual = paused = false
   scene = 'play'
-  voices.clear()
-  b =
-    select.mode === 5
-      ? new Battle([teamIds[0], teamIds[1]], 'vs', select.level, play, [teamIds[2], teamIds[3]], teamMode)
-      : new Battle(
-          [select.first, opponent],
-          (['ai', 'vs', 'training'] as const)[select.mode],
-          select.level,
-          play,
-        )
+  captions.clear()
+  b = new Battle([select.first, opponent], select.mode === 2 ? 'training' : 'ai', select.level, play)
   wire()
 }
 function chooseMode(i: number, reset = true) {
@@ -156,14 +139,14 @@ function chooseMode(i: number, reset = true) {
     lobby.entry()
     return
   }
-  voices.clear()
-  scene = i === 5 ? 'teams' : 'choose'
+  captions.clear()
+  scene = 'choose'
   manual = paused = false
   if (reset) {
     select.first = 0
     opponent = 8
     returnToGallery = false
-    menu = i
+    menu = modeIds.indexOf(i)
   }
   select.mode = i
   select.id = select.first
@@ -208,7 +191,7 @@ function confirmFighter() {
   }
 }
 function home() {
-  voices.clear()
+  captions.clear()
   scene = 'home'
   cursor = menu
   paused = manual = false
@@ -216,9 +199,10 @@ function home() {
   wire()
 }
 function pause() {
-  if (duel) {
+  if (online()) {
     controls.clear()
-    lobby.leave()
+    if (duel) lobby.leave()
+    else squad.leave()
     return
   }
   paused = !paused
@@ -269,9 +253,10 @@ function back() {
     toggleHelp()
     return
   }
-  if (duel) {
+  if (online()) {
     controls.clear()
-    lobby.leave()
+    if (duel) lobby.leave()
+    else squad.leave()
     return
   }
   if (scene === 'play') {
@@ -305,11 +290,16 @@ function act() {
   }
   play('confirm')
   if (scene === 'home') {
-    chooseMode(cursor)
+    chooseMode(modeIds[cursor])
     return
   }
   if (scene === 'result' || paused) {
     const i = paused ? cursor - 2 : cursor
+    if (squad.active) {
+      if (i === 2) squad.exit()
+      else squad.vote(i === 1)
+      return
+    }
     if (duel) {
       if (i === 2) lobby.exit()
       else duel.vote(i === 1)
@@ -335,7 +325,7 @@ function dummy() {
   play('select')
 }
 function reset() {
-  voices.clear()
+  captions.clear()
   controls.clear()
   b.resetTraining()
   play('confirm')
@@ -348,17 +338,16 @@ function full() {
 }
 function mute() {
   sound.enabled = !sound.enabled
-  voices.setEnabled(voiceEnabled && sound.enabled)
   if (sound.enabled) play('confirm')
   wire()
 }
 function enter() {
   play('confirm')
-  chooseMode(cursor)
+  chooseMode(modeIds[cursor])
 }
 let promo = false
 function events(e: KeyboardEvent) {
-  if (promo || lobby.open) return
+  if (promo || lobby.open || squad.open) return
   if (e.altKey || e.metaKey || e.ctrlKey) return
   const k = e.code
   if (k === 'Tab') return
@@ -366,9 +355,8 @@ function events(e: KeyboardEvent) {
   if (e.repeat) return
   unlock()
   if (k === 'KeyV') {
-    voiceEnabled = !voiceEnabled
-    voices.setEnabled(voiceEnabled && sound.enabled)
-    show(voiceEnabled ? (sound.enabled ? '战斗语音已开启' : '请先打开总音量') : '战斗语音已关闭 · 保留字幕')
+    mute()
+    show(sound.enabled ? '音效已开启' : '音效已关闭')
     return
   }
   if (k === 'Escape') {
@@ -411,10 +399,6 @@ function events(e: KeyboardEvent) {
     if (isGo) toggleHelp()
     return
   }
-  if (scene === 'teams') {
-    teams.key(k)
-    return
-  }
   if (isGo) {
     if (
       document.activeElement instanceof HTMLButtonElement &&
@@ -435,14 +419,14 @@ function events(e: KeyboardEvent) {
     if (dx || dy) peek((select.id + 9 + 3 * dy + dx) % 9)
     const move = ['KeyU', 'KeyI', 'KeyY', 'KeyL', 'KeyO'].indexOf(k)
     if (move >= 0) inspectSkill(move, true)
-    if (select.step && select.mode === 1) {
+    if (select.mode !== 3) {
       const digit = ['4', '5', '3', '9', '6'].indexOf(k.replace(/^(Numpad|Digit)/, ''))
       if (digit >= 0) inspectSkill(digit, true)
     }
     if (select.mode !== 3) {
       if (k === 'KeyQ') stage(select.stage - 1)
       if (k === 'KeyE') stage(select.stage + 1)
-      if (k === 'KeyR' && select.mode !== 1 && !duel) cycleLevel()
+      if (k === 'KeyR' && !duel) cycleLevel()
       if (k === 'Numpad1') confirmFighter()
     }
     return
@@ -456,7 +440,7 @@ let mobileArena = false
 function wire() {
   buttons()
   const playing = scene === 'play'
-  mobileArena = layoutMobile(playing, playing && !manual && !listing && !paused, sound.enabled, !!duel)
+  mobileArena = layoutMobile(playing, playing && !manual && !listing && !paused, sound.enabled, online())
   if (mobileArena) {
     canvas.parentElement!.classList.remove('upright')
     return
@@ -476,7 +460,7 @@ function buttons() {
         ? '按键说明'
         : paused
           ? '已暂停'
-          : { teams: '组队对战', home: 'AGI 格斗', choose: '选择角色', play: '对战中', result: '比赛结果' }[
+          : { home: 'AGI 格斗', choose: '选择角色', play: '对战中', result: '比赛结果' }[
               scene
             ],
   )
@@ -553,7 +537,7 @@ function buttons() {
   if (scene === 'home') {
     menus.forEach(([name], i) =>
       button(
-        'mode' + i,
+        'mode' + modeIds[i],
         name,
         450,
         rowY(i),
@@ -566,8 +550,6 @@ function buttons() {
         () => choose(i),
       ),
     )
-  } else if (scene === 'teams') {
-    teams.wire(button)
   } else if (scene === 'choose') {
     button('back', '返回', 38, 19, 46, 44, back)
     for (let i = 0; i < 5; i++)
@@ -607,24 +589,7 @@ function buttons() {
     if (select.mode !== 3) {
       if (!duel?.link.side)
         stages.forEach((name, i) => button('s' + i, name, stageX(i), 570, 205, 100, () => stage(i)))
-      if (duel && !duel.me.ready) {
-        const net = duel
-        if (!net.link.side)
-          button('team', '切换 1v1 和 2v2', 696, 570, 228, 46, () => {
-            net.team(!net.me.team, net.me.mate)
-            play('select')
-            wire()
-          })
-        if (net.me.team)
-          button('mate', '切换电脑队友', 696, 624, 228, 46, () => {
-            const { mate, pick } = net.me
-            let next = ((mate < 0 ? (pick + 1) % 9 : mate) + 1) % 9
-            if (next === pick) next = (next + 1) % 9
-            net.team(true, next)
-            play('select')
-          })
-      }
-      if (select.mode !== 1 && !duel) button('level', '切换 AI 难度', 706, 574, 204, 92, cycleLevel)
+      if (!duel) button('level', '切换 AI 难度', 706, 574, 204, 92, cycleLevel)
       button(
         'confirm',
         duel ? '确认出战' : !select.step ? '确认 1P' : select.mode === 2 ? '开始训练' : '开始对战',
@@ -660,7 +625,7 @@ function buttons() {
     )
   } else {
     button('moves', '出招表', 558, 612, 164, 43, toggleList)
-    button('pause', duel ? '离开房间' : '暂停', 616, 652, 48, 47, pause)
+    button('pause', online() ? '离开房间' : '暂停', 616, 652, 48, 47, pause)
     button('help', '按键说明', 553, 652, 46, 47, toggleHelp)
     button('sound', sound.enabled ? '关闭音效' : '开启音效', 680, 652, 46, 47, mute)
     if (b.mode === 'training') {
@@ -677,20 +642,22 @@ function buttons() {
 function draw() {
   c.save()
   if (scene === 'home') title(tick, cursor)
-  else if (scene === 'teams') teams.draw(tick, hover)
   else if (scene === 'choose') {
     if (duel?.link.side && duel.other) select.stage = duel.other.stage
     drawSelect(select, tick, hover, duel)
     tool('back', 38, 19, hover === 'back')
   } else if (scene === 'play') {
     rect(0, 0, 1280, 720, ink)
-    fight(b, select.stage, select.level, tick, duel?.link.side, duel?.remoteOffset)
-    if (duel && b.state !== 'cutin') {
-      const { route, ping, side } = duel.link
+    const seat = localSeat()
+    fight(b, select.stage, select.level, tick, seat, duel?.remoteOffset ?? squad.offsets)
+    if (seat !== undefined && b.state !== 'cutin') {
+      const { route, ping } = duel?.link ?? squad
+      const side = seat % 2
+      const who = (duel ? '' : side ? '红队 ' : '蓝队 ') + (seat + 1) + 'P'
       const col = side ? '#ffac91' : '#72f5ff'
       box(508, 139, 264, 30, ink + 'bf', 4)
       txt(
-        (side ? '2P' : '1P') + '  ·  ' + (route === 'direct' ? '直连' : '中继') + '  ·  ' + ping + ' ms',
+        who + ' · ' + (route === 'direct' ? '直连' : '中继') + ' · ' + ping + ' ms',
         640,
         154,
         19,
@@ -698,9 +665,9 @@ function draw() {
         'center',
         246,
       )
-      if (duel.waiting) {
+      if (duel?.waiting || squad.waiting) {
         box(447, 269, 386, 66, ink + 'ea', 6)
-        txt('等待对手同步…', 640, 302, 28, white, 'center')
+        txt('等待玩家同步…', 640, 302, 28, white, 'center')
       }
     }
     if (!mobileArena && b.state !== 'cutin') {
@@ -710,15 +677,19 @@ function draw() {
     }
     if (!mobileArena) {
       tool('pad', 553, 652, hover === 'help')
-      tool(duel ? 'back' : 'pause', 617, 652, hover === 'pause')
+      tool(online() ? 'back' : 'pause', 617, 652, hover === 'pause')
       tool(sound.enabled ? 'volume' : 'mute', 680, 652, hover === 'sound')
-    } else drawMobile(b, duel?.link.side)
-    voices.draw(c)
+    } else drawMobile(b, seat)
+    captions.draw(c)
     if (paused) options(cursor, true, tick)
   } else {
     victory(b, select.stage, tick)
-    voices.draw(c)
+    captions.draw(c)
     options(cursor, false, tick)
+    if (squad.active && squad.voteText) {
+      box(721, 406, 438, 43, ink + 'ee', 5)
+      txt(squad.voteText, 940, 427, 22, '#ffde56', 'center', 424)
+    }
     if (duel && (duel.me.vote || duel.other?.vote)) {
       box(728, 451, 421, 128, ink + 'f0', 7)
       if (duel.me.vote) {
@@ -735,8 +706,8 @@ function draw() {
     tool(sound.enabled ? 'volume' : 'mute', 1145, 19, hover === 'sound')
     tool('full', 1207, 19, hover === 'full')
   }
-  if (listing) moveList(b, hover, duel?.link.side)
-  if (manual) help(hover, duel?.link.side)
+  if (listing) moveList(b, hover, localSeat())
+  if (manual) help(hover, localSeat())
   if (toastTime > 0) {
     box(431, 12, 418, 39, ink)
     txt(toast, 640, 32, 21, white, 'center')
@@ -747,16 +718,19 @@ function draw() {
 function step() {
   tick++
   if (toastTime > 0) toastTime--
-  if (duel && scene === 'play') {
-    duel.step(() =>
-      lobby.open || manual || listing ? [new Set<string>(), new Set<string>()] : controls.frame(),
+  if (online() && scene === 'play') {
+    const match = duel ?? squad
+    match.step(() =>
+      lobby.open || squad.open || manual || listing ? [new Set<string>(), new Set<string>()] : controls.frame(),
     )
     return
   }
   if (manual || paused || listing) return
   if (scene === 'choose' && select.perform > 0) select.perform--
   if (scene === 'play') {
-    b.step(controls.frame())
+    const [primary, alternate] = controls.frame()
+    for (const key of alternate) primary.add(key)
+    b.step([primary, new Set<string>()])
     if (b.state === 'end') {
       play('win')
       scene = 'result'
@@ -790,14 +764,14 @@ async function boot() {
   window.addEventListener('keyup', (e) => controls.set(e.code, false))
   window.addEventListener('blur', () => {
     controls.clear()
-    if (!duel && scene === 'play' && !paused && !manual && !listing) pause()
+    if (!online() && scene === 'play' && !paused && !manual && !listing) pause()
   })
   document.addEventListener('contextmenu', (e) => e.preventDefault())
   initMobile(() => controls.clear(), wire)
   controls.touch(unlock)
   initTall(wire)
   wire()
-  if (!lobby.invite() && !location.hash.startsWith('#room=')) {
+  if (!squad.invite() && !lobby.invite()) {
     promo = true
     showStarCard(() => {
       promo = false
@@ -805,7 +779,9 @@ async function boot() {
     })
   }
   window.addEventListener('hashchange', () => {
-    if (!duel && scene === 'home') lobby.invite()
+    if (!online() && !squad.open && !lobby.open && scene === 'home') {
+      if (!squad.invite()) lobby.invite()
+    }
   })
   draw()
   requestAnimationFrame(animate)

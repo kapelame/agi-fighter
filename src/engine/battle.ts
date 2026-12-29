@@ -90,7 +90,8 @@ export class Player {
   z = 0
   model = false
   mate = false
-  pilot?: 0 | 1
+  // Pilots identify input streams. The index still identifies the team.
+  pilot?: 0 | 1 | 2 | 3
   fracture = 0
   slow = 0
   jam = 0
@@ -331,6 +332,7 @@ export class Battle {
   private clock = 0
   private deferred: { frame: number; run: () => void }[] = []
   private ids: [number, number]
+  private readonly humanSeats?: readonly boolean[]
   get time() {
     return this.mode === 'training' ? 99 : Math.max(0, 99 - Math.floor(this.clock / 60))
   }
@@ -341,7 +343,15 @@ export class Battle {
     sound: (name: string) => void = () => {},
     private mateIds?: [number, number],
     public teamMode?: TeamMode,
+    humanSeats?: readonly boolean[],
   ) {
+    if (humanSeats) {
+      if (mode !== 'vs' || teamMode !== 'rival' || !mateIds || humanSeats.length !== 4)
+        throw new Error('Online team battles require a four-seat roster')
+      // Snapshot the room at match start. A new round resets control, even
+      // after a human took over their CPU teammate in the previous round.
+      this.humanSeats = humanSeats.slice()
+    }
     this.ids = ids
     this.mode = mode
     this.sound = sound
@@ -353,7 +363,7 @@ export class Battle {
    * objects, including the previous round's objects if we crossed its boundary.
    * Replay samples and scheduled commands are immutable once appended. */
   checkpoint(): () => void {
-    if (this.mode !== 'vs') throw new Error('Only two-controller battles can rewind')
+    if (this.mode !== 'vs') throw new Error('Only versus battles can rewind')
     const saved = {
       ...this,
       wins: this.wins.slice(),
@@ -410,6 +420,12 @@ export class Battle {
         m.mate = true
         if (!i && this.teamMode === 'coop') m.pilot = 1
       }
+      if (this.humanSeats) {
+        // Stable network order: blue, red, blue teammate, red teammate.
+        const roster = this.roster
+        for (const seat of [0, 1, 2, 3] as const)
+          roster[seat].pilot = this.humanSeats[seat] ? seat : undefined
+      }
     }
     this.effects = []
     this.deferred = []
@@ -435,8 +451,8 @@ export class Battle {
     const distance = (f: Player) => Math.hypot(x - f.x, (z - f.z) * 2.5) + (Math.abs(z - f.z) > 34 ? 85 : 0)
     return distance(r) < distance(q) ? r : q
   }
-  private voice(p: Player, line: number) {
-    this.sound('voice:' + (p.id + (p.model ? 9 : 0)) + ':' + line + ':' + p.index)
+  private caption(p: Player, line: number) {
+    this.sound('caption:' + (p.id + (p.model ? 9 : 0)) + ':' + line + ':' + p.index)
   }
   private fx(p: Player, kind: string, x: number, y: number, life: number, extra: Partial<Effect> = {}) {
     const e: Effect = { owner: p.index, mate: p.mate, kind, x, y, z: p.z, dir: p.dir, age: 0, life, ...extra }
@@ -478,10 +494,10 @@ export class Battle {
     if (p.locked && keys.has(p.x < this.opponent(p).x ? 'left' : 'right')) p.retreatUntil = this.clock + 6
     p.held = new Set(keys)
   }
-  private controllers(inputs: [Set<string>, Set<string>]) {
+  private controllers(inputs: readonly Set<string>[]) {
     for (const p of this.roster) if (p.pilot !== undefined && !p.fallen) this.input(p, inputs[p.pilot])
   }
-  step(inputs: [Set<string>, Set<string>]) {
+  step(inputs: readonly Set<string>[]) {
     if (this.state === 'end') return
     this.shake = Math.max(0, this.shake - 0.7)
     if (this.state === 'ko') {
@@ -665,7 +681,7 @@ export class Battle {
     this.shake = 15
     this.sound('ko')
     const victor = this.living.find((p) => p.index === this.winner)
-    if (victor) this.voice(victor, 3)
+    if (victor) this.caption(victor, 3)
     this.effects = this.effects.filter((e) => ['hit', 'heavy', 'blast', 'dust'].includes(e.kind))
     for (const p of this.living) {
       p.stopAttack()
@@ -908,7 +924,7 @@ export class Battle {
         }
         p.anim('cast', 0.45)
         this.sound('summon')
-        this.voice(p, 2)
+        this.caption(p, 2)
         return
       }
       p.move = k
@@ -920,7 +936,7 @@ export class Battle {
           p.cooldowns[p.lastSpecial] = skillCooldowns[p.lastSpecial]
         p.specialTimer = 100
         this.sound('special')
-        this.voice(p, p.lastSpecial % 2)
+        this.caption(p, p.lastSpecial % 2)
         p.boosted = p.nextBoost && special.damage > 0
         if (p.boosted) p.nextBoost = false
         const spec = special
@@ -1630,7 +1646,7 @@ export class Battle {
         },
         t,
       )
-    if (a.boosted || a.sequence % 3 === 1) this.voice(a, a.boosted ? 2 : 1)
+    if (a.boosted || a.sequence % 3 === 1) this.caption(a, a.boosted ? 2 : 1)
   }
   private hurtPartner(p: Player, a: Player, damage: number, level?: Level) {
     if (a.hp <= 0 || a.inv) return
@@ -1650,7 +1666,7 @@ export class Battle {
     this.sound(kind)
     if (!p.model) this.add(p, guard ? 2 : 6)
     if (!a.hp) {
-      this.voice(a, 3)
+      this.caption(a, 3)
       this.fx(a, 'blast', a.x, a.y - 75, 21)
     }
   }
@@ -1668,7 +1684,7 @@ export class Battle {
     buddy.dir = p.dir
     buddy.x = clamp(p.x - p.dir * 106)
     buddy.z = clamp(p.z + (p.z > 0 ? -40 : 40), -88, 88)
-    this.voice(buddy, 0)
+    this.caption(buddy, 0)
     p.assist = summon.duration
     p.inv = 12
     const floating = () => clamp(p.x - p.dir * 106, 100, 1180)

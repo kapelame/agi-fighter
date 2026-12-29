@@ -1,0 +1,272 @@
+#squad {
+  --gold: #ffe05b;
+  --cyan: #6cf5ff;
+  --red: #ffc4b8;
+  --space: clamp(9px, 1.7dvh, 16px);
+  background: #070e2a;
+  width: min(94vw, 492px);
+  max-width: 100%;
+  max-height: 96dvh;
+  color: #fff;
+  padding: 5px;
+  border: 2px solid #78dfff;
+  outline: 4px solid #060921;
+  box-shadow: 0 0 52px #1447bcaa;
+  font: clamp(16px, 2.42dvh, 20px)/1.25 Pixel, sans-serif;
+  overscroll-behavior: contain;
+}
+#squad::backdrop { background: #03031cce }
+#squad, #squad * { touch-action: pan-y pinch-zoom }
+#squad section {
+  padding: var(--space) clamp(12px, 3vw, 28px);
+  background:
+    repeating-linear-gradient(0deg, #7291e209 0 2px, transparent 2px 5px),
+    linear-gradient(152deg, #1c3875, #101643 44%, #0a0d29);
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: var(--space);
+}
+#squad button, #squad input, #squad select, #squad a {
+  position: relative;
+  display: grid;
+  place-items: center;
+  font: inherit;
+  min-width: 0;
+  color: #f3f7ff;
+  background: #213c74;
+  box-shadow: inset 0 -3px #0d214c;
+  border: 2px solid #799adf;
+  padding: 0.4em;
+  text-align: center;
+  text-decoration: none;
+}
+#squad input[hidden] { display: none }
+#squad input, #squad select {
+  background: #080e2e;
+  box-shadow: none;
+  font-size: 16px;
+  padding-inline: 3px;
+  width: 100%;
+}
+#squad input {
+  user-select: text;
+  -webkit-user-select: text;
+  font: bold 17px monospace;
+}
+#squad input::placeholder { font: normal 16px Pixel; color: #aac1ea }
+#squad select {
+  display: block;
+  cursor: pointer;
+  appearance: none;
+  padding-right: 22px;
+  background:
+    linear-gradient(45deg, transparent 50%, #bbf2ff 50%) right 12px center / 6px 6px no-repeat,
+    linear-gradient(135deg, #bbf2ff 50%, transparent 50%) right 6px center / 6px 6px no-repeat,
+    #080e2e;
+}
+#squad button:not(:disabled):hover, #squad a:hover { filter: brightness(1.2) }
+#squad button:disabled { cursor: default }
+#squad .team-go {
+  background: linear-gradient(#fff487, #ffb21b);
+  border-color: #fff4b3;
+  box-shadow: inset 0 -4px #dd7616;
+  color: #1d103a;
+  font-size: 1.12em;
+  font-weight: 700;
+  min-height: 2.35em;
+}
+#squad .team-go:disabled {
+  color: #adbfeb;
+  background: #2e4374;
+  box-shadow: inset 0 -4px #102348;
+  border-color: #6882ac;
+}
+#squad header, #squad .team-invite, #squad footer {
+  display: flex;
+  align-items: center;
+  gap: 0.64em;
+}
+#squad header b {
+  font: 0.92em Arcade;
+  background: var(--cyan);
+  color: #091239;
+  padding: 0.5em 0.65em;
+  clip-path: polygon(11% 0,100% 0,89% 100%,0 100%);
+}
+#squad h2 { margin: 0; font-size: 1.45em; text-shadow: 2px 3px #0b1238 }
+#squad #team-close {
+  margin-left: auto;
+  font: 24px/1 sans-serif;
+  width: 36px;
+  min-height: 34px;
+  padding: 0;
+}
+#squad .team-banner {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  overflow: hidden;
+  background: linear-gradient(111deg, #0f3266, #317ec0 37%, #101539 48%, #121435 52%, #bf4566 63%, #571f45);
+  border-block: 2px solid #477ccb;
+}
+#squad .team-banner canvas { width: min(21%, 11dvh); height: auto }
+#squad .team-banner strong { align-self: center; color: var(--gold); font: 1.22em Arcade; text-shadow: 2px 3px #ba5426 }
+#squad .team-sub, #squad .team-divider { color: #cee4ff; text-align: center; font-size: 0.95em }
+#squad .team-divider { display: flex; align-items: center; gap: 0.55em }
+#squad .team-divider::before, #squad .team-divider::after {
+  content: '';
+  flex: 1;
+  background: #405a97;
+  height: 2px;
+}
+#squad form {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1.18fr);
+  gap: var(--space);
+}
+#squad form button { grid-column: 1/-1 }
+#squad p { color: #b6c6e9; font-size: max(14px, 0.82em); line-height: 1.5; margin: 0 }
+#squad #team-msg { color: #ff9994; font-size: 0.9em }
+#squad #team-msg:empty { display: none }
+#squad #team-msg.team-ok, #squad em.team-ok { color: #78ffcb }
+#squad.team-room { width: min(96vw, 834px) }
+#squad .team-invite {
+  background: #08112f;
+  border-block: 1px solid #4f78d8;
+  padding-left: 0.65em;
+  color: #b7c8f3;
+}
+#squad #team-ticket {
+  color: #fff;
+  font: clamp(13px, 3.8vw, 20px)/1.25 Arcade;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#squad #team-copy { margin-left: auto; color: var(--cyan) }
+#squad .team-lineup {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 5px 12px;
+}
+#squad .team-lineup > :nth-child(odd) { --accent: var(--cyan); --base: #135596 }
+#squad .team-lineup > :nth-child(even) { --accent: var(--red); --base: #963653 }
+#squad .team-lineup > b {
+  background: var(--base);
+  color: var(--accent);
+  text-align: center;
+  line-height: 1.45;
+  font-size: 0.9em;
+}
+#squad .team-slot {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  padding: 0 0.7em 0 0;
+  border-color: var(--base);
+  background: linear-gradient(105deg, var(--base), #101535 74%);
+  text-align: left;
+  box-shadow: none;
+}
+#squad .team-slot canvas { width: clamp(40px, 7dvh, 68px); height: auto }
+#squad .team-slot small { display: block; font-size: 0.78em; color: var(--accent) }
+#squad .team-slot strong { font-weight: normal }
+#squad .team-slot em { margin-left: auto; font-style: normal; color: #cedcff; font-size: 0.83em }
+#squad .team-fighters, #squad .team-stages { display: grid; gap: 5px }
+#squad .team-fighters { grid-template-columns: repeat(9,minmax(0,1fr)) }
+#squad .team-stages { grid-template-columns: 1fr 1.55fr 1.4fr }
+#squad .team-fighters button, #squad .team-stages button {
+  color: #d9e3ff;
+  font-size: 0.84em;
+  padding: 0.44em 0;
+  background: #111c44;
+  border-color: #3b518b;
+  box-shadow: none;
+}
+#squad .team-fighters button {
+  font-size: clamp(12px, 1.7vw, 16px);
+  padding: 0 0 0.18em;
+  background: linear-gradient(#273f77,#101734);
+}
+#squad .team-fighters canvas { width: min(100%, 9dvh); height: auto }
+#squad button[aria-pressed=true] {
+  color: var(--gold);
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px #cc7d1d, inset 0 -2px #ffd84d5e;
+}
+#squad .team-stages span + span { display: none }
+#squad .team-stages button[aria-pressed=true] { background: #41345a }
+#squad #team-status { color: #bfdbff; font-size: 0.9em }
+#squad #team-start { margin-left: auto; flex: 0 0 32%; min-width: 5.5em; white-space: nowrap }
+@media (max-width: 650px) {
+  #squad.team-room section { padding-inline: 8px }
+  #squad .team-slot { position: relative; padding-right: 0.15em; gap: 0.25em }
+  #squad .team-slot canvas { width: 41px }
+  #squad .team-slot small { font-size: 12px }
+  #squad .team-slot strong { font-size: 14px }
+  #squad .team-slot em { font-size: 12px }
+  #squad .team-lineup { column-gap: 5px }
+  #squad .team-invite { font-size: 14px; gap: 0.46em; padding-left: 0.3em }
+  #squad .team-fighters { grid-template-columns: repeat(3,minmax(0,1fr)) }
+  #squad .team-fighters button {
+    display: flex;
+    justify-content: center;
+    gap: 0.28em;
+    padding: 0;
+    font-size: 13px;
+  }
+  #squad .team-fighters canvas { width: min(41%,6.4dvh); height: auto }
+  #squad .team-stages button { font-size: 12px; padding-block: 0.55em }
+  #squad #team-status { font-size: 14px }
+}
+@media (max-width: 420px) {
+  #squad .team-slot em { position: absolute; top: 3px; right: 3px }
+  #squad .team-stages span:first-child { display: none }
+  #squad .team-stages span + span { display: inline }
+  #squad .team-fighters canvas { width: min(36%, 6.4dvh) }
+  #squad .team-fighters button { font-size: clamp(12px, 3.56vw, 14px); gap: 1px }
+  #squad .team-fighters { gap: 3px }
+  #squad #team-start { font-size: 17px }
+  #squad .team-slot canvas { width: min(41px, 11vw) }
+  #squad .team-slot span { flex: 1 }
+  #squad .team-slot strong { display: block }
+  #squad .team-slot small { display: block; margin-bottom: 2px }
+  #squad .team-slot small { letter-spacing: -0.4px }
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  #squad { --space: 5px; font-size: 15px }
+  #squad section { padding-inline: 9px }
+  #squad .team-banner, #squad .team-sub { display: none }
+  #squad.team-room section {
+    position: relative;
+    grid-template-columns: minmax(142px, 1fr) 2fr;
+    column-gap: 10px;
+  }
+  #squad.team-room section > :not(header,.team-invite) { grid-column: 1/-1 }
+  #squad .team-invite { margin-right: 38px; background: none; padding-left: 0; font-size: 14px; border: none }
+  #squad #team-ticket { font-size: clamp(12px,2.3vw,15px) }
+  #squad.team-room #team-close { position: absolute; right: 8px; top: var(--space) }
+  #squad h2 { font-size: 1.2em }
+  #squad .team-slot canvas { width: min(12dvh,44px) }
+  #squad .team-slot small, #squad .team-slot strong { font-size: 13px }
+  #squad .team-lineup { row-gap: 3px }
+  #squad .team-lineup > b { font-size: 12px }
+  #squad .team-fighters { grid-template-columns: repeat(9,minmax(0,1fr)) }
+  #squad .team-fighters button { display: grid; font-size: 12px; gap: 0; padding: 0 }
+  #squad .team-fighters canvas { width: min(100%, 10dvh) }
+  #squad .team-stages button { padding-block: 0.34em }
+  #squad #team-start { min-height: 32px; padding: 0.25em }
+  #squad #team-close { width: 30px; min-height: 30px }
+  #squad .team-go { min-height: 2em }
+}
+@media (max-height: 349px) and (orientation: landscape) {
+  #squad.team-room { --space: 4px }
+  #squad .team-slot canvas { width: 32px }
+  #squad .team-lineup { row-gap: 2px }
+  #squad .team-fighters canvas { width: 31px }
+}
+@media (max-width: 370px) and (orientation: portrait) {
+  #squad.team-room { --space: 6px }
+  #squad .team-slot small { font-size: 11px }
+  #squad .team-slot em { font-size: 11px }
+  #squad .team-invite { font-size: 13px; gap: 0.25em }
+}

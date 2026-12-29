@@ -2,6 +2,7 @@ import { icon, skills, badge } from './fight-hud'
 import type { Battle, Player } from '../engine/battle'
 import { padIcon } from './pad-icons'
 import { skillCooldowns } from '../engine/battle'
+import { activePair } from './active-pair'
 
 const cab = document.getElementById('cab')!
 const pad = document.getElementById('pad')!
@@ -178,17 +179,20 @@ let padWidth = 0,
   padHeight = 0
 export function drawMobile(b: Battle, seat?: number) {
   if (!document.body.classList.contains('mobile-fight')) return
-  const player = (i: number) => b.roster.find((p) => p.pilot === i) ?? b.players[i]
-  avoidActors(b)
-  const me = player(seat ?? 0)
-  specials(me)
+  const players = activePair(b, seat)
+  const me = players[(seat ?? 0) % 2]
+  const spectator = seat !== undefined && me.pilot !== seat
+  pad.classList.toggle('spectator', spectator)
+  if (!spectator) {
+    avoidActors(b)
+    specials(me)
+  }
   pad.classList.toggle('cinematic', b.state === 'cutin' || b.state === 'ko')
-  const players = b.teamMode === 'coop' ? [b.players[0], b.mates![0]] : [player(0), player(1)]
   for (let i = 0; i < 2; i++) {
     const p = players[i]
     const gauge = pad.querySelector('.gauges')!.children[i]
-    const percent = Math.floor(p.meter)
-    const name = (p.pilot !== undefined ? p.pilot + 1 + 'P' : 'CPU') + ' ' + percent + '%'
+    const percent = p.fallen ? 0 : Math.floor(p.meter)
+    const name = p.fallen ? 'KO' : (p.pilot !== undefined ? p.pilot + 1 + 'P' : 'CPU') + ' ' + percent + '%'
     if (gauge.getAttribute('data-label') === name) continue
     gauge.setAttribute('data-label', name)
     setText(gauge.querySelector('span')!, name)

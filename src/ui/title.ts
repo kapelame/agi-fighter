@@ -299,15 +299,15 @@ export function icon(id: string, x: number, y: number, z = 2, dark = false) {
         rect(x + z * (j - rows[0].length / 2), y + z * (r - rows.length / 2), z, z, pal[rows[r][j]])
     }
 }
+// Network matches use the same entry point for one-on-one and team rooms.
+export const modeIds = [4, 0, 2, 3]
 export const menus = [
+  ['联机对战', '2-4P', 'globe'],
   ['人机对战', '1P VS AI', 'cpu'],
-  ['双人对战', '1P VS 2P', 'duo'],
   ['训练场', 'TRAINING', 'bag'],
   ['角色图鉴', 'GALLERY', 'book'],
-  ['联机对战', 'ONLINE', 'globe'],
-  ['组队对战', '2 VS 2', 'duo'],
 ]
-export const rowY = (i: number) => 285 + i * 64
+export const rowY = (i: number) => 320 + i * 79
 export function title(t: number, current: number) {
   c.drawImage(keyart, 0, 0, 1280, 720)
   for (let i = 0; i < 62; i++) {
@@ -372,7 +372,7 @@ export function title(t: number, current: number) {
         rect(682 + j * 6, y + 35 - j * 5, 4, 6 + j * 5, on ? ink : lit ? ice : '#3380a7')
       }
     }
-    en(sub, 787, y + 31, 14, on ? '#6b3307' : online ? ice : '#98c9ff', 'right', 107)
+    en(sub, 787, y + 31, online ? 18 : 14, on ? '#6b3307' : online ? ice : '#98c9ff', 'right', 107)
   })
   const tone = '#e3eaff'
   box(484, 670, 312, 42, '#080621da', 8)

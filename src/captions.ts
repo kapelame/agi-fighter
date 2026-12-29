@@ -1,8 +1,7 @@
 import { fighters } from './data/fighters.ts'
 import { summons } from './data/summons.ts'
 
-// Speaker ids 0–8 are fighters, 9–17 are their partners. The first fighter
-// has subtitles only. No missing recording is replaced with another voice.
+// Fighter IDs 0–8, then their partners. Captions never access the audio engine.
 const script = [
   ['下轮融资！', '你说得太对了！', '白龙，开工！', '明年就通用！'],
   ['安全第一！', '此路不通！', '翻开法典！', '审核通过。'],
@@ -34,53 +33,13 @@ type Call = {
   end: number
 }
 
-// One channel for the whole arena. Its timing is independent of rollback:
-// resimulating a hit cannot rewind a sentence or layer a second copy of it.
-export class BattleVoices {
-  private context?: AudioContext
-  private ready?: Promise<void>
-  private generation = 0
-  private bank?: Record<string, string>
-  private enabled = true
+// Display a single confirmed callout at a time, independent of rollback.
+export class BattleCaptions {
   private recent = new Map<string, number>()
-  private playing?: AudioBufferSourceNode
   private current?: Call
   private queued?: Call
 
-  unlock() {
-    if (typeof window === 'undefined') return
-    try {
-      const ctx = (this.context ??= new AudioContext({ latencyHint: 'interactive' }))
-      if (ctx.state !== 'running' && !this.ready) {
-        this.ready = ctx
-          .resume()
-          .catch(() => {})
-          .finally(() => {
-            this.ready = undefined
-          })
-      }
-      if (!this.bank) {
-        const text = document.getElementById('voice-bank')?.textContent
-        if (text) this.bank = JSON.parse(text)
-      }
-    } catch {
-      // If audio is unavailable, captions still run on the same clock.
-    }
-  }
-
-  setEnabled(on: boolean) {
-    this.enabled = on
-    if (!on) this.stop()
-  }
-
-  private stop() {
-    this.generation++
-    this.playing?.stop()
-    this.playing = undefined
-  }
-
   clear() {
-    this.stop()
     this.current = this.queued = undefined
     this.recent.clear()
   }
@@ -111,43 +70,10 @@ export class BattleVoices {
   }
 
   private start(call: Call) {
-    this.stop()
     this.queued = undefined
     this.current = call
     call.at = performance.now()
     call.end = call.at + 1500
-    const ctx = this.context
-    const encoded = this.bank?.[call.key]
-    if (!this.enabled || !ctx || !encoded || call.key.startsWith('0-')) return
-    const generation = this.generation
-    // Decode just the selected clip. A complete bank of uncompressed speech
-    // would keep tens of megabytes resident, particularly on mobile.
-    try {
-      const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))
-      void ctx
-        .decodeAudioData(bytes.buffer)
-        .then(async (buffer) => {
-          if (this.ready) await this.ready
-          const now = performance.now()
-          if (generation !== this.generation || now - call.at > 500 || ctx.state !== 'running') return
-          const source = ctx.createBufferSource()
-          source.buffer = buffer
-          const gain = ctx.createGain()
-          gain.gain.value = 0.82
-          source.connect(gain).connect(ctx.destination)
-          this.playing = source
-          source.onended = () => {
-            source.disconnect()
-            gain.disconnect()
-            if (this.playing === source) this.playing = undefined
-          }
-          source.start()
-          call.end = Math.max(call.end, now + buffer.duration * 1000 + 80)
-        })
-        .catch(() => {})
-    } catch {
-      // A bad clip must not break the battle loop.
-    }
   }
 
   draw(ctx: CanvasRenderingContext2D) {
@@ -178,14 +104,7 @@ export class BattleVoices {
     box(left + 2, -15, width - 4, 31, '#0b1032')
     const split = left + who + 42
     ctx.fillStyle = color
-    if (this.playing) {
-      for (let i = 0; i < 4; i++) {
-        const h = 3 + Math.round(6 * Math.abs(Math.sin(age / 140 + i * 1.3)))
-        ctx.fillRect(left + 11 + i * 5, -h, 3, 2 * h)
-      }
-    } else {
-      for (let i = 0; i < 3; i++) ctx.fillRect(left + 11 + i * 6, -2, 4, 4)
-    }
+    for (let i = 0; i < 3; i++) ctx.fillRect(left + 11 + i * 6, -2, 4, 4)
     ctx.font = '21px Pixel,sans-serif'
     ctx.fillText(call.name, left + 33, 0, who)
     ctx.fillRect(split, -9, 2, 18)

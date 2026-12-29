@@ -1,0 +1,255 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { SquadSync } from '../src/net/squad-sync.ts'
+
+const seats = [0, 1, 2, 3]
+const idle = (): [Set<string>, Set<string>] => [new Set(), new Set()]
+
+function room(occupied = seats, picks = [0, 8, 4, 1]) {
+  const out: string[] = []
+  const errors: string[] = []
+  const finished = [0, 0, 0, 0]
+  const cues: string[][] = [[], [], [], []]
+  const humans = seats.map((i) => occupied.includes(i))
+  const clients = occupied.map(
+    (seat) =>
+      new SquadSync(
+        { game: 1, stage: 2, seat, ids: picks, humans },
+        {
+          send(raw) {
+            out[seat] = raw
+          },
+          run(battle, stage) {
+            assert.equal(stage, 2)
+            assert.deepEqual(
+              battle.roster.map((p) => p.id),
+              picks,
+            )
+            assert.deepEqual(
+              battle.roster.map((p) => p.pilot),
+              humans.map((h, i) => (h ? i : undefined)),
+            )
+          },
+          done() {
+            finished[seat]++
+          },
+          play(cue) {
+            cues[seat].push(cue)
+          },
+          error(msg) {
+            errors.push(msg)
+          },
+        },
+      ),
+  )
+  const sync = () => {
+    for (const client of clients) {
+      for (const seat of occupied) if (seat !== client.seat) client.receive(seat, out[seat])
+    }
+  }
+  const cycle = () => {
+    for (const client of clients) client.step(idle)
+    sync()
+  }
+  return { clients, cues, errors, out, finished, sync, cycle }
+}
+
+test('Four independent seats attack immediately and a single late peer does not hold back the others', () => {
+  const { clients, errors, out, sync, cycle } = room()
+  const moves = ['lp', 'hp', 'lk', 'hk']
+  for (const c of clients) {
+    c.battle.state = 'fight'
+    c.step(() => [new Set(), new Set([moves[c.seat]])])
+    const roster = c.battle.roster
+    assert.equal(roster[c.seat].move, moves[c.seat])
+    assert.equal(roster.filter((p) => p.move).length, 1)
+    assert.equal(c.played, 0)
+  }
+  clients[0].receive(1, out[1])
+  clients[0].receive(2, out[2])
+  for (const c of clients) c.step(idle)
+  assert.equal(clients[0].played, 0)
+  assert.deepEqual(
+    clients[0].battle.roster.map((p) => p.move),
+    ['lp', 'hp', 'lk', null],
+  )
+  sync()
+  cycle()
+  for (const c of clients) {
+    assert.equal(c.played, 2)
+    assert.deepEqual(
+      c.battle.roster.map((p) => p.move),
+      moves,
+    )
+    assert.deepEqual(c.offsets[c.seat], { x: 0, y: 0, z: 0 })
+  }
+  assert.deepEqual(errors, [])
+})
+
+test('One suspended ally stalls at the prediction limit, then catches up despite stale relay snapshots', () => {
+  const { clients, errors, out, cycle, sync } = room()
+  const paused = clients[3]
+  const old = out.slice()
+  for (let tick = 0; tick < 115; tick++) {
+    for (const client of clients.slice(0, 3)) client.step(idle)
+    sync()
+  }
+  assert.equal(paused.battle.tick, 0)
+  for (const client of clients.slice(0, 3)) {
+    assert.equal(client.waiting, true)
+    assert.equal(client.battle.tick, 36)
+    assert.equal(client.played, 0)
+  }
+  for (let tick = 0; tick < 270; tick++) cycle()
+  const progress = clients[0].played
+  assert.ok(progress > 270)
+  for (const c of clients) {
+    for (const seat of seats) c.receive(seat, old[seat])
+    assert.equal(c.played, progress)
+    assert.equal(c.waiting, false)
+  }
+  assert.deepEqual(errors, [])
+})
+
+test('Only distant remote fighters ease movement corrections, with no change to simulation positions', () => {
+  const { clients, cycle, errors, sync } = room()
+  for (const c of clients) c.battle.state = 'fight'
+  const walk = () => {
+    for (const c of clients) c.step(() => [new Set(c.seat === 3 ? ['right'] : []), new Set()])
+  }
+  for (let t = 0; t < 13; t++) walk()
+  sync()
+  walk()
+  sync()
+  const [one, , , four] = clients
+  assert.notEqual(one.offsets[3].x, 0)
+  assert.equal(four.offsets[3].x, 0)
+  assert.equal(one.battle.mates![1].x, four.battle.mates![1].x)
+  for (let i = 0; i < 15; i++) cycle()
+  assert.equal(one.offsets[3].x, 0)
+  assert.deepEqual(errors, [])
+})
+
+test('A predicted elimination waits for all seats and seats take over only surviving CPU partners', () => {
+  for (const occupied of [[0, 1, 3], seats]) {
+    const { clients, errors, cycle } = room(occupied)
+    for (const c of clients) {
+      c.battle.state = 'fight'
+      c.battle.players[0].hp = 0
+    }
+    cycle()
+    for (const c of clients) assert.equal(c.battle.players[0].fallen, false)
+    cycle()
+    for (const c of clients) {
+      assert.equal(c.battle.players[0].fallen, true)
+      assert.equal(c.battle.mates![0].pilot, occupied.includes(2) ? 2 : 0)
+      assert.equal(c.battle.mates![1].pilot, 3)
+    }
+    for (let i = 0; i < 115; i++) cycle()
+    assert.deepEqual(errors, [])
+  }
+})
+
+test('KO, result and restoring all four pilots across rounds are synchronized', () => {
+  const { clients, errors, finished, cycle } = room()
+  for (const c of clients) {
+    c.battle.state = 'fight'
+    c.battle.players[1].hp = 0
+    c.battle.mates![1].hp = 0
+  }
+  cycle()
+  for (const c of clients) assert.equal(c.battle.state, 'fight')
+  for (let i = 0; i < 135; i++) cycle()
+  for (const c of clients) {
+    assert.equal(c.battle.round, 2)
+    assert.deepEqual(
+      c.battle.roster.map((p) => p.pilot),
+      seats,
+    )
+    // Schedule another KO after the opening countdown.
+    c.battle.players[1].hp = 0
+    c.battle.mates![1].hp = 0
+  }
+  for (let i = 0; i < 240; i++) cycle()
+  assert.deepEqual(errors, [])
+  assert.deepEqual(finished, [1, 1, 1, 1])
+  for (const c of clients) {
+    assert.equal(c.battle.winner, 0)
+    assert.equal(c.battle.state, 'end')
+    assert.equal(c.played, clients[0].played)
+  }
+})
+
+test('Stale matches are ignored and contradictory, impossible or invalid masks are rejected', () => {
+  for (const change of [
+    { keys: [1 << 15] },
+    { keys: [4] },
+    { keys: new Array(40).fill(0) },
+    { rules: 'wrong' },
+    { played: 10 },
+    { start: 1, played: 1 },
+  ]) {
+    const { clients, out, errors } = room()
+    clients[1].step(idle)
+    const packet = JSON.parse(out[1])
+    clients[0].receive(1, JSON.stringify({ ...packet, game: 0 }))
+    clients[0].receive(1, out[1])
+    assert.deepEqual(errors, [])
+    clients[0].receive(1, JSON.stringify({ ...packet, ...change }))
+    assert.equal(errors.length, 1)
+  }
+})
+
+test('Input windows converge after packet loss, reordering, staggered joins and asymmetric relay delay', () => {
+  for (const occupied of [[0, 2], [0, 1, 3], seats]) {
+    const { clients, errors, out, cycle, cues } = room(occupied, [1, 0, 6, 2])
+    const prior: string[][] = []
+    for (const c of clients) for (const p of c.battle.roster) p.meter = 100
+    for (let t = 0; t < 1250; t++) {
+      prior.push(out.slice())
+      for (const c of clients) {
+        const seat = c.seat
+        if (t < seat * 7 || (t > 400 && t < 500 && seat === 0)) continue
+        for (const i of occupied) {
+          if (i === seat || t % (3 + seat + i) !== 0) continue
+          const lag = 2 + ((seat * 13 + i * 7 + t) % 17)
+          const packet = prior[t - lag]?.[i]
+          if (packet) c.receive(i, packet)
+        }
+        c.step(() => {
+          const buttons = new Set([seat % 2 === 0 ? 'right' : 'left'])
+          if (t % 95 < 20) buttons.add(seat > 1 ? 'south' : 'north')
+          if (t % 47 === 0) buttons.add('a')
+          if (t % 63 === 0) buttons.add('hp')
+          if (t === 115 + seat * 170) buttons.add('summon')
+          return [buttons, new Set()]
+        })
+      }
+      assert.deepEqual(errors, [])
+    }
+    for (let i = 0; i < 230; i++) cycle()
+    assert.deepEqual(errors, [])
+    const first = clients[0]
+    assert.ok(first.played > 1200)
+    const captions = (i: number) => cues[i].filter((s) => s.startsWith('caption:'))
+    assert.ok(captions(0).length > 0)
+    for (const c of clients) {
+      assert.equal(c.played, first.played)
+      assert.equal(c.battle.tick, first.battle.tick)
+      assert.deepEqual(captions(c.seat), captions(0))
+      assert.deepEqual(
+        c.battle.roster.map((p) => [p.hp, p.x, p.z]),
+        first.battle.roster.map((p) => [p.hp, p.x, p.z]),
+      )
+      assert.deepEqual(JSON.parse(out[c.seat]).checks, JSON.parse(out[0]).checks)
+    }
+  }
+})
+
+test('A different confirmed world terminates the match on every connected device', () => {
+  const { clients, errors, cycle } = room()
+  clients[3].battle.players[0].hp -= 7
+  for (let tick = 0; tick < 110; tick++) cycle()
+  assert.equal(errors.length, 4)
+  assert.ok(errors.every((e) => e.includes('不同步')))
+})

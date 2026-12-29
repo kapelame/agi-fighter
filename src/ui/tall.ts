@@ -1,7 +1,7 @@
 // The portrait compositor uses the same rendered sprites, focused options
 // and live match as landscape. Each sampled rectangle maps its own buttons.
 import { canvas, keyart } from './draw'
-import { logo, menus, rowY } from './title'
+import { logo, menus, modeIds, rowY } from './title'
 
 const media = matchMedia('(max-aspect-ratio: 4/5)')
 const screen = document.createElement('canvas')
@@ -19,10 +19,9 @@ type Region = { src: Area; dst: Area; cut?: number }
 let view = 'home',
   mode = 0
 const regions: Region[] = []
-// Share the 600 px between the wordmark and tools across all modes.
-const menuPitch = Math.min(116, Math.floor(600 / menus.length))
-const menuHeight = menuPitch - 8
-const menuTop = (i: number) => 584 + menuPitch * i
+const menuPitch = 136
+const menuHeight = 110
+const menuTop = (i: number) => 616 + menuPitch * i
 export function initTall(wire: () => void) {
   const style = document.createElement('style')
   style.textContent = `
@@ -90,21 +89,8 @@ export function layoutTall(scene: string, manual: boolean, paused: boolean, game
   mode = gameMode
   regions.length = 0
   if (view === 'home') {
-    for (let i = 0; i < menus.length; i++) button('mode' + i, [70, menuTop(i), 580, menuHeight], false)
+    for (let i = 0; i < menus.length; i++) button('mode' + modeIds[i], [70, menuTop(i), 580, menuHeight], false)
     tools()
-  } else if (view === 'teams') {
-    button('back', [16, 14, 65, 66])
-    part([97, 13, 246, 55], [95, 13, 276, 62])
-    button('help', [476, 18, 130, 53])
-    button('sound', [609, 18, 52, 53])
-    button('full', [664, 18, 52, 53])
-    // Keep each pair together, then put the roster within thumb reach.
-    part([385, 10, 570, 62], [28, 94, 664, 70])
-    part([24, 94, 385, 456], [10, 172, 343, 401])
-    part([871, 94, 385, 456], [367, 172, 343, 401])
-    part([420, 94, 440, 456], [136, 615, 448, 464])
-    part([29, 562, 657, 119], [20, 1081, 680, 115])
-    part([697, 566, 554, 111], [66, 1197, 588, 116])
   } else if (view === 'choose') {
     button('back', [16, 14, 65, 66])
     part([96, 17, 153, 48], [94, 21, 145, 48])
@@ -272,8 +258,8 @@ function guide() {
   label('CONTROLS', 238, 158, 19, cyan, true)
   rect(42, 192, 636, 3, '#697ac8')
   label('操作', 141, 252, 33)
-  label('1P', 380, 252, 30, cyan, true)
-  label('2P', 572, 252, 30, red, true)
+  label('字母键', 380, 252, 30, cyan)
+  label('备用键', 572, 252, 30, red)
   const rows = [
     ['八向走位', 'WASD', '↑ ← ↓ →'],
     ['跳跃 / 下蹲', '空格 / 左Shift', '0 / .'],
@@ -290,20 +276,19 @@ function guide() {
     label(a, 380, y, i === 1 ? 26 : 27, cyan, i !== 1, 199)
     label(b, 572, y, 32, red)
   })
-  label('2P 可用小键盘或数字行。', 360, 897, 28, '#ced6ff')
+  label('联机玩家各用自己的键盘或触屏。', 360, 897, 28, '#ced6ff')
   rect(42, 954, 636, 3, '#697ac8')
   label('双击左或右冲刺，按住后退格挡。', 360, 1022, 32, white)
   label('重脚和跳攻站防，轻脚按后退＋下蹲。', 360, 1082, 32, white)
   label('满槽可召唤拥有独立血条的模型助战。', 360, 1142, 32, gold)
   label('挨打时按住后退或跳跃，第二击后脱身。', 360, 1202, 31, cyan)
-  label('ESC 返回   C 出招表   V 人声   H 帮助', 360, 1260, 28, '#ced6ff')
+  label('ESC 返回   C 出招表   V 音效   H 帮助', 360, 1260, 28, '#ced6ff')
 }
 export function drawTall(tick: number, cursor: number) {
   if (!media.matches) return
   horizon(tick)
   if (view === 'home') cover(tick, cursor)
-  else if (view === 'choose' || view === 'teams') {
-    if (view === 'teams') label('点队员选席位，再点头像换人', 360, 594, 26, cyan)
+  else if (view === 'choose') {
     rect(0, 0, 720, 90, '#060920')
     rect(0, 90, 720, 3, '#697ac8')
   } else if (view === 'play') {
@@ -313,13 +298,7 @@ export function drawTall(tick: number, cursor: number) {
     label('拖动摇杆斜走，按跳跃键腾空', 360, 641, 32, cyan)
     label('连挨两击，按住后退或跳跃脱身', 360, 699, 30, white)
     label(
-      mode === 1
-        ? '2P 使用方向键与数字键'
-        : mode === 2
-          ? '轻触陪练可切换防御或 AI 对练'
-          : mode === 5
-            ? '双人模式中，2P 用方向键和数字键'
-            : '算力满槽后，可召唤模型并肩作战',
+      mode === 2 ? '轻触陪练可切换防御或 AI 对练' : '算力满槽后，可召唤模型并肩作战',
       360,
       755,
       29,

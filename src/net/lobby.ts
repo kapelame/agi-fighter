@@ -6,7 +6,7 @@ document.body.append(root)
 const hosted = 'https://agi-fighter-arcade.kape.chatgpt.site/'
 const byId = (id: string) => document.getElementById(id)!
 const codePattern = /^[A-HJ-NP-Z2-9]{8}$/
-const readCode = (s: string) => s.trim().toUpperCase().split('#ROOM=').pop()!.replace(/[\s-]/g, '')
+const readCode = (s: string) => s.trim().toUpperCase().split(/#(?:ROOM|TEAM)=/).pop()!.replace(/[\s-]/g, '')
 export class Lobby {
   private link?: Link
   private back = () => {}
@@ -17,6 +17,7 @@ export class Lobby {
   constructor(
     private hooks: {
       home: () => void
+      squad: (invite?: string) => void
       connected: (link: Link) => void
       data: (s: string) => void
       play: (s: string) => void
@@ -80,10 +81,13 @@ export class Lobby {
       'ONLINE VS',
       `
     <div role="status" id="arena-msg"></div>
-    <button id="create-room" class="go">创建房间</button>
+    <div class="match-modes">
+      <button id="open-squad" class="go" type="button"><b>2V2</b><span>创建组队房间<small>2–4 人 · 电脑补位</small></span></button>
+      <button id="create-room" type="button"><b>1V1</b><span>创建单挑房间<small>2 人 · 好友对决</small></span></button>
+    </div>
     <div class="or">或加入好友房间</div>
     <form><input placeholder="8 位房间码" aria-label="房间码" id="join-code" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" maxlength="220"><button type="submit" id="join-room">加入房间</button></form>
-    <p>双方各用自己的键盘或触屏。仅与信任的朋友分享房间码，直连时双方可能看到彼此的网络地址。</p>
+    <p>输入房间码或粘贴邀请链接即可加入。直连时玩家可能看到彼此的网络地址，请仅邀请信任的好友。</p>
   `,
       back,
     )
@@ -94,10 +98,17 @@ export class Lobby {
       input.value = invite
       msg.classList.add('good')
       msg.textContent = '收到好友邀请，确认加入即可选人。'
-      byId('create-room').classList.remove('go')
+      root.querySelector('.match-modes')!.remove()
+      root.querySelector('.or')!.remove()
       byId('join-room').classList.add('go')
       byId('join-room').focus()
-    } else byId('create-room').focus()
+    } else byId('open-squad').focus()
+    const team = (code = '') => {
+      this.home()
+      this.hooks.play('confirm')
+      this.hooks.squad(code)
+    }
+    if (!invite) byId('open-squad').onclick = () => team()
     input.oninput = () => {
       input.value = readCode(input.value).slice(0, 8)
     }
@@ -110,9 +121,10 @@ export class Lobby {
         input.focus()
         return
       }
-      void this.connect(code)
+      if (code[0] === 'T' && invite !== code) team(code)
+      else void this.connect(code)
     }
-    byId('create-room').onclick = () => void this.connect()
+    if (!invite) byId('create-room').onclick = () => void this.connect()
   }
   private async connect(code?: string) {
     this.hooks.play('confirm')
@@ -159,7 +171,7 @@ export class Lobby {
     )
     byId('room-code').textContent = link.code
     const field = byId('room-url') as HTMLInputElement
-    field.value = location.origin + location.pathname + '#room=' + link.code
+    field.value = location.origin + location.pathname + '?v=9#room=' + link.code
     const copied = byId('copy-msg')
     byId('copy-link').onclick = async () => {
       try {

@@ -4,6 +4,7 @@ import { drawSummonFace } from '../art/summons'
 import { summons } from '../data/summons'
 import type { Special } from '../data/fighters'
 import { skillCooldowns, type Battle, type Player } from '../engine/battle'
+import { activePair } from './active-pair'
 
 // Hand-drawn 12×12 glyphs. Each ability has its own compact name so the four
 // buttons remain in a stable reading order on a shared keyboard and on mobile.
@@ -485,18 +486,17 @@ function combo(p: Player, lane: number, y: number) {
   c.restore()
 }
 
-type Teammate = Player & { pilot?: 0 | 1 }
-type TeamBattle = Battle & { teamMode?: 'solo' | 'rival' | 'coop'; mates?: [Teammate, Teammate] }
-
-function pilotLabel(p: Teammate) {
+function pilotLabel(p: Player) {
+  if (p.fallen) return 'KO'
   return p.pilot === undefined ? 'CPU' : p.pilot + 1 + 'P'
 }
 
-function teamLife(b: TeamBattle, p: Teammate, lane: number, row: number, seat?: number) {
+function teamLife(b: Battle, p: Player, lane: number, row: number, seat?: number) {
   const right = !!lane
   const x = (offset: number) => (right ? 1280 - offset : offset)
   const y = 9 + 65 * row
   const dead = p.hp <= 0
+  const local = seat !== undefined && seat === p.pilot && !dead
   const accent = dead ? '#9495ae' : right ? rose : ice
   const health = Math.max(0, p.hp / p.maxHp)
   const end = p.ally ? 496 : 544
@@ -509,7 +509,7 @@ function teamLife(b: TeamBattle, p: Teammate, lane: number, row: number, seat?: 
     c.scale(-1, 1)
   }
   box(34, y, 516, 59, '#06082bdd', 5)
-  poly([79, y + 2, 142, y + 2, 132, y + 26, 79, y + 26], accent)
+  poly([79, y + 2, 142, y + 2, 132, y + 26, 79, y + 26], local ? yellow : accent)
   poly([79, y + 28, end, y + 28, end - 11, y + 55, 79, y + 55], dead ? '#616582' : '#fffaf1')
   poly([79, y + 31, end - 5, y + 31, end - 13, y + 52, 79, y + 52], '#20182c')
   c.save()
@@ -524,6 +524,9 @@ function teamLife(b: TeamBattle, p: Teammate, lane: number, row: number, seat?: 
   rect(84, y + 33, width - 8, 3, health > 0.28 ? '#fffeda' : '#ffe6b9')
   for (let i = 1; i < 10; i++) rect(84 + (width * i) / 10, y + 33, 2, 17, '#38163447')
   c.restore()
+  // All four energy meters remain visible even on phones with only two bars.
+  if (seat !== undefined && !dead)
+    rect(84, y + 55, (width - 13) * p.meter / 100, 3, p.meter >= 100 ? yellow : accent)
   if (p.ally) {
     const modelColor = summons[p.id].color
     const ratio = Math.max(0, p.ally.hp / p.ally.maxHp)
@@ -534,8 +537,13 @@ function teamLife(b: TeamBattle, p: Teammate, lane: number, row: number, seat?: 
   }
   c.restore()
 
+  if (dead && b.state === 'fight' && seat === lane + row * 2) {
+    const teammate = row ? b.players[lane] : b.mates![lane]
+    if (!teammate.fallen && teammate.pilot !== seat)
+      txt('已退场 · 观战队友 ' + pilotLabel(teammate), x(304), y + 41, 18, yellow, 'center', 345)
+  }
   const face = right ? 1197 : 23
-  panel(face, y, 60, 59, accent, grad(y, 59, p.data.color, '#141734'), 5, 2)
+  panel(face, y, 60, 59, local ? yellow : accent, grad(y, 59, p.data.color, '#141734'), 5, local ? 3 : 2)
   c.save()
   if (dead) c.globalAlpha = 0.24
   drawFace(c, p.id, face + 2, y + 1, 56, right ? -1 : 1)
@@ -575,10 +583,11 @@ function teamLife(b: TeamBattle, p: Teammate, lane: number, row: number, seat?: 
 
 // In co-op both hotbars belong to the left squad. Keep keyboard positions
 // stable across knockouts and only swap a bar when the pilot moves.
-function teamHud(b: TeamBattle, mates: [Teammate, Teammate], t: number, seat?: number) {
+function teamHud(b: Battle, mates: [Player, Player], t: number, seat?: number) {
   const live = b.state === 'fight' || b.state === 'intro'
+  const pairBySeat = activePair(b, seat)
   for (const lane of [0, 1]) {
-    const pair: Teammate[] = [b.players[lane], mates[lane]]
+    const pair = [b.players[lane], mates[lane]]
     teamLife(b, pair[0], lane, 0, seat)
     teamLife(b, pair[1], lane, 1, seat)
     for (let i = 0; i < 2; i++) {
@@ -599,11 +608,8 @@ function teamHud(b: TeamBattle, mates: [Teammate, Teammate], t: number, seat?: n
     combo(streak, lane, cast ? 234 : 175)
 
     const coop = b.teamMode === 'coop'
-    const squad: Teammate[] = coop ? [b.players[0], mates[0]] : pair
-    const active =
-      squad.find((p) => p.pilot === lane && p.hp > 0) ??
-      (coop ? (squad.find((p) => p.hp <= 0) ?? squad[lane]) : (squad.find((p) => p.hp > 0) ?? squad[0]))
-    const controlled = active.pilot === lane && (seat === undefined || seat === lane) && active.hp > 0
+    const active = pairBySeat[lane]
+    const controlled = active.pilot === (seat ?? lane) && active.hp > 0
     energy(
       active,
       t,
@@ -622,8 +628,7 @@ export function hud(b: Battle, t: number, stage: number, seat?: number) {
   rect(0, 0, 1280, 162, grad(0, 162, '#040622dd', '#03061985', '#02051c00'))
   rect(0, 595, 1280, 125, grad(595, 125, '#03052400', '#030519cc'))
   if (!training && stage === 2) rect(535, 102, 210, 32, '#211739')
-  const team: TeamBattle = b
-  if (team.teamMode && team.mates) teamHud(team, team.mates, t, seat)
+  if (b.teamMode && b.mates) teamHud(b, b.mates, t, seat)
   else
     for (const i of [0, 1]) {
       const p = b.players[i],
@@ -683,7 +688,7 @@ export function hud(b: Battle, t: number, stage: number, seat?: number) {
   poly([556, 0, 724, 0, 694, 103, 586, 103], ink)
   poly([562, 0, 718, 0, 690, 98, 590, 98], white)
   poly([567, 0, 713, 0, 687, 94, 593, 94], grad(0, 100, '#263661', '#0d0f28', '#0c0b28'))
-  en(training ? 'LAB' : team.teamMode ? '2 VS 2' : 'KO', 640, 22, 17, yellow, 'center', 90)
+  en(training ? 'LAB' : b.teamMode ? '2 VS 2' : 'KO', 640, 22, 17, yellow, 'center', 90)
   if (training) txt('∞', 640, 63, 69, white, 'center', 85, false, 2)
   else en(String(b.time).padStart(2, '0'), 640, 64, 43, b.time <= 10 ? rose : white, 'center', 98, 3)
   if (!training) {

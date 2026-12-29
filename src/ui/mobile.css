@@ -285,6 +285,10 @@ body {
     0 0 15px var(--ring);
   transform: scale(0.92);
 }
+#pad.spectator .field,
+#pad.spectator .actions {
+  visibility: hidden;
+}
 #pad.cinematic .actions,
 #pad.cinematic .field,
 #pad.cinematic .gauges {

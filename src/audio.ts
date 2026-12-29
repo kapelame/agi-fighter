@@ -72,38 +72,6 @@ function synthesize(ctx: AudioContext, cue: string): AudioBuffer | undefined {
     end += n * repeats
   }
 
-  // Glottal pulses into three parallel vocal tract resonators for /eɪ/ and /oʊ/.
-  // No network, recorded speech, speechSynthesis queue, or installed voices.
-  function vowel(at: number, length: number, hz: number, target: number, open: number[], close: number[]) {
-    const start = Math.round(at * RATE),
-      count = Math.round(length * RATE)
-    const z1 = [0, 0, 0],
-      z2 = [0, 0, 0],
-      feedback = [0, 0, 0]
-    const r = [80, 110, 165].map((bw) => Math.exp((-Math.PI * bw) / RATE))
-    const gains = [1, 0.54, 0.23]
-    let phase = 0
-    for (let i = 0; i < count; i++) {
-      const t = i / count
-      const f = hz + (target - hz) * t + 13 * Math.sin(t * Math.PI) + 2 * Math.sin(23 * t)
-      phase += f / RATE
-      phase -= Math.floor(phase)
-      const source = (phase < 0.12 ? 1 - phase * 8.33 : 0) + 0.016 * noise()
-      const env = Math.min(1, i / 270, (1 - t) * 4)
-      for (let j = 0; j < 3; j++) {
-        if (!(i % 24)) {
-          const freq = open[j] + (close[j] - open[j]) * t * t
-          feedback[j] = 2 * r[j] * Math.cos((TAU * freq) / RATE)
-        }
-        const v = source + feedback[j] * z1[j] - r[j] * r[j] * z2[j]
-        mix[start + i] += env * gains[j] * (v - z2[j]) * 0.05
-        z2[j] = z1[j]
-        z1[j] = v
-      }
-    }
-    end = Math.max(end, start + count)
-  }
-
   switch (cue) {
     case 'select':
       layer('pulse', 0, 0.057, 760, 1060, 0.17)
@@ -241,8 +209,8 @@ function synthesize(ctx: AudioContext, cue: string): AudioBuffer | undefined {
       break
     case 'ko':
       layer('noise', 0, 0.105, 16200, 5900, 0.4, 0.005, 1.2)
-      vowel(0.044, 0.324, 161, 145, [528, 1830, 2480], [275, 2280, 2980])
-      vowel(0.394, 0.585, 147, 84, [598, 976, 2460], [347, 725, 2330])
+      layer('sine', 0.003, 0.401, 178, 29, 0.71, 0.002, 1.6)
+      layer('noise', 0.017, 0.323, 6400, 360, 0.34)
       layer('tri', 0.388, 0.724, 119, 34, 0.4)
       layer('noise', 0.388, 0.512, 11500, 652, 0.22)
       echo(0.118, 0.3, 3)

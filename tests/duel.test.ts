@@ -562,26 +562,26 @@ test('Full teams with four summons fit the mailbox and detect a changed AI teamm
   assert.match(errors[0], /战况不一致/)
 })
 
-test('A corrected prediction discards its spoken line and confirms each actual line once', () => {
+test('A corrected prediction discards its caption and confirms each actual line once', () => {
   const { players, sync, sounds, errors } = pair()
   players.forEach((d, i) => d.pick(i, 0, true))
   sync()
   for (const d of players) {
     const b = d.battle!
     b.step = ([a, bKeys]) => {
-      if (a.has('lp')) b.sound(bKeys.has('south') ? 'voice:1:correct:0' : 'voice:1:discard:0')
+      if (a.has('lp')) b.sound(bKeys.has('south') ? 'caption:1:correct:0' : 'caption:1:discard:0')
     }
   }
   for (let t = 0; t < 18; t++) {
     players[0].step(() => [new Set(t === 0 ? ['lp'] : []), new Set()])
     players[1].step(() => [new Set(t === 0 ? ['south'] : []), new Set()])
-    if (t < 9) assert.ok(sounds.every((group) => group.every((c) => !c.startsWith('voice:'))))
+    if (t < 9) assert.ok(sounds.every((group) => group.every((c) => !c.startsWith('caption:'))))
     if (t >= 8) sync()
   }
   for (const group of sounds)
     assert.deepEqual(
-      group.filter((c) => c.startsWith('voice:')),
-      ['voice:1:correct:0'],
+      group.filter((c) => c.startsWith('caption:')),
+      ['caption:1:correct:0'],
     )
   assert.deepEqual(errors, [])
 })

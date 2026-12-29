@@ -32,8 +32,8 @@ import { statusHint } from './movelist'
 export const previewTicks = 52
 export const stages = ['硅谷算力中心', '北京五道口深夜实验室', '全球 AGI 峰会竞技场']
 export const levels = ['简单', '普通', '地狱']
-export const modes = ['人机对战', '双人对战', '训练场', '角色图鉴', '联机对战']
-export const rivals = ['CPU', '2P', '陪练', '', '2P']
+export const modes = ['人机对战', '', '训练场', '角色图鉴', '联机对战']
+export const rivals = ['CPU', '', '陪练', '', '2P']
 export const gridX = (i: number) => 38 + (i % 3) * 158
 export const gridY = (i: number) => 104 + Math.floor(i / 3) * 148
 export const stageX = (i: number) => 38 + i * 218
@@ -51,7 +51,6 @@ function preview(s: Selection, t: number) {
   const { id, perform, skill } = s,
     f = fighters[id],
     a = summons[id]
-  const alt = s.step === 1 && s.mode === 1
   const col = f.color
   panel(529, 104, 712, 431, '#758bcd', grad(104, 431, '#253269', '#121439', '#080e28'))
   c.save()
@@ -101,11 +100,11 @@ function preview(s: Selection, t: number) {
   )
 
   box(545, 465, 311, 58, ink + 'dd', 4)
-  key(alt ? '6' : 'O', 561, 494, 37, yellow)
+  key('O', 561, 494, 37, yellow)
   txt('满槽召唤 ' + a.name, 610, 482, 22, a.color, 'left', 233, false, 1)
   txt('独立生命 ' + partnerHP[id] + ' · 自动作战', 610, 508, 19, white, 'left', 233)
   // Choose a move to inspect its cost, effect and character-specific quip.
-  const binds = alt ? ['4', '5', '3', '9', '6'] : ['U', 'I', 'Y', 'L', 'O']
+  const binds = ['U', 'I', 'Y', 'L', 'O']
   for (let i = 0; i < 5; i++) {
     const on = skill === i,
       y = 134 + i * 47
@@ -150,42 +149,10 @@ function showStats(id: number) {
     txt(value, x + 175, 553, 20, color, 'right', 67, false, 1)
   })
 }
-function teammate(p: Duel['me']) {
-  return p.mate >= 0 && p.mate !== p.pick ? p.mate : (p.pick + 1) % fighters.length
-}
-function teamControls(net: Duel, team: boolean, hover: string) {
-  const host = net.link.side === 0
-  const editable = !net.me.ready
-  const toggle = host && editable
-  const tint = host ? ice : '#ffa18b'
-  const neutral = '#9faed8'
-  if (toggle) {
-    bevel(696, 570, 228, 46, false, hover === 'team')
-    box(team ? 814 : 703, 577, 103, 31, tint, 4)
-    en('1V1', 754, 593, 16, !team ? ink : neutral, 'center')
-    en('2V2', 865, 593, 16, team ? ink : neutral, 'center')
-  } else {
-    box(696, 570, 228, 46, '#0a102d')
-    txt(host ? '模式锁定' : '房主设定', 716, 593, 20, neutral)
-    en(team ? '2V2' : '1V1', 868, 593, 17, white, 'center')
-  }
-  if (!team) {
-    txt(toggle ? '切换 2v2 可带电脑队友' : '单人对决', 810, 646, 20, '#cad7ff', 'center', 227)
-    return
-  }
-  if (editable) bevel(696, 624, 228, 46, false, hover === 'mate')
-  else box(696, 624, 228, 46, '#0a102d')
-  const id = teammate(net.me)
-  drawFace(c, id, 705, 628, 36, 1)
-  txt('CPU', 750, 647, 19, tint, 'left', 43, false, 1)
-  txt(fighters[id].short, 796, 647, 22, white, 'left', 94, false, 1)
-  if (editable) arrow(897, 647, 1, 3, hover === 'mate' ? white : tint)
-}
 const thumbs: HTMLCanvasElement[] = []
 export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
   const { mode, id, step, first, level, stage } = s
   const archive = mode === 3
-  const team = !!(net?.link.side ? net.other?.team : net?.me.team)
   const player = step ? rivals[mode] : '1P',
     col = archive ? yellow : step ? rose : ice
   sky(t)
@@ -243,16 +210,6 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
         txt(player, x + 125, y + 9, 20, ink, 'center', 42, false, 1)
       }
     }
-    if (net && team) {
-      const seat = net.link.side
-      for (const side of [0, 1]) {
-        const owner = side === seat ? net.me : net.other
-        if (!owner || teammate(owner) !== i) continue
-        const left = x + (side ? 78 : -2)
-        box(left, y + 74, 69, 24, side ? rose : ice, 3)
-        txt((side ? '2P' : '1P') + ' CPU', left + 34, y + 86, 17, ink, 'center', 63, false, 1)
-      }
-    }
   }
   preview(s, t)
   showStats(id)
@@ -279,16 +236,15 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
       en('0' + (i + 1), x + 21, y + 16, 12, on ? ink : white, 'center')
     }
     if (net) {
-      teamControls(net, team, hover)
-    } else if (mode !== 1) {
+      panel(696, 574, 228, 92, '#5768ae', '#0a102d')
+      en('1V1', 810, 604, 22, ice, 'center')
+      txt('三局两胜', 810, 642, 22, white, 'center')
+    } else {
       bevel(706, 574, 204, 92, false, hover === 'level')
       txt(mode === 2 ? '陪练 AI 难度' : 'AI 难度', 808, 598, 21, '#b8c9f4', 'center')
       arrow(747, 634, -1, 3)
       arrow(864, 634, 1, 3)
       txt(levels[level], 807, 634, 28, yellow, 'center', 115, false, 1)
-    } else {
-      txt('本地双人', 804, 606, 26, white, 'center')
-      txt('三局两胜', 804, 636, 20, ice, 'center')
     }
     bevel(936, 574, 305, 92, true)
     txt(
@@ -311,19 +267,18 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
       1,
     )
     en(net && net.me.ready ? 'READY' : 'ENTER', 1089, 643, 12, '#723008', 'center')
-    const localP2 = step === 1 && mode === 1
-    key(localP2 ? '↑←↓→' : 'WASD', 39, 698, 84, ice)
+    key('WASD', 39, 698, 84, ice)
     txt('八向走位', 135, 698, 21, white)
-    key(localP2 ? '0' : '空格', 253, 698, 62, ice)
+    key('空格', 253, 698, 62, ice)
     txt('跳跃', 327, 698, 21, white)
-    key(localP2 ? '.' : '左Shift', 396, 698, 84, ice)
+    key('左Shift', 396, 698, 84, ice)
     txt('下蹲', 492, 698, 21, white)
     if (net) {
       const { ping, route } = net.link
       const hint = net.me.ready ? '阵容已锁定' : step ? '房主选择舞台' : 'Q / E  切换舞台'
       txt((route === 'direct' ? '直连' : '中继') + '  ' + ping + ' ms', 582, 698, 20, ice, 'left', 146)
       txt(
-        hint + (team && !net.me.ready ? '    点 CPU 换队友' : '    双方可用字母键') + '    ESC  离开房间',
+        hint + '    双方可用字母键' + '    ESC  离开房间',
         1241,
         698,
         20,
@@ -333,7 +288,7 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
       )
     } else {
       const summary =
-        'Q / E  切换舞台' + (mode === 1 ? '' : '     R  调整难度') + '     方向键  选人     ESC  返回'
+        'Q / E  切换舞台' + '     R  调整难度' + '     方向键  选人     ESC  返回'
       txt(summary, 1241, 698, 20, '#b2beec', 'right', 645)
     }
   } else {

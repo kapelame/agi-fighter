@@ -17,8 +17,8 @@ export function help(hover: string, seat?: number) {
   rect(209, 139, 857, 3, '#687fbd')
   const cols = [219, 488, 802]
   txt('操作', cols[0], 166, 23, '#afbded')
-  txt(seat !== undefined ? '字母键' : '1P', cols[1], 166, 23, ice)
-  txt(seat !== undefined ? '备用键  ·  数字行' : '2P  ·  小键盘或数字行', cols[2], 166, 23, '#ffa08b')
+  txt('字母键', cols[1], 166, 23, ice)
+  txt('备用键  ·  数字行', cols[2], 166, 23, '#ffa08b')
   const rows = [
     ['八向走位', 'W A S D', '↑ ← ↓ →'],
     ['跳跃 / 下蹲', '空格 左Shift', '0 .'],
@@ -56,7 +56,7 @@ export function help(hover: string, seat?: number) {
   key('C', 427, 623, 32)
   txt('出招表', 470, 622, 20)
   key('V', 567, 623, 32)
-  txt('切换人声，保留字幕', 609, 622, 20)
+  txt('切换音效', 609, 622, 20)
   if (seat !== undefined) {
     txt('联机对局不会暂停', 860, 622, 20, yellow)
     return

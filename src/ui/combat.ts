@@ -32,16 +32,23 @@ export const sideName = (b: Battle, i: number) =>
   b.mates ? (i ? '红队' : '蓝队') : i === 0 ? '1P' : b.mode === 'vs' ? '2P' : 'CPU'
 
 type Correction = { x: number; y: number; z?: number }
+type Offsets = Correction | readonly Correction[]
 type Actor = { p: Player; x: number; y: number; ground: number; h: number; local: boolean }
 
 // Depth determines contact with the floor. Airborne height and network
 // interpolation must never change the order in which feet meet the floor.
-function project(b: Battle, seat?: number, offset?: Correction): Actor[] {
+function project(b: Battle, seat?: number, offsets?: Offsets): Actor[] {
   const actors: Actor[] = []
-  for (const fighter of b.roster) {
+  for (const [slot, fighter] of b.roster.entries()) {
     if (fighter.fallen) continue
+    // Squad corrections track the fighter's slot even after control changes.
+    // Duels send a single correction for the remote pilot.
+    const correction =
+      offsets && 'x' in offsets
+        ? seat !== undefined && fighter.pilot === 1 - seat ? offsets : undefined
+        : offsets?.[slot]
     for (const p of fighter.ally ? [fighter, fighter.ally] : [fighter]) {
-      const delta = seat !== undefined && p.pilot === 1 - seat ? offset : undefined
+      const delta = p.model ? undefined : correction
       const ground = Math.round(526 + p.z + (delta?.z ?? 0))
       actors.push({
         p,
@@ -203,7 +210,7 @@ export function fight(
   difficulty: number,
   t: number,
   seat?: number,
-  remoteOffset?: Correction,
+  remoteOffset?: Offsets,
 ) {
   const [a, d] = b.players,
     ko = b.state === 'ko'
@@ -317,14 +324,7 @@ export function fight(
     c.save()
     c.globalAlpha = Math.min(1, b.tick * 0.14, ((go ? 96 : 71) - b.tick) * 0.1)
     if (!go) {
-      const mode =
-        seat !== undefined
-          ? '联机对战'
-          : b.teamMode
-            ? { coop: '双人合作', rival: '双人对抗', solo: '电脑队友' }[b.teamMode]
-            : b.mode === 'ai'
-              ? 'AI ' + levels[difficulty]
-              : '本地双人'
+      const mode = seat !== undefined ? '联机对战' : b.teamMode ? '电脑队友' : 'AI ' + levels[difficulty]
       const message = stages[stage] + '   /   ' + (b.mates ? '2v2 ' : '') + mode
       box(407, 370, 466, 48, '#060724e8')
       txt(message, 640, 394, 26, white, 'center', 419)

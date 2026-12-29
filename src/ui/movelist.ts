@@ -5,11 +5,9 @@ import { drawSummonFace } from '../art/summons'
 import { summons } from '../data/summons'
 import type { Special } from '../data/fighters'
 import { partnerHP, skillCooldowns, type Battle } from '../engine/battle'
+import { activePair } from './active-pair'
 
-const binds = [
-  ['U', 'I', 'Y', 'L', 'O'],
-  ['4', '5', '3', '9', '6'],
-]
+const binds = ['U', 'I', 'Y', 'L', 'O']
 const modelTint = '#cfafff'
 const labels = ['专属必杀', '模型技能', '召唤伙伴']
 const tints = [ice, modelTint, yellow]
@@ -53,18 +51,15 @@ export function moveList(b: Battle, hover: string, seat?: number) {
   tool('close', 1160, 46, hover === 'close')
   rect(638, 105, 3, 511, '#454d85')
 
-  // Follow active inputs after a knockout, including the second local co-op seat.
-  const pair =
-    b.teamMode === 'coop' && b.mates
-      ? [b.players[0], b.mates[0]]
-      : b.players.map((p, i) => (p.fallen && b.mates ? b.mates[i] : p))
+  // Follow active inputs after a knockout.
+  const pair = activePair(b, seat)
   pair.forEach((p, side) => {
     const x = 76 + 580 * side,
       accent = side ? '#ffa48c' : ice
     const f = p.data,
       a = summons[p.id],
       interactive = training && side === 0
-    const who = training && side ? '陪练' : p.pilot !== undefined ? p.pilot + 1 + 'P' : 'CPU'
+    const who = training && side ? '陪练' : p.fallen ? 'KO' : p.pilot !== undefined ? p.pilot + 1 + 'P' : 'CPU'
     box(x, 105, 548, 70, grad(105, 70, side ? '#753b5c' : '#215781', '#181f48'))
     lines(x + 355, 106, 190, 67, '#cedfff16')
     rect(x + 5, 104, 538, 3, accent)
@@ -93,7 +88,7 @@ export function moveList(b: Battle, hover: string, seat?: number) {
       const bg = lit ? '#273e6c' : i === 4 ? '#33263e' : i % 2 ? '#141933' : '#1e264b'
       box(x, y, w, h, bg)
       rect(x, y + 5, 4, h - 10, tint)
-      key(binds[seat !== undefined ? 0 : side][i], x + 17, y + 19, 35, tint)
+      key(binds[i], x + 17, y + 19, 35, tint)
       txt(m?.name ?? a.title, x + 65, y + 18, 23, i === 4 ? yellow : white, 'left', m ? 243 : 360, false, 1)
       if (m) {
         const remaining = p.cooldowns[i]

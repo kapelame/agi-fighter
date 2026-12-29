@@ -1,5 +1,5 @@
 import { build } from 'esbuild'
-import { readdirSync, readFileSync, writeFileSync, existsSync, mkdirSync, cpSync } from 'node:fs'
+import { readFileSync, writeFileSync, existsSync, mkdirSync, cpSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
@@ -20,7 +20,7 @@ async function compile() {
       existsSync('assets/title.webp') ? '__DATA(title.webp)__' : '__DATA(title.png)__',
     )
     .replace('/* MOBILE */', () => readFileSync('src/ui/mobile.css', 'utf8'))
-    .replace('</style>', () => readFileSync('src/net/lobby.css', 'utf8') + '</style>')
+    .replace('</style>', () => readFileSync('src/net/lobby.css', 'utf8') + readFileSync('src/net/squad.css', 'utf8') + '</style>')
     .replaceAll(
       /__DATA\(([^)]+)\)__/g,
       (_, f) =>
@@ -64,15 +64,6 @@ async function compile() {
         )
         .join(''),
     )
-    .replace('<!-- ATLAS-SOUND -->', () => {
-      const voiceBank = Object.fromEntries(
-        readdirSync('assets/voices')
-          .filter((name) => /^\d+-[0-3]\.mp3$/.test(name))
-          .sort()
-          .map((name) => [name.slice(0, -4), readFileSync('assets/voices/' + name, 'base64')]),
-      )
-      return '<script id="voice-bank" type="application/json">' + JSON.stringify(voiceBank) + '</script>'
-    })
     .replace('/*__GAME__*/', () => js.outputFiles[0].text.replaceAll('</script', '<\\/script'))
   writeFileSync('index.html', page)
   return page

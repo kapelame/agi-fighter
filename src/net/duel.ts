@@ -32,7 +32,7 @@ type Prediction = {
   remote: number
   restore: () => void
   check?: string
-  voices?: string[]
+  captions?: string[]
   ended: boolean
 }
 type Packet = {
@@ -301,11 +301,11 @@ export class Duel {
       this.barrier = n
       return
     }
-    let voices: string[] | undefined
+    let captions: string[] | undefined
     for (const cue of this.sounds) {
-      if (cue.startsWith('voice:')) {
-        voices ??= []
-        if (!voices.includes(cue)) voices.push(cue)
+      if (cue.startsWith('caption:')) {
+        captions ??= []
+        if (!captions.includes(cue)) captions.push(cue)
         continue
       }
       // A resimulation can cross the same punch or landing several times.
@@ -316,7 +316,7 @@ export class Duel {
     }
     const ended = b.state === 'end'
     const check = (n + 1) % 90 === 0 || ended ? checksum(b) : undefined
-    return { restore, remote, check, ended, voices }
+    return { restore, remote, check, ended, captions }
   }
   private commit(frame: Omit<Prediction, 'restore'>) {
     const m = this.me
@@ -324,7 +324,7 @@ export class Duel {
     this.lastMask = frame.remote
     // Guessed branches can disappear or shift by many frames on replay.
     // Dialogue plays once, and only on the final confirmed timeline.
-    if (frame.voices) for (const cue of frame.voices) this.hooks.play(cue)
+    if (frame.captions) for (const cue of frame.captions) this.hooks.play(cue)
     if (frame.check !== undefined) {
       m.checks.push([m.played, frame.check])
       if (m.checks.length > 4) m.checks.shift()
@@ -442,7 +442,7 @@ export class Duel {
         restore: frame.restore,
         check: frame.check,
         ended: frame.ended,
-        voices: frame.voices,
+        captions: frame.captions,
       })
     }
     this.smoothOpponent(replayed, remote, oldX, oldY, oldZ)

@@ -1,9 +1,9 @@
-import { sprite } from '../art/atlas'
+import { keyart } from './draw'
 
 const repository = 'kapelame/agi-fighter'
 const duration = 4000
 
-// Two of the original victory cels frame a hand-pixelled, faceted star.
+// Crop both faces from the title art so the card follows the game cover.
 function art(canvas: HTMLCanvasElement) {
   const c = canvas.getContext('2d')!
   c.imageSmoothingEnabled = false
@@ -11,42 +11,9 @@ function art(canvas: HTMLCanvasElement) {
     c.fillStyle = col
     c.fillRect(x, y, w, h)
   }
-  const bg = c.createLinearGradient(0, 0, 960, 245)
-  ;['#0642a4', '#1077d9', '#252472', '#211851', '#7e2461', '#d62f4c', '#fe732a'].forEach((color, i) =>
-    bg.addColorStop(i / 6, color),
-  )
-  c.fillStyle = bg
-  c.fillRect(0, 0, 960, 300)
-  for (let i = 0; i < 32; i++) {
-    c.save()
-    c.translate(480, 140)
-    c.rotate((Math.PI * i) / 16)
-    c.fillStyle = i % 2 ? '#fffacd1a' : '#070e4429'
-    c.beginPath()
-    c.moveTo(0, 0)
-    c.lineTo(550, -30)
-    c.lineTo(550, 42)
-    c.fill()
-    c.restore()
-  }
+  c.drawImage(keyart, 0, keyart.naturalHeight * .12, keyart.naturalWidth,
+    keyart.naturalHeight * .555, 0, 0, 960, 300)
   for (let y = 0; y < 300; y += 8) bar(0, y, 960, 2, '#09073527')
-  for (const side of [1, -1]) {
-    c.save()
-    c.translate(side === 1 ? 0 : 960, 0)
-    c.scale(side, 1)
-    const tint = side === 1 ? '#95fcff' : '#ffdf81'
-    for (let i = 0; i < 37; i++) {
-      const x = (173 * i) % 392
-      const y = (91 * i) % 298
-      bar(x, y, 5, 5, tint + 'b5')
-      if (x < 145) bar(x - 164, y, 206, 4, tint + '88')
-    }
-    const cell = side === 1 ? sprite('s0', 2) : sprite('s2', 8)
-    const h = side === 1 ? 502 : 516
-    const w = Math.round((cell.width / cell.height) * h)
-    c.drawImage(cell, 172 - Math.floor(w / 2), 8, w, h)
-    c.restore()
-  }
   const glow = c.createRadialGradient(480, 141, 8, 480, 141, 162)
   glow.addColorStop(0, '#ffffbc')
   glow.addColorStop(0.38, '#ffbb2588')
