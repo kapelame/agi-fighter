@@ -920,6 +920,19 @@ function animate(now: number) {
   draw()
   requestAnimationFrame(animate)
 }
+// The web build streams its art as separate files. One dropped request must
+// not leave the player on the loading screen forever.
+async function loadImage(img: HTMLImageElement) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await img.decode()
+    } catch (err) {
+      if (attempt === 4) throw err
+      await new Promise((resolve) => setTimeout(resolve, 500 * attempt))
+      img.src = img.src
+    }
+  }
+}
 async function boot() {
   // Keep old bookmarks and room fragments usable on self-hosted copies.
   if (/^https?:$/.test(location.protocol)) {
@@ -930,7 +943,7 @@ async function boot() {
     }
   }
   await Promise.all([
-    ...Array.from(document.images, (img) => img.decode()),
+    ...Array.from(document.images, loadImage),
     document.fonts.load('24px Pixel', 'AGI格斗'),
     document.fonts.load('16px Arcade'),
   ])
@@ -965,4 +978,12 @@ async function boot() {
   draw()
   requestAnimationFrame(animate)
 }
-boot()
+boot().catch((err) => {
+  console.error(err)
+  const loading = document.querySelector<HTMLElement>('#loading')
+  if (!loading) return
+  loading.textContent = '素材加载失败，点此重试'
+  loading.setAttribute('role', 'button')
+  loading.style.cursor = 'pointer'
+  loading.onclick = () => location.reload()
+})
