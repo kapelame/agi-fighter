@@ -5,7 +5,7 @@ import { finishAction, finishImpact, finishStamp } from './engine/finish'
 const RATE = 24000
 const TAU = 2 * Math.PI
 type Wave = 'tri' | 'pulse' | 'sine' | 'saw' | 'noise'
-const finisher = /^finish[0-9]$/
+const finisher = /^finish\d+$/
 
 function synthesize(ctx: AudioContext, cue: string): AudioBuffer | undefined {
   const mix = new Float32Array((finisher.test(cue) ? 5 : 2) * RATE)
@@ -83,6 +83,7 @@ function synthesize(ctx: AudioContext, cue: string): AudioBuffer | undefined {
     const stamp = finishStamp / 60
     const windup = impact - action
     const at = (fraction: number) => action + fraction * windup
+    const frame = (offset: number) => action + offset / 60
 
     // The first hit pitches down into slow motion. Air rushes back in
     // just before the partner appears, then each cast follows its own arc.
@@ -164,6 +165,45 @@ function synthesize(ctx: AudioContext, cue: string): AudioBuffer | undefined {
         }
         layer('tri', at(0.8), windup * 0.2, 184, 912, 0.18, 0.14, 0.55)
         layer('noise', impact, 0.49, 420, 12900, 0.4, 0.19, 0.6)
+        break
+      case 'finish10': // Ani: three short key strikes, then the two strokes of the X.
+        layer('noise', frame(12), 0.12, 850, 12600, 0.27, 0.046, 1.3)
+        for (const t of [23, 36, 49]) {
+          layer('noise', frame(t), 0.047, 13200, 1040, 0.32)
+          layer('pulse', frame(t), 0.11, 773, 148, 0.15)
+          layer('tri', frame(t + 1), 0.19, 307, 1770, 0.23, 0.013, 1.4)
+        }
+        layer('saw', frame(68), 0.32, 126, 1290, 0.18, 0.22, 0.55)
+        layer('noise', frame(68), 0.39, 680, 14800, 0.41, 0.28, 0.52)
+        layer('tri', impact, 0.37, 1890, 83, 0.23)
+        break
+      case 'finish11': // Jolly: box snaps shut, two detuned carriers converge and drop.
+        for (const t of [10, 20]) {
+          layer('noise', frame(t), 0.065, 12800, 570, 0.29)
+          layer('sine', frame(t), 0.115, 1620, 1220, 0.19)
+        }
+        for (const hz of [189, 222])
+          layer('sine', frame(24), 40 / 60, hz, 806, 0.19, 0.53, 0.45)
+        layer('sine', frame(64), 23 / 60, 806, 58, 0.35, 0.012, 0.67)
+        layer('noise', frame(64), 0.43, 11300, 530, 0.34, 0.22, 0.67)
+        for (const hz of [702, 1678, 2784])
+          layer('sine', impact, 0.46, hz, hz * 0.74, 0.105, 0.002, 2.4)
+        break
+      case 'finish12': // G1: servo catches, side kick, joint retraction, aerial spin, landing.
+        for (const t of [15, 105]) {
+          layer('noise', frame(t), 0.082, 8100, 390, 0.34)
+          layer('tri', frame(t), 0.19, 218, 47, 0.4)
+        }
+        layer('saw', frame(19), 0.16, 119, 612, 0.16, 0.075, 0.54)
+        layer('noise', frame(29), 0.17, 15200, 1260, 0.37)
+        layer('sine', frame(29), 0.18, 236, 46, 0.36)
+        layer('saw', frame(44), 0.12, 560, 133, 0.15)
+        for (const t of [51, 65, 79]) {
+          layer('noise', frame(t), 0.27, 1620, 10200, 0.33, 0.113, 0.9)
+          layer('tri', frame(t), 0.21, 466, 97, 0.17, 0.075, 1.2)
+        }
+        for (const hz of [446, 1503, 2130])
+          layer('sine', impact, 0.28, hz, hz * 0.91, 0.1, 0.001, 2.3)
         break
     }
     layer('noise', impact, 0.46, 16900, 370, 0.45)

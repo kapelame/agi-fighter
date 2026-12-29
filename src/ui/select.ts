@@ -49,10 +49,21 @@ export const stages = ['硅谷算力中心', '北京五道口深夜实验室', '
 export const levels = ['简单', '普通', '地狱']
 export const modes = ['人机对战', '', '训练场', '角色图鉴', '联机对战']
 export const rivals = ['CPU', '', '陪练', '', '2P']
-// Portrait, partner and both labels form a single keyboard / touch target.
+// Keep the final row centered in the same area sampled by the portrait compositor.
 export const gridColumns = 5
+const rows = Math.ceil(fighters.length / gridColumns)
+const countIn = (row: number) => Math.min(gridColumns, fighters.length - row * gridColumns)
+const inset = (row: number) => (gridColumns - countIn(row)) / 2
+const column = (i: number) => (i % gridColumns) + inset(Math.floor(i / gridColumns))
 export const pickRect = (i: number) =>
-  [38 + (i % gridColumns) * 94, 104 + Math.floor(i / gridColumns) * 221, 86, 208] as const
+  [38 + column(i) * 94, 104 + Math.floor(i / gridColumns) * 147, 86, 135] as const
+export function nextPick(i: number, dx: number, dy: number) {
+  if (!dy) return (i + fighters.length + dx) % fighters.length
+  const row = (Math.floor(i / gridColumns) + dy + rows) % rows
+  // From an outside column land on the nearest actual card, never in the margin.
+  const offset = Math.round(column(i) - inset(row))
+  return row * gridColumns + Math.max(0, Math.min(countIn(row) - 1, offset))
+}
 export const stageX = (i: number) => 38 + i * 218
 export type Selection = {
   mode: number
@@ -183,6 +194,22 @@ function showStats(id: number) {
   })
 }
 const thumbs: HTMLCanvasElement[] = []
+const badges: HTMLCanvasElement[] = []
+// A direct nearest-neighbour crop loses most of the partner's face at 28 px.
+// Average the pixels once, then stamp the cached badge at its native resolution.
+function partnerBadge(id: number) {
+  if (badges[id]) return badges[id]
+  const face = document.createElement('canvas')
+  face.width = face.height = 224
+  drawSummonFace(face.getContext('2d')!, id, 0, 0, face.width)
+  const badge = document.createElement('canvas')
+  badge.width = badge.height = 28
+  const ctx = badge.getContext('2d')!
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(face, 0, 0, badge.width, badge.height)
+  badges[id] = badge
+  return badge
+}
 export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
   const { mode, id, step, first, level, stage } = s
   const archive = mode === 3
@@ -229,13 +256,14 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
     cut(x + 4, y + 4, w - 8, h - 8, 4)
     c.clip()
     lines(x + 4, y + 4, w - 8, 76, '#ffffff11')
-    drawFace(c, i, x + 2, y + 3, 82)
-    drawSummonFace(c, i, x + 4, y + 105, w - 8)
-    if (!active && !locked) rect(x + 4, y + 106, w - 8, 75, '#0a113c36')
-    rect(x + 4, y + 79, w - 8, 27, active ? rim : ink)
-    txt(f.short, x + w / 2, y + 92, 21, active ? ink : white, 'center', w - 12, false, active ? 1 : 0)
-    rect(x + 4, y + 181, w - 8, 23, ink)
-    txt(partner.model, x + w / 2, y + 192, 18, partner.color, 'center', w - 12)
+    drawFace(c, i, x + 2, y + 5, 79)
+    box(x + 48, y + 51, 36, 36, ink, 5)
+    box(x + 50, y + 53, 32, 32, partner.color, 4)
+    c.drawImage(partnerBadge(i), x + 52, y + 55)
+    rect(x + 4, y + 84, w - 8, 25, active ? rim : ink)
+    txt(f.short, x + w / 2, y + 96, 21, active ? ink : white, 'center', w - 12, false, active ? 1 : 0)
+    rect(x + 4, y + 109, w - 8, 22, ink)
+    txt(partner.model, x + w / 2, y + 120, 18, partner.color, 'center', w - 12)
     c.restore()
     if (locked || (active && !archive)) {
       const badge = locked ? (net && !step ? '2P' : '1P') : player

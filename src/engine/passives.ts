@@ -77,8 +77,21 @@ const bits: Record<Normal, number> = { lp: 1, hp: 2, lk: 4, hk: 8 }
 
 // Only personal, unblocked hits on an enemy fighter qualify. Never call
 // strike() recursively: even a powered-up light button stays a light hit.
-function bonus(p: Player, a: Strike, hooks: PassiveHooks): number {
-  if (!a.input) return 0
+function bonus(p: Player, q: Player, a: Strike, hooks: PassiveHooks): number {
+  if (!a.input || a.partner || p.model) return 0
+  if (p.id === 10 && ready(p)) {
+    if (a.basic) p.passiveWindow = passiveWindowFrames(p.id)
+    else if (p.passiveWindow) {
+      hooks.add(p, 10)
+      trigger(p, hooks, p.jam ? '合并 +5' : '合并 +10')
+    }
+  }
+  // Sample before the defender earns meter for taking this hit.
+  if (p.id === 11 && a.basic && q.meter >= 60 && ready(p)) {
+    hooks.add(q, -8)
+    hooks.add(p, 8)
+    trigger(p, hooks, '偷取 8')
+  }
   if (p.id === 9 && ready(p)) {
     if (!p.passiveWindow) p.passiveWindow = passiveWindowFrames(p.id)
     if (++p.passiveCount === passives[9].goal) {
@@ -126,7 +139,11 @@ function bonus(p: Player, a: Strike, hooks: PassiveHooks): number {
 }
 
 export function passiveDamage(p: Player, q: Player, a: Strike, base: number, hooks: PassiveHooks) {
-  const damage = base + bonus(p, a, hooks)
+  const damage = base + bonus(p, q, a, hooks)
+  if (q.id === 12 && a.launch > 0 && ready(q)) {
+    trigger(q, hooks, '减伤 30%')
+    return Math.max(1, Math.round(damage * 0.7))
+  }
   if (q.id === 1 && q.passiveActive && !a.bypass) {
     q.passiveActive = 0
     hooks.cue(q, '减伤 40%')

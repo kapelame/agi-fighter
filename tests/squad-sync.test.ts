@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checksum, decode, heldMask, mask, maxMask } from '../src/net/rules.ts'
+import { checksum, decode, heldMask, mask, maxMask, rulesVersion } from '../src/net/rules.ts'
 import { SquadSync } from '../src/net/squad-sync.ts'
 import { fighters } from '../src/data/fighters.ts'
 import { activePair } from '../src/ui/active-pair.ts'
@@ -58,6 +58,40 @@ function room(occupied = seats, picks = [0, 8, 4, 1]) {
   return { clients, cues, errors, out, finished, sync, cycle }
 }
 
+test('Digit boundaries distinguish different lineups before the first simulated frame', () => {
+  // Both used to produce "10102" when serialized without separators.
+  const first = room(seats, [1, 0, 10, 2])
+  const other = room(seats, [10, 1, 0, 2])
+  first.clients[0].receive(1, other.out[1])
+  assert.match(first.errors[0], /阵容/)
+  assert.equal(first.clients[0].played, 0)
+})
+
+test('Late summons retain their owners with identical two-digit picks and CPU stand-ins', () => {
+  for (const { id } of fighters.slice(10)) {
+    for (const occupied of [seats, [0, 1]]) {
+      const { clients, errors, sync, out } = room(occupied, [id, id, id, id])
+      for (const c of clients) {
+        c.battle.state = 'fight'
+        c.battle.roster[0].meter = 100
+      }
+      for (let t = 0; t < 186; t++) {
+        for (const c of clients) c.step(() => (c.seat === 0 && !t ? [new Set(['summon']), new Set()] : idle()))
+        if (t >= 15) sync()
+      }
+      assert.deepEqual(errors, [])
+      for (const c of clients) {
+        const [owner, mirror] = c.battle.roster
+        assert.equal(owner.ally?.id, id)
+        assert.equal(mirror.ally, undefined)
+        assert.ok(c.played >= 180)
+        assert.equal(checksum(c.battle), checksum(clients[0].battle))
+        assert.deepEqual(JSON.parse(out[c.seat]).checks, JSON.parse(out[0]).checks)
+      }
+    }
+  }
+})
+
 test('The tenth fighter works in human and CPU slots, with old clients and invalid lineups rejected', () => {
   for (const occupied of [seats, [0, 1]]) {
     const { clients, errors, out, sync } = room(occupied, [9, 0, 4, 9])
@@ -73,7 +107,7 @@ test('The tenth fighter works in human and CPU slots, with old clients and inval
       assert.equal(checksum(c.battle), checksum(clients[0].battle))
     }
     const stale = JSON.parse(out[1])
-    stale.rules = stale.rules.replace(/^s\d+\//, 's18/')
+    stale.rules = stale.rules.replace(/^s\d+\//, 's' + (rulesVersion - 1) + '/')
     clients[0].receive(1, JSON.stringify(stale))
     assert.match(errors[0], /版本/)
   }
@@ -426,7 +460,7 @@ test('Four seats can sprint, brake to guard, and release independently through a
 })
 
 test('Full 17-bit inputs fit the 2v2 relay budget, with movement, defense and charge hold retained in prediction', () => {
-  const { out } = room()
+  const { out } = room(seats, seats.map(() => fighters.length - 1))
   const continuous = ['left', 'right', 'north', 'south', 'run', 'guard', 'down', 'b']
   const all = [...continuous, 'lp', 'hp', 'lk', 'hk', 'a', 'c', 'd', 'summon', 'up']
   const bits = mask(new Set(all))

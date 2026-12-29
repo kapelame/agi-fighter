@@ -92,7 +92,14 @@ export class SquadSync {
     this.seat = seat
     if (!humans[seat] || humans.length !== 4 || !validLineup(ids) || humans.filter(Boolean).length < 2)
       throw new Error('A squad requires a local player, at least one peer and four fighter slots')
-    const rules = 's' + rulesVersion + '/' + stage + '/' + ids.join('') + '/' + humans.map(Number).join('') + '/' + (config.positions ?? [0, 1, 2, 3]).join('')
+    // Fighter IDs can span multiple digits. Seats and occupancy remain single digits.
+    const rules = [
+      's' + rulesVersion,
+      stage,
+      ids.join(','),
+      humans.map(Number).join(''),
+      (config.positions ?? [0, 1, 2, 3]).join(''),
+    ].join('/')
     this.streams = humans.map((human) =>
       human ? { game, rules, start: 0, keys: [], played: 0, checks: [] } : undefined,
     )

@@ -65,6 +65,18 @@ test('matchup, mirror, and 2v2 duo victory quotes resolve deterministically and 
   assert.ok(victoryQuote([0, 6], [1, 2]).length > 0)
 })
 
+test('Every new duo has its own line regardless of the winning seats', () => {
+  const lines = new Set<string>()
+  for (const [a, b] of [[10, 11], [10, 12], [11, 12]]) {
+    const quote = victoryQuote([a, b], [1, 2])
+    assert.ok(quote)
+    assert.equal(quote, duoWinQuotes[a + '+' + b])
+    assert.equal(quote, victoryQuote([b, a], [2, 1]))
+    lines.add(quote)
+  }
+  assert.equal(lines.size, 3)
+})
+
 test('skill, summon, and partner descriptions stay within HUD rendering budgets', () => {
   for (const f of fighters) {
     assert.ok(visualWidth(f.role) <= 6, `${f.name} role fits header`)

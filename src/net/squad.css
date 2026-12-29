@@ -129,7 +129,7 @@
 #squad #team-msg { color: #ff9994; font-size: 0.9em }
 #squad #team-msg:empty { display: none }
 #squad #team-msg.team-ok, #squad .team-slot em.team-ok { color: #78ffcb }
-#squad.team-room { width: min(calc(.96 * var(--clear-w)), 834px); container-type: inline-size }
+#squad.team-room { width: min(calc(.96 * var(--clear-w)), 1000px); container-type: inline-size }
 #squad .team-invite {
   background: #08112f;
   border-block: 1px solid #4f78d8;
@@ -203,7 +203,7 @@
   box-shadow: none;
 }
 #squad .team-fighters button {
-  font-size: clamp(12px, calc(1.7 * var(--view-x)), 16px);
+  font-size: clamp(11px, calc(1.92cqi - 3.2px), 16px);
   padding: 0 0 0.18em;
   background: linear-gradient(#273f77,#101734);
 }
@@ -228,15 +228,6 @@
   #squad .team-slot em { font-size: 12px }
   #squad .team-lineup { column-gap: 5px }
   #squad .team-invite { font-size: 14px; gap: 0.46em; padding-left: 0.3em }
-  #squad .team-fighters { grid-template-columns: repeat(5,minmax(0,1fr)) }
-  #squad .team-fighters button {
-    display: flex;
-    justify-content: center;
-    gap: 0.28em;
-    padding: 0;
-    font-size: 13px;
-  }
-  #squad .team-fighters canvas { width: min(41%,calc(6.4 * var(--view-y))); height: auto }
   #squad .team-stages button { font-size: 12px; padding-block: 0.55em }
   #squad #team-status { font-size: 14px }
 }
@@ -244,9 +235,6 @@
   #squad .team-slot em { position: absolute; top: 3px; right: 3px }
   #squad .team-stages span:first-child { display: none }
   #squad .team-stages span + span { display: inline }
-  #squad .team-fighters canvas { width: min(36%, calc(6.4 * var(--view-y))) }
-  #squad .team-fighters button { font-size: clamp(12px, calc(3.56 * var(--view-x)), 14px); gap: 1px }
-  #squad .team-fighters { gap: 3px }
   #squad #team-start { font-size: 17px }
   #squad .team-slot canvas { width: min(41px, calc(11 * var(--view-x))) }
   #squad .team-slot span { flex: 1 }
@@ -272,22 +260,15 @@
   #squad .team-slot small, #squad .team-slot strong { font-size: 13px }
   #squad .team-lineup { row-gap: 3px }
   #squad .team-lineup > b { font-size: 12px }
-  #squad .team-fighters { grid-template-columns: repeat(var(--roster),minmax(0,1fr)) }
-  #squad .team-fighters button { display: grid; font-size: 12px; gap: 0; padding: 0 }
+  #squad .team-fighters button { padding: 0; font-size: 12px }
   #squad .team-fighters canvas { width: min(100%, calc(10 * var(--view-y))) }
   #squad .team-stages button { padding-block: 0.34em }
   #squad footer button { min-height: 32px; padding: 0.25em }
   #squad #team-close { width: 30px; min-height: 30px; font-size: 20px }
   #squad .team-go { min-height: 2em }
-  @container (max-width: 590px) {
-    #squad .team-fighters { gap: 3px; grid-template-columns: repeat(5, minmax(0, 1fr)) }
-    #squad .team-fighters button { display: flex; justify-content: center; gap: 3px; min-height: 30px }
-    #squad .team-fighters canvas { width: min(30%, 26px) }
-  }
   @container (max-width: 520px) {
     #squad .team-invite > span { display: none }
     #squad.team-room section { grid-template-columns: auto 1fr }
-    #squad .team-fighters button { font-size: 11px; letter-spacing: -0.4px }
   }
   @container (max-width: 410px) {
     #squad.team-room section { --space: 2px }
@@ -300,5 +281,19 @@
   #squad.team-room { --space: 2px }
   #squad .team-slot canvas { width: 32px }
   #squad .team-lineup { row-gap: 2px }
-  #squad .team-fighters canvas { width: min(26px, 30%) }
+}
+/* Fit two rows under the seat controls on small phones, including rotated ones. */
+@container (max-width: 762px) {
+  #squad .team-fighters { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center }
+  #squad .team-fighters button {
+    flex: 0 0 calc((100% - 18px) / 7);
+    display: flex;
+    justify-content: center;
+    gap: 2px;
+    padding: 0;
+    min-height: 30px;
+    font-size: clamp(11px, 2cqi, 14px);
+    letter-spacing: -0.4px;
+  }
+  #squad .team-fighters canvas { width: min(30%, 29px) }
 }

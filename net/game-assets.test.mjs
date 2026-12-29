@@ -5,8 +5,10 @@ import { gameMediaFiles } from './game-assets.mjs'
 const tag = (id, i) => '<img id="' + id + '" alt="" hidden src="./media/' + i.toString(16).padStart(64, '0') + '.webp">'
 const current = ['keyart', 'cuts-atlas', 'victory-atlas', 'pair9-atlas']
 for (const family of ['f', 'm', 'r', 's', 'e']) {
-  for (let i = 0; i < ('fmr'.includes(family) ? 10 : 4); i++) current.push(family + i + '-atlas')
+  for (let i = 0; i < ('fmr'.includes(family) ? 13 : family === 's' ? 5 : 4); i++)
+    current.push(family + i + '-atlas')
 }
+for (const id of [10, 11, 12]) current.push('e' + id + '-atlas', 'pair' + id + '-atlas')
 const html = current.map(tag).join('')
 
 test('The current build includes every fighter, companion and effect layer', () => {

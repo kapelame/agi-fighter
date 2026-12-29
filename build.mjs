@@ -1,3 +1,4 @@
+import { atlasNames } from './net/game-assets.mjs'
 import { gameMount } from './net/mount.mjs'
 import { build } from 'esbuild'
 import { readFileSync, writeFileSync, existsSync, mkdirSync, cpSync } from 'node:fs'
@@ -43,22 +44,7 @@ async function compile() {
         .join('\n'),
     )
     .replace('<!-- ATLAS -->', () =>
-      [
-        ...Array.from({ length: 10 }, (_, i) => 'f' + i),
-        ...Array.from({ length: 10 }, (_, i) => 'm' + i),
-        ...Array.from({ length: 10 }, (_, i) => 'r' + i),
-        's0',
-        's1',
-        's2',
-        's3',
-        'e0',
-        'e1',
-        'e2',
-        'e3',
-        'pair9',
-        'cuts',
-        'victory',
-      ]
+      atlasNames
         .map(
           (name) =>
             '<img id="' +

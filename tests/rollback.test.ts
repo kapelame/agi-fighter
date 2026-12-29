@@ -92,6 +92,9 @@ const distance = [
   [130, 370],
   [125, 485],
   [210, 420],
+  [420, 130],
+  [290, 410],
+  [370, 135],
 ]
 for (const f of fighters) {
   test('Rewind all four specials and assist for ' + f.short, () => {

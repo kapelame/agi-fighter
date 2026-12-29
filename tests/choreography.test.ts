@@ -3,9 +3,12 @@ import assert from 'node:assert/strict'
 import { samplePose, strikeWeight } from '../src/art/choreography.ts'
 import { fighters, type Normal } from '../src/data/fighters.ts'
 import { Battle } from '../src/engine/battle.ts'
+import { labelZone, patchZone } from '../src/engine/zones.ts'
 
 function match(id: number, distance = 135) {
-  const battle = new Battle([id, (id + 1) % fighters.length], 'training')
+  // Keep the target constant: a neighbour's defensive passive can alter
+  // launch damage without changing the fighter's timing or animation.
+  const battle = new Battle([id, 0], 'training')
   const [p, q] = battle.players
   p.x = 500
   q.x = p.x + distance
@@ -44,14 +47,14 @@ test('Every basic moves on key-down, contacts on the first active tick and pause
   }
 })
 
-test('All 40 specials have valid animation tracks from input to recovery, with distinct tracks per fighter', () => {
+test('All specials have valid animation tracks from input to recovery, with distinct tracks per fighter', () => {
   for (const { id, specials } of fighters) {
     const paths = new Set<string>()
     for (const skill of specials) {
       const poses: number[] = []
       for (let t = 0; t < skill.startup + skill.active + skill.recovery; t++) {
-        const { cel, dx, dy } = samplePose(id, skill.pose, t, 0, { skill, attack: skill, moveAge: t })
-        assert(cel >= 0 && cel < 28 && Number.isFinite(dx + dy), skill.name)
+        const { cel, dx, dy, tilt } = samplePose(id, skill.pose, t, 0, { skill, attack: skill, moveAge: t })
+        assert(cel >= 0 && cel < 28 && Number.isFinite(dx + dy + tilt), skill.name)
         if (poses.at(-1) !== cel) poses.push(cel)
       }
       assert(poses.length >= 3, skill.name)
@@ -61,6 +64,32 @@ test('All 40 specials have valid animation tracks from input to recovery, with d
   }
 })
 
+test('PR volleys, the camera frame and the motor kick use the matching release poses', () => {
+  function track(id: number, slot: number) {
+    const skill = fighters[id].specials[slot]
+    return (tick: number) => samplePose(id, skill.pose, 0, 0, {
+      skill, attack: skill, moveAge: skill.startup + tick,
+    })
+  }
+  const merge = track(10, 0)
+  assert.deepEqual([0, 9, 18].map(t => merge(t).cel), [4, 5, 10])
+  for (const t of [0, 9, 18]) assert(merge(t).dx > merge(t - 1).dx)
+  assert.equal(track(10, 1)(0).cel, 27)
+  assert.equal(track(10, 3)(patchZone.first).cel, 5)
+  assert.equal(track(11, 0)(0).cel, 26)
+  assert.equal(track(11, 0)(labelZone.first).cel, 22)
+
+  const kick = track(12, 1)
+  const { active, recovery } = fighters[12].specials[1]
+  assert.equal(kick(0).cel, 27)
+  assert.equal(Math.abs(kick(0).tilt), 0)
+  assert.equal(kick(active - 1).cel, 27)
+  const turn = Array.from({ length: recovery }, (_, t) => kick(active + t))
+  assert(turn.some(({ cel, tilt }) => cel === 2 && Math.cos(tilt) < -0.95))
+  assert.equal(turn.at(-1)!.tilt, 0)
+  assert.equal(turn.at(-1)!.dy, 0)
+})
+
 test('Actual damage follows the drawn striking limb even on camera cuts and full RL + Pro speed', () => {
   for (const [id, key, expected] of [
     [4, 'a', [6, 7, 25]],
@@ -68,9 +97,13 @@ test('Actual damage follows the drawn striking limb even on camera cuts and full
     [6, 'a', [22, 25]],
     [6, 'd', [22, 25, 5]],
     [8, 'd', [27, 4, 5, 4, 5, 22]],
+    [10, 'b', [27]],
+    [10, 'd', [5]],
+    [11, 'a', [22]],
+    [12, 'b', [27]],
   ] as const) {
     const { q, p, frame, step } = match(id)
-    if (key === 'd') {
+    if (key === 'd' || id === 11) {
       p.haste = 200
       p.pro = 200
       if (id === 8) p.reward = 3

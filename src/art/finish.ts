@@ -53,7 +53,9 @@ export function frameStrike(age: number, x: number, y: number, dir: number, id: 
   const travel = pan * pan * (3 - 2 * pan)
   const fall = id === 9 ? 0 : ease((age - finishImpact) / 30)
   const aimX = 640 + dir * (235 + 102 * fall)
-  const aimY = id === 9 ? 336 - feedLift(age - finishImpact) : 336 + 136 * fall
+  const rise = id === 9 ? feedLift(age - finishImpact)
+    : id === 10 ? 203 * Math.sin(unit((age - finishImpact) / 27) * Math.PI) : 0
+  const aimY = 336 + 136 * fall - rise
   const high = Math.max(0, 218 - at.y)
   c.translate(
     Math.round((aimX - at.x) * travel / view.a),
@@ -66,7 +68,7 @@ function subtitle(p: Player, opponent: number, age: number) {
   const { color } = strikes[p.id]
   const { call, reply } = dialogue(p.id, opponent)
   const second = age >= finishReply
-  const speaker = second ? summons[p.id].model : p.data.name
+  const speaker = second ? (p.id >= 10 ? summons[p.id].name : summons[p.id].model) : p.data.name
   const line = second ? reply : call
   const width = Math.min(820, line.length * 42)
   const start = Math.round((1280 - width - 237) / 2)
@@ -112,14 +114,18 @@ export function drawStrike(p: Player, opponent: number, age: number, x: number, 
     c.save()
     c.globalAlpha = unit(elapsed / 12) * (p.id === 9 ? 1 : unit((24 - after) / 14))
     if (p.id === 8 || p.id === 4 || p.id === 3) c.scale(dir, 1)
-    fx.draw(t, dir === 1 ? x : 1280 - x, dir, after)
+    fx.draw(t, dir === 1 ? x : 1280 - x, dir, after, elapsed)
     c.restore()
     c.save()
     c.scale(dir, 1)
     // Keep the actor's feet on the same plane when the opponent drops.
     followUp(p.id, age, 536 - y)
     c.restore()
-    if (after >= 0) burst(after, fx.color)
+    if (after >= 0) {
+      // Keep the rising fist, KO confidence display and G1's kicking foot visible.
+      if (p.id >= 10) c.scale(0.59, 0.59)
+      burst(after, fx.color)
+    }
   }
   c.restore()
 

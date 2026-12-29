@@ -22,6 +22,9 @@ const lights: [string, string, number, number, number][] = [
   ['#ffe277', '#da3a13', 245, 211, -15],
   ['#ffc253', '#c23915', 126, 263, -7],
   ['#56e4ff', '#1747af', 216, 94, -20],
+  ['#69ff9b', '#213d69', 237, 105, -18],
+  ['#b6a9ff', '#4630a3', 272, 95, -33],
+  ['#4de6ff', '#1158a8', 206, 266, -7],
 ]
 
 function slash(x: number, y: number, w: number, h: number, slant: number, color: string) {
@@ -177,6 +180,38 @@ function accent(id: number, age: number) {
         c.globalAlpha = 1
       }
       break
+    case 10: // Steam curls up from the split potato.
+      for (let j = 0; j < 3; j++) {
+        const u = (beat - j * 11) / 46
+        if (u < 0 || u > 1) continue
+        for (let i = 0; i < 6; i++) {
+          c.globalAlpha = (1 - u) * (1 - i / 7)
+          const a = Math.round(4 * Math.sin(u * 9 + j * 3 - i / 2))
+          rect(243 + j * 12 + a, 195 - 71 * u + 4 * i, 4, 4, '#fff2cc')
+        }
+      }
+      c.globalAlpha = 1
+      break
+    case 11: // Scan the hovering annotation once, then confirm it.
+      if (beat < 40) {
+        const scanY = y - 24 + Math.round(48 * beat / 40)
+        rect(x - 24, scanY - 2, 48, 5, '#ff34598a')
+        rect(x - 25, scanY, 50, 1, white)
+      }
+      break
+    case 12: // The watch emits a second pulse as G1 acknowledges the tap.
+      for (const delay of [12, 24]) {
+        const u = (beat - delay) / 32
+        if (u < 0 || u > 1) continue
+        c.globalAlpha = 1 - u
+        c.beginPath()
+        c.arc(x, y, 8 + 39 * u, 0, 2 * Math.PI)
+        c.strokeStyle = light
+        c.lineWidth = 2
+        c.stroke()
+      }
+      c.globalAlpha = 1
+      break
   }
   glint(x, y, peak * 15, light)
 }
@@ -199,7 +234,7 @@ function portrait(id: number, x: number, team: boolean, age: number, still: bool
     c.lineTo(-200, 720)
     c.clip()
   }
-  if (id === 9) c.drawImage(sprite('pair9', 0), left, top, size, size)
+  if (id >= 9) c.drawImage(sprite('pair' + id, 0), left, top, size, size)
   else c.drawImage(portraits, (id % 3) * cell, Math.floor(id / 3) * cell, cell, cell, left, top, size, size)
   c.restore()
   if (age < 24) {
@@ -303,7 +338,10 @@ function details(win: Victory, age: number) {
   if (win.preview) {
     txt(win.practice ? '训练场' : '胜利预览', 687, 300, 22, color)
     txt('对阵  ' + fighters[win.rival].short, 948, 300, 22, '#c8d8ff', 'center')
-    if (!win.practice) en('0' + (win.lead + 1) + ' / 09', 1204, 300, 15, white, 'right')
+    if (!win.practice) {
+      const index = String(win.lead + 1).padStart(2, '0')
+      en(index + ' / ' + fighters.length, 1204, 300, 15, white, 'right')
+    }
   } else {
     en(win.score, 688, 301, 21, yellow)
     rect(815, 294, 156, 12, '#394674')

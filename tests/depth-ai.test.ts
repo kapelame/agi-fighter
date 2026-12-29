@@ -43,6 +43,36 @@ test('All CPU levels approach diagonally at range, then correct depth before att
   }
 })
 
+test('CPU can use all four specials of Lauren, Alexandr and Xingxing from either side', () => {
+  // Give the AI a suitable opening and only one ready slot. A zero weight
+  // or an unreachable move would make it skip an otherwise legal input.
+  for (const [id, distances] of [
+    [10, [420, 160, 190, 420]],
+    [11, [420, 420, 180, 420]],
+    [12, [420, 150, 270, 420]],
+  ] as const) {
+    for (const [slot, distance] of distances.entries()) {
+      for (const side of [-1, 1]) {
+        const { battle, p, q } = setup(id)
+        p.x = 640 - side * distance / 2
+        q.x = 640 + side * distance / 2
+        const skill = p.data.specials[slot]
+        if (skill.technique === 'reviewGate') p.slow = 90
+        p.meter = skill.cost
+        p.cooldowns.fill(90)
+        p.cooldowns[slot] = 0
+        const cpu = new CPU(2, () => 0.2)
+        battle.step([cpu.act(p, q, []), new Set()])
+        assert.equal(p.skill, skill, skill.name)
+        for (let t = 0; t < 85; t++) battle.step([new Set(), new Set()])
+        if (skill.technique === 'reviewGate') assert(!p.slow && p.resolveBuff > 0)
+        else if (skill.technique === 'delegate') assert(p.delegate > 0)
+        else assert(q.hp < q.maxHp, skill.name + ' missed from side ' + side)
+      }
+    }
+  }
+})
+
 test('Dodge toward open ground, stay clear until the wave passes, then line up again', () => {
   for (const edge of [-88, 88]) {
     const { battle, p, q } = setup()

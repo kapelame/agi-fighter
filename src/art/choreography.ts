@@ -1,5 +1,5 @@
 import type { Move, Special, Normal } from '../data/fighters.ts'
-import { decodeDelay } from '../engine/zones.ts'
+import { decodeDelay, labelZone, patchZone } from '../engine/zones.ts'
 import type { CommandDirection, DirectionMove } from '../engine/directions.ts'
 
 export type Motion = {
@@ -80,6 +80,18 @@ const specials: Record<Technique, Track> = {
   okr: [23, 21, 4, 22, 16, 8],
   boostFeed: [16, 26, 10, 26, 23, -5],
   seedance: [20, 26, 11, 27, 23, 10],
+  mergeRain: [20, 21, 4, 10, 23, 12],
+  prune: [14, 26, 27, 21, 14, 19],
+  reviewGate: [23, 13, 10, 13, 16, -5],
+  rollbackPatch: [20, 26, 27, 5, 23, 11],
+  labelBox: [20, 21, 26, 22, 23, 4],
+  poach: [18, 20, 22, 10, 23, 16],
+  delegate: [23, 26, 11, 26, 16, -7],
+  vmBurst: [14, 20, 27, 10, 23, 13],
+  go2: [18, 14, 10, 21, 17, 7],
+  flipKick: [26, 24, 27, 2, 14, 17],
+  servo: [20, 26, 3, 22, 23, 19],
+  g1Drive: [26, 11, 14, 8, 23, 12],
 }
 export const styleNames = [
   ['刺拳', '转腰重拳', '前踢', '转身侧踹'],
@@ -92,9 +104,12 @@ export const styleNames = [
   ['冲拳', '弓步推掌', '低踢', '白鹤亮翅'],
   ['快拳', '腾空冲拳', '前踢', '腾空飞踹'],
   ['点按拳', '推流重拳', '下滑扫腿', '上划高踢'],
+  ['连敲拳', '合并重拳', '截流踢', '回滚鞭腿'],
+  ['点选拳', '定框直拳', '划线扫腿', '上界高踢'],
+  ['脉冲拳', '扭矩冲拳', '低位扫踢', '电驱侧踹'],
 ]
-const lowKicks = [6, 25, 25, 25, 6, 25, 6, 6, 6, 25]
-const highKicks = [25, 7, 7, 7, 25, 7, 25, 25, 25, 7]
+const lowKicks = [6, 25, 25, 25, 6, 25, 6, 6, 6, 25, 6, 25, 25]
+const highKicks = [25, 7, 7, 7, 25, 7, 25, 25, 25, 7, 7, 7, 7]
 
 // Each command has a separate anticipation, launch, strike, follow-through
 // and reset. The last two values describe weight on the lead foot and lean
@@ -154,7 +169,7 @@ function directionPose(id: number, m: DirectionMove, age: number) {
     if (sweeping && key === 'hk') {
       cel = lowKicks[id]
       tilt = cel === 25 ? (id === 2 || id === 5 ? 0.03 : 0.15) : -lean * (1 - t)
-    } else if (rising && id === 0) {
+    } else if (rising && (id === 0 || id === 11)) {
       cel = 27
       tilt = 0
     } else if (direction === 'forward' && key === 'hp' && id === 5) {
@@ -176,15 +191,15 @@ function directionPose(id: number, m: DirectionMove, age: number) {
 function normal(id: number, key: Normal, air: boolean, sequence = 1): Track {
   switch (key) {
     case 'lp':
-      return [air ? 2 : 23, 21, sequence % 2 === 0 && (id === 0 || id === 8) ? 5 : 4, 21, 23, 7]
+      return [air ? 2 : 23, 21, sequence % 2 === 0 && (id === 0 || id === 8 || id === 10) ? 5 : 4, 21, 23, 7]
     case 'hp':
       return [
         air ? 2 : 20,
-        [21, 23, 16, 21, 18, 26, 20, 26, 26, 21][id],
+        [21, 23, 16, 21, 18, 26, 20, 26, 26, 21, 21, 26, 19][id],
         22,
         23,
         16,
-        [14, 10, 16, 9, 13, 21, 8, 13, 19, 16][id],
+        [14, 10, 16, 9, 13, 21, 8, 13, 19, 16, 12, 17, 18][id],
       ]
     case 'lk':
       return [
@@ -237,11 +252,39 @@ function attackPose(id: number, motion: Motion) {
   }
   if (beat < 0) {
     const u = age / startup
-    const fire = [0.49, 0.63, 0.54, 0.74, 0.55, 0.44, 0.6, 0.42, 0.53, 0.57][id]
+    const fire = [0.49, 0.63, 0.54, 0.74, 0.55, 0.44, 0.6, 0.42, 0.53, 0.57, 0.42, 0.64, 0.57][id]
     const rock = u < fire ? -ease(u / fire) : 1.6 * ease((u - fire) / (1 - fire)) - 1
     const takeoff = !air && id === 8 && (hit === 22 || hit === 25)
     const lift = takeoff ? -(hit === 25 ? 50 : 31) * clamp((u - 0.54) / 0.46) ** 2 : 0
     return body(u < fire ? wind : launch, rock * Math.abs(rock > 0 ? travel : weight) * 0.62, lift)
+  }
+  // The second and third PRs leave the hand during nominal recovery.
+  if (tech === 'mergeRain') {
+    const volley = Math.floor(beat / 9)
+    const pulse = (beat % 9) / 9
+    if (volley >= 2) return body(carry, travel * (1 - ease(clamp((beat - 18) / 4))))
+    const cel = pulse < 0.4 ? (volley ? 5 : hit) : pulse < 0.7 ? 21 : 20
+    return body(cel, travel * Math.cos(Math.PI * pulse), 0, pulse)
+  }
+  // Mark the floor on release. Wind the shoulder back while the warning
+  // is live, and throw the follow-through only when the marked area fires.
+  if (tech === 'labelBox' || tech === 'rollbackPatch') {
+    const delay = tech === 'labelBox' ? labelZone.first : patchZone.first
+    const lead = delay - beat
+    if (lead > 5) return body(hit, travel - ease(beat / (delay - 5)) * 5)
+    if (lead > 0) return body(wind, -7 + 17 * ease(1 - lead / 5))
+    return body(carry, 17 + 4 * lead, 0, 0.4)
+  }
+  if (tech === 'flipKick') {
+    // The engine supplies the ballistic arc. Keep the extended leg in
+    // front until the last active frame, then tuck and roll at the apex.
+    if (beat < active) {
+      const u = beat / active
+      return body(hit, travel * (1 - u), 0, 0.3 + 0.4 * u, -0.36 * u * u)
+    }
+    const turn = (beat - active) / Math.max(1, recovery - 4)
+    if (turn >= 1) return body(motion.grounded ? recover : carry)
+    return body(carry, 0, -5, -1, -0.36 - (Math.PI * 2 - 0.36) * ease(turn))
   }
   const run = tech && series[tech]
   if (run && skill?.spacing && beat < active) {
@@ -275,7 +318,7 @@ function attackPose(id: number, motion: Motion) {
           : id === 0 && hit === 27
             ? -15
             : 0
-    const glide = tech === 'fold' || tech === 'shoulder' || tech === 'react'
+    const glide = tech === 'fold' || tech === 'shoulder' || tech === 'react' || tech === 'servo'
     return body(
       hit,
       travel * (1 + 0.18 * Math.sin(f * Math.PI)),
@@ -318,25 +361,25 @@ function sprintPose(id: number, stride: number) {
   const u = beat - i
   const flight = i % 2 ? Math.sin(u * Math.PI) : 0
   const push = i % 2 ? 0 : Math.sin(u * Math.PI)
-  const lift = [8, 5, 7, 6, 10, 5, 7, 9, 13, 9][id]
+  const lift = [8, 5, 7, 6, 10, 5, 7, 9, 13, 9, 10, 6, 12][id]
   const cel = [3, 19, 1, 17][i]
   // In contact, weight passes over a planted foot. The trailing toe
   // and leading heel recover this displacement on the airborne beats.
   const shift = (i % 2 ? u - 0.5 : 0.5 - u) * 22
   const dx = [-26, -19, 21, 2][i] + shift
-  const tilt = [0.47, 0.48, 0.43, 0.5, 0.49, 0.43, 0.45, 0.47, 0.42, 0.49][id]
+  const tilt = [0.47, 0.48, 0.43, 0.5, 0.49, 0.43, 0.45, 0.47, 0.42, 0.49, 0.45, 0.43, 0.5][id]
   return body(cel, dx, flight ? -lift * flight : 0, -1, i < 2 ? 0 : tilt + 0.05 * push)
 }
 
 export function samplePose(id: number, pose: string, frame: number, phase: number, motion?: Motion) {
   if (motion?.attack && pose === motion.attack.pose) return attackPose(id, motion)
-  const cycle = [39, 69, 70, 55, 47, 74, 63, 76, 31, 48][id]
+  const cycle = [39, 69, 70, 55, 47, 74, 63, 76, 31, 48, 37, 66, 45][id]
   const beat = (frame * Math.PI * 2) / cycle
   const sway = Math.sin(beat)
   const bounce = (1 - Math.cos(beat)) * 0.5
   switch (pose) {
     case 'walk': {
-      const stride = [5, 6, 6, 4, 5, 6, 5, 6, 4, 6][id]
+      const stride = [5, 6, 6, 4, 5, 6, 5, 6, 4, 6, 4, 6, 5][id]
       if (motion?.sprinting) return sprintPose(id, motion.stride ?? frame * 9)
       const t = motion?.stride !== undefined && !motion.model ? motion.stride / 36 : frame / stride
       const index = Math.floor(t) % 4
@@ -385,7 +428,7 @@ export function samplePose(id: number, pose: string, frame: number, phase: numbe
       if (motion?.landing) return body(motion.landing >= 3 ? 14 : 23)
       // Bounce on the balls of the feet, rock in a low stance, or wait
       // with an open palm. Keep planted fighters on the ground.
-      const breathing = [3, 1, 1, 2, 4, 1, 2, 2, 5, 3][id]
+      const breathing = [3, 1, 1, 2, 4, 1, 2, 2, 5, 3, 4, 1, 2][id]
       return body(16, sway * breathing, id === 0 ? -3 * bounce : id === 8 ? -10 * bounce : 0)
     }
   }

@@ -333,6 +333,127 @@ function swipeClip(t: number, _runway: number, dir: number, after: number) {
   }
 }
 
+// The newer effects run on the same 60 Hz clock as the partner's action.
+// Mirror the flight paths, never the text inside the moving displays.
+function merge(_t: number, _runway: number, dir: number, after: number, frame: number) {
+  const green = '#69ff9b'
+  const violet = '#d16bff'
+  for (let i = 0; i < 3; i++) {
+    const p = (frame - 23 - i * 13) / 17
+    if (p < 0 || p > 1) continue
+    const x = -dir * (1 - p) * (370 - i * 40)
+    const y = (1 - p) * (36 - 14 * i) + (i - 1) * p * 84
+    c.save()
+    c.translate(x, y)
+    // A green merge card leaves a staggered diff trail.
+    for (let k = 0; k < 5; k++) rect(0, k * 11 - 24, -dir * (124 + (k * 97) % 77), 5, '#4dffa096')
+    box(-69, -31, 138, 62, green)
+    box(-65, -27, 130, 54, ink)
+    en('PR', -23, 0, 24, white, 'center')
+    poly([9, 0, 16, -7, 26, 3, 45, -16, 52, -9, 26, 17], green)
+    c.restore()
+  }
+  const charge = out((frame - 65) / 21)
+  if (!charge) return
+  glow(0, 0, 230 * charge, violet)
+  const spread = out(after / 18)
+  for (const side of [-1, 1]) {
+    c.save()
+    c.rotate(dir * side * 0.79)
+    const x = -432 + 860 * unit((frame - (side > 0 ? 68 : 75)) / (side > 0 ? 19 : 12))
+    const h = 5 + 35 * (1 - spread)
+    poly([-582, 0, x - 200, -h, x, 0, x - 220, h], violet)
+    poly([-543, 0, x - 177, -h * 0.37, x, 0, x - 181, h * 0.37], white)
+    star(x - 15, 0, 12, white)
+    c.restore()
+  }
+  if (after >= 0) {
+    const badge = 88 * dir
+    box(badge - 107, -167, 214, 48, '#301555')
+    en('MERGED', badge, -143, 23, green, 'center')
+  }
+}
+
+function label(_t: number, _runway: number, dir: number, after: number, frame: number) {
+  const red = '#ff4f67'
+  const snap = out((frame - 10) / 10)
+  if (!snap) return
+  const size = Math.round(50 * (1 - snap) + 54 * out(after / 19))
+  const w = 170 + size, h = 151 + size
+  c.globalAlpha *= snap
+  c.strokeStyle = red
+  c.lineWidth = 4
+  c.strokeRect(-w, -h, w * 2, h * 2)
+  for (const x of [-w, w]) for (const y of [-h, h]) {
+    rect(x - 9, y - 9, 18, 18, red)
+    rect(x - 5, y - 5, 10, 10, white)
+  }
+  const left = dir > 0 ? w - 199 : -w
+  rect(left, -h - 45, 199, 45, red)
+  const confidence = Math.round(100 * unit((frame - 10) / 77))
+  en('KO ' + confidence + '%', left + 99, -h - 22, 22, ink, 'center')
+  const charge = out((frame - 24) / 36)
+  if (!charge) return
+  // Follow a ballistic arc from Jolly's paws to the centre of the box.
+  const p = unit((frame - 64) / 23)
+  const lift = out((frame - 49) / 15)
+  c.translate(-dir * (311 - 22 * lift) * (1 - p), (63 - 86 * lift) * (1 - p) - 580 * p * (1 - p))
+  c.scale(charge, charge)
+  glow(0, 0, 158, '#6f47ff')
+  for (let i = 0; i < 3; i++) {
+    const angle = frame * 0.09 + i * tau / 3
+    ring(82, 6, i === 1 ? white : '#8ceaff', angle, 1.88)
+    star(Math.cos(angle) * 82, Math.sin(angle) * 82, 10, white)
+  }
+  const orb = c.createRadialGradient(-20, -22, 0, 0, 0, 73)
+  orb.addColorStop(0, white)
+  orb.addColorStop(0.32, '#a1faff')
+  orb.addColorStop(0.75, '#754aff')
+  orb.addColorStop(1, '#f0abff')
+  c.fillStyle = orb
+  c.beginPath()
+  c.arc(0, 0, 70, 0, tau)
+  c.fill()
+  star(-24, -29, 18, white)
+}
+
+function torque(_t: number, _runway: number, dir: number, after: number, frame: number) {
+  const cyan = '#4de6ff'
+  // Dial winds up on the short kick; the outer teeth blow off on contact.
+  const charge = unit((frame - 14) / 65)
+  if (!charge) return
+  const release = out(after / 20)
+  const r = 149 + 115 * release
+  c.scale(dir, 1)
+  c.save()
+  c.rotate(frame * 0.048)
+  for (let i = 0; i < 36; i++) {
+    c.rotate(tau / 36)
+    rect(r - 4, -4, i % 3 ? 12 : 27, 7, i < 36 * charge ? cyan : '#6084be66')
+  }
+  ring(r - 12, 3, white, 0, tau * charge)
+  c.restore()
+  for (const impact of [29, 87]) {
+    const u = (frame - impact + 9) / 17
+    if (u < 0 || u > 1) continue
+    const sweep = Math.PI * (1.06 + out(u) * 1.03)
+    c.save()
+    c.translate(impact === 29 ? -224 : -173, 93)
+    for (let j = 0; j < 10; j++) {
+      const width = 3 + 34 * (1 - j / 10)
+      ring(195, width, j === 0 ? white : cyan, sweep - 0.19 * j, 0.19)
+    }
+    c.restore()
+  }
+  if (after >= 0) {
+    for (let i = 0; i < 22; i++) {
+      const x = release * (220 + (i * 83) % 300)
+      const y = (i % 2 ? -1 : 1) * release * ((i * 51) % 170)
+      rect(x - 145, y, 143, 3 + i % 6, i % 4 ? cyan : white)
+    }
+  }
+}
+
 export const strikes = [
   { name: '千亿清算', color: '#27ffb3', shade: '#006d6e', draw: funding },
   { name: '永久封号', color: '#ff8744', shade: '#a50923', draw: ban },
@@ -344,4 +465,7 @@ export const strikes = [
   { name: '极寒封盘', color: '#7bf7ff', shade: '#12739d', draw: glacier },
   { name: '超频电驱', color: '#ffae41', shade: '#db3915', draw: overdrive },
   { name: '划走，下一条', color: '#56e4ff', shade: '#603be2', draw: swipeClip },
+  { name: '合并并关闭', color: '#69ff9b', shade: '#622499', draw: merge },
+  { name: '标注为出局', color: '#b6a9ff', shade: '#4731ae', draw: label },
+  { name: '满扭矩侧踢', color: '#4de6ff', shade: '#13569c', draw: torque },
 ]

@@ -1,5 +1,5 @@
 import type { Effect, Player, Strike } from './battle.ts'
-import { citations, decodeDelay, seedanceZone, inZone, packetRain, veoDelay } from './zones.ts'
+import { citations, decodeDelay, seedanceZone, inZone, packetRain, patchZone, veoDelay } from './zones.ts'
 import type { Special } from '../data/fighters.ts'
 
 /** The same collision, input, counter and meter rules apply to all techniques.
@@ -47,6 +47,10 @@ export function occupied(p: Player, skill: Special) {
       return p.coffee > 0
     case 'mesh':
       return p.mesh > 0
+    case 'reviewGate':
+      return p.resolveBuff > 0
+    case 'delegate':
+      return p.delegate > 0
     case 'boostFeed':
       return p.feedBoost > 0
     default:
@@ -69,6 +73,50 @@ export function signature(s: Script) {
   const escaped = () => q.escapes !== capture
   const aligned = (z: number, radius: number) => Math.abs(q.z - z) <= radius
   switch (skill.technique) {
+    case 'reviewGate':
+    case 'delegate': {
+      const gate = skill.technique === 'reviewGate'
+      if (gate) {
+        p.slow = p.jam = p.fracture = 0
+        p.resolveBuff = 150
+      } else p.delegate = 180
+      const remaining = () => gate ? p.resolveBuff : p.delegate
+      const aura = fx(skill.technique, p.x, p.y, remaining())
+      aura.update = (e) => {
+        e.x = p.x
+        e.y = p.y
+        e.z = p.z
+        if (!remaining() || p.fallen) e.life = 0
+      }
+      break
+    }
+    case 'rollbackPatch': {
+      const { rx, rz, first } = patchZone
+      const x = clamp(origin + facing * clamp((q.x - origin) * facing, 0, reach))
+      const z = q.z
+      s.warn(x, z, rx, rz, first)
+      const cross = fx('rollbackPatch', x, FLOOR, first + 14, { z })
+      cross.update = (e) => {
+        if (e.age !== first || p.fallen) return
+        for (const foe of s.enemies()) {
+          if (foe.y >= FLOOR - 225 && inZone(foe, x, z, rx, rz)) hit({ ...a, dir: facing }, foe)
+        }
+      }
+      break
+    }
+    case 'vmBurst': {
+      for (const [i, offset] of [0, -24, 24].entries()) after(i * 9, () => {
+        if (p.fallen || !p.hp) return
+        const blast = shot('vmBurst', origin + 55 * facing, chest + offset, 18 * facing, 49, 54, 44,
+          { ...a, dir: facing, launch: i === 2 ? 9 : 0 })
+        blast.z = clamp(lane + offset, -88, 88)
+      })
+      break
+    }
+    case 'g1Drive':
+      shot('g1Drive', origin + 60 * facing, FLOOR - 48, facing * 18, 48, 78, 50,
+        { ...a, level: 'low', dir: facing })
+      break
     case 'boostFeed': {
       p.feedBoost = 180
       const e = fx('boostFeed', origin, p.y, p.feedBoost)

@@ -1,4 +1,5 @@
 import type { Player } from '../engine/battle'
+import { g1SpinTicks } from '../engine/zones'
 import { sprite, stamp } from './atlas'
 import { drawSummon } from './summons'
 
@@ -20,8 +21,12 @@ export const tones = [
   ['#7ce3ff', '#2555a2', '#ff544d'],
   ['#ff9432', '#f54d16', '#ffef6c'],
   ['#63e1ff', '#2268d6', '#f1fdff'],
+  ['#ff81d0', '#8031cf', '#fff3b7'],
+  ['#80ddff', '#6644dc', '#ffbfef'],
+  ['#48efff', '#1354b7', '#e9feff'],
 ]
-// Cloud, sunburst, four-point star, water, music, Z, waveform, yin-yang, hare, chat.
+// Cloud, sunburst, four-point star, water, music, Z, waveform, yin-yang,
+// hare, chat, heart, iridescent orb and G1's ring visor.
 const insignia = [
   ['...###...', '..#***#..', '.#*****#.', '#**#*#**#', '#**#*#**#', '.#######.'],
   ['.#..#..#.', '..#.#.#..', '#..***..#', '.##***##.', '#..***..#', '..#.#.#..', '.#..#..#.'],
@@ -53,6 +58,9 @@ const insignia = [
   ['..####...', '.######..', '###**###.', '###*####.', '##*****#.', '****#***.', '.**##**..', '..****...'],
   ['.#....#..', '.##..##..', '.##..##..', '..####...', '.##**##..', '#*#**#*#.', '#**##**#.', '.######..'],
   ['..#####..', '.#######.', '#########', '##*#*#*##', '#########', '.#######.', '..#####..', '..##.....'],
+  ['.###.###.', '#**######', '#*#######', '#########', '.#######.', '..#####..', '...###...', '....#....'],
+  ['...###...', '.##***##.', '.#**.**#.', '#**....*#', '#..***..#', '#*....**#', '.#**.**#.', '.##***##.', '...###...'],
+  ['..#####..', '.##...##.', '##.....##', '#.*****.#', '#.......#', '.#.....#.', '.##...##.', '..#####..'],
 ]
 export function mark(c: Ctx, id: number, x: number, y: number, size: number) {
   const rows = insignia[id]
@@ -86,7 +94,24 @@ const doubao = {
   heights: [1, 1, 0.83, 0.87, 0.78, 0.96, 0.84, 1.01, 0.72, 0.99, 0.97, 0.99],
   pivot: [0.48, 0.47, 0.57, 0.56, 0.48, 0.41, 0.45, 0.45, 0.3, 0.33, 0.47, 0.52],
 }
-const profile = (id: number) => id === 9 ? doubao : base
+// Match the planted foot on each sheet. Jolly's compact plush body sits
+// lower, while G1 balances its outstretched side kick on the rear foot.
+const profiles: Record<number, typeof base> = {
+  9: doubao,
+  10: {
+    heights: [1, 1, 0.87, 0.87, 0.75, 0.99, 0.82, 1.05, 0.72, 1, 0.98, 0.99],
+    pivot: [0.54, 0.53, 0.57, 0.54, 0.5, 0.51, 0.42, 0.52, 0.35, 0.39, 0.56, 0.5],
+  },
+  11: {
+    heights: [0.91, 0.92, 0.73, 0.84, 0.77, 0.92, 0.82, 1, 0.72, 0.96, 0.92, 0.91],
+    pivot: [0.48, 0.48, 0.54, 0.49, 0.49, 0.39, 0.38, 0.45, 0.32, 0.31, 0.47, 0.5],
+  },
+  12: {
+    heights: [1, 1, 0.84, 0.86, 0.76, 0.97, 0.8, 1.07, 0.71, 1, 0.96, 0.96],
+    pivot: [0.49, 0.48, 0.6, 0.52, 0.51, 0.42, 0.4, 0.45, 0.3, 0.19, 0.5, 0.48],
+  },
+}
+const profile = (id: number) => profiles[id] ?? base
 
 // Use the gameplay atlas and its foot pivots for the scripted follow-up.
 export function drawPartnerCel(c: Ctx, id: number, cel: number, x: number, y: number, h: number, dir: number) {
@@ -98,10 +123,22 @@ export function drawPartnerCel(c: Ctx, id: number, cel: number, x: number, y: nu
   stamp(c, sprite('r' + id, cel), 0, 0, h * heights[cel], pivot[cel])
   c.restore()
 }
-const windup = [0.48, 0.63, 0.38, 0.57, 0.5, 0.61, 0.39, 0.72, 0.32, 0.44]
-const stride = [6, 7, 5, 7, 6, 6, 5, 7, 4, 5]
+const windup = [0.48, 0.63, 0.38, 0.57, 0.5, 0.61, 0.39, 0.72, 0.32, 0.44, 0.36, 0.62, 0.72]
+const stride = [6, 7, 5, 7, 6, 6, 5, 7, 4, 5, 4, 6, 5]
+const bob = [3, 0, 2, 1, 2, 0, 2, 1, 4, 2, 3, 5, 0]
 const contactCel = { lp: 5, hp: 6, lk: 8, hk: 9, a: 6, b: 7, c: 10, d: 7 }
-const pose = (cel: number, dx = 0, dy = 0, slash = -1) => ({ cel, dx, dy, slash })
+const pose = (cel: number, dx = 0, dy = 0, slash = -1, turn = 0) => ({ cel, dx, dy, slash, turn })
+
+// The simulation moves G1's feet. Only rotate the tucked pose about its
+// centre here, so the two kicks and the airborne turn all pause on hitstop.
+function g1Entry(age: number) {
+  const { first, flip, second } = g1SpinTicks
+  if (age < first) return pose(4, -8 * sin(PI * age / first))
+  if (age >= flip && age < second) return pose(3, 0, 0, -1, -2 * PI * (age - flip) / (second - flip))
+  // The entry effect already supplies the two long arcs.
+  const u = clamp((age - (age < flip ? first : second)) / 9)
+  return pose(9, 30 - 17 * ease(u))
+}
 
 function sample(p: Player) {
   const m = p.attack,
@@ -149,11 +186,12 @@ function sample(p: Player) {
     case 'crouch':
       return pose(4)
     case 'cast':
+      if (p.id === 12 && !p.cast) return pose(9, 13, 0, clamp((p.phase - 0.85) * 4))
       return pose(4, -4)
     default: {
       if (p.landing > 2) return pose(4)
       const a = (2 * PI * f) / (stride[p.id] * 9)
-      return pose(0, 3 * sin(a), -[3, 0, 2, 1, 2, 0, 2, 1, 4, 2][p.id] * (1 - cos(a)))
+      return pose(0, 3 * sin(a), -bob[p.id] * (1 - cos(a)))
     }
   }
 }
@@ -172,6 +210,9 @@ const tips = [
     [127, 163],
     [120, 145],
     [101, 141],
+    [100, 144],
+    [119, 132],
+    [112, 163],
   ],
   [
     [159, 136],
@@ -184,6 +225,9 @@ const tips = [
     [134, 139],
     [134, 125],
     [145, 114],
+    [158, 119],
+    [178, 105],
+    [185, 128],
   ],
   [
     [61, 245],
@@ -196,6 +240,9 @@ const tips = [
     [95, 243],
     [88, 226],
     [75, 247],
+    [80, 259],
+    [81, 246],
+    [70, 265],
   ],
   [
     [130, 14],
@@ -208,6 +255,9 @@ const tips = [
     [150, 23],
     [114, 25],
     [158, 19],
+    [154, 19],
+    [166, 21],
+    [174, 20],
   ],
   [
     [148, 186],
@@ -220,6 +270,9 @@ const tips = [
     [150, 188],
     [143, 166],
     [137, 187],
+    [139, 190],
+    [147, 157],
+    [156, 204],
   ],
 ]
 // Quadratic arcs in local space. Parameter zero coincides with the leading
@@ -322,7 +375,9 @@ function dissolve(c: Ctx, p: Player, body: HTMLCanvasElement) {
 }
 
 export function drawModelFighter(c: Ctx, p: Player, x: number, y: number, h: number, t: number) {
-  if (p.pose === 'cast' && p.cast <= 16) {
+  const entry = p.id === 12 && p.partnerAge > 0 && p.partnerAge < g1SpinTicks.end && p.pose !== 'hit' && p.pose !== 'ko'
+  const torqueKick = p.id === 12 && p.pose === 'cast' && !p.cast && p.phase >= 0.85
+  if (p.pose === 'cast' && p.cast <= 16 && !entry && !torqueKick) {
     // Four frames of anticipation, then the model's own signature casting cel.
     const lift = 9 * sin((16 - p.cast) * PI / 16)
     drawSummon(c, p.id, x, y - lift, h, p.dir, 'cast', t)
@@ -332,20 +387,27 @@ export function drawModelFighter(c: Ctx, p: Player, x: number, y: number, h: num
     drawSummon(c, p.id, x, y, h, p.dir, 'win', t)
     return
   }
-  const { cel, dx, dy, slash: u } = sample(p)
+  const { cel, dx, dy, slash: u, turn } = entry ? g1Entry(p.partnerAge) : sample(p)
   const { heights, pivot } = profile(p.id)
   const body = sprite('r' + p.id, cel)
   const unit = h / 248
   c.save()
   c.translate(round(x), round(y))
   c.scale(p.dir * unit, unit)
+  if (torqueKick && !entry) c.translate(17, 0)
   c.imageSmoothingEnabled = false
   if (p.pose === 'ko') {
     dissolve(c, p, body)
     c.restore()
     return
   }
-  const dashMove = p.pose === 'dash'
+  if (turn) {
+    const centre = 124 * heights[cel]
+    c.translate(0, -centre)
+    c.rotate(turn)
+    c.translate(0, centre)
+  }
+  const dashMove = p.pose === 'dash' && cel === 2
   if (dashMove) dash(c, p, t)
   if (dashMove || (cel === 7 && u >= 0)) {
     c.save()
@@ -356,7 +418,7 @@ export function drawModelFighter(c: Ctx, p: Player, x: number, y: number, h: num
   }
   stamp(c, body, dx, dy, 248 * heights[cel], pivot[cel])
   if (u >= 0 && cel >= 5 && cel <= 9) slash(c, p, cel, u)
-  else if (p.pose === 'guard' || p.pose === 'lowguard') {
+  else if (cel === 10 && (p.pose === 'guard' || p.pose === 'lowguard')) {
     const [light, edge] = tones[p.id]
     c.save()
     c.globalAlpha *= p.guardstun ? 0.92 : 0.6
@@ -369,7 +431,7 @@ export function drawModelFighter(c: Ctx, p: Player, x: number, y: number, h: num
     }
     mark(c, p.id, 90, -98, 2)
     c.restore()
-  } else if (p.pose === 'idle') {
+  } else if (cel === 0 && p.pose === 'idle') {
     mark(c, p.id, -86 + 6 * sin(t * 0.069), -146 + 8 * cos(0.077 * t + p.id), 2)
   }
   c.restore()

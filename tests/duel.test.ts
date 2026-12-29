@@ -205,13 +205,16 @@ test('Rooms with older attack timing or network rules cannot start a mixed-versi
   }
 })
 
-test('The tenth fighter can lock in from either side and invalid IDs cannot enter a duel', () => {
-  for (const ids of [[9, 0], [0, 9], [9, 9]]) {
-    const { players, errors, sync, teams } = pair()
-    players.forEach((d, i) => d.pick(ids[i], 2, true))
-    sync()
-    assert.deepEqual(errors, [])
-    assert.deepEqual(teams, [ids.concat(2), ids.concat(2)])
+test('Every fighter can lock in on either side or mirror, and invalid IDs cannot enter a duel', () => {
+  for (const { id } of fighters) {
+    const rival = (id + 1) % fighters.length
+    for (const ids of [[id, rival], [rival, id], [id, id]]) {
+      const { players, errors, sync, teams } = pair()
+      players.forEach((d, i) => d.pick(ids[i], 2, true))
+      sync()
+      assert.deepEqual(errors, [])
+      assert.deepEqual(teams, [ids.concat(2), ids.concat(2)])
+    }
   }
   for (const change of [
     { pick: -1 }, { pick: 9.5 }, { pick: '9' }, { pick: fighters.length }, { mate: fighters.length },
@@ -224,9 +227,10 @@ test('The tenth fighter can lock in from either side and invalid IDs cannot ente
   }
 })
 
-test('A selected tenth CPU teammate survives invalid local picks', () => {
+test('Invalid local picks preserve the last roster entry chosen as a CPU teammate', () => {
+  const last = fighters.length - 1
   const { players: [host, guest], sync, errors } = pair()
-  host.team(true, 9)
+  host.team(true, last)
   host.team(false, fighters.length)
   host.pick(fighters.length, 0, true)
   assert.equal(host.me.ready, false)
@@ -234,7 +238,7 @@ test('A selected tenth CPU teammate survives invalid local picks', () => {
   guest.pick(2, 0, true)
   sync()
   assert.deepEqual(errors, [])
-  for (const d of [host, guest]) assert.equal(d.battle!.mates![0].id, 9)
+  for (const d of [host, guest]) assert.equal(d.battle!.mates![0].id, last)
 })
 
 test('Escape timers and health remain synchronized across a batched relay and direct link', () => {
@@ -290,6 +294,41 @@ test('Batched inputs restore a missed parry before showing KO, without replaying
     assert.equal(sounds[i].filter((s) => s === 'perfect').length, 1)
     assert.equal(d.battle!.finisher, undefined)
     assert(!sounds[i].some((s) => s === 'ko' || s.startsWith('finish')))
+  }
+  assert.deepEqual(errors, [])
+  assert.deepEqual(players[0].me.checks, players[1].me.checks)
+})
+
+test('A late guard undoes the predicted loss of both Muse buffs to Lauren’s slash', () => {
+  const { players, sync, errors } = pair()
+  players[0].pick(10, 0, true)
+  players[1].pick(11, 0, true)
+  sync()
+  for (const duel of players) {
+    const battle = duel.battle!
+    battle.state = 'fight'
+    const [lauren, wang] = battle.players
+    lauren.x = 560
+    wang.x = 700
+    wang.delegate = 180
+    wang.museShield = 300
+  }
+  for (let t = 0; t < 96; t++) {
+    players[0].step(() => [new Set(!t ? ['b'] : []), new Set()])
+    players[1].step(() => [new Set(t >= 8 && t < 20 ? ['guard'] : []), new Set()])
+    if (t === 15) {
+      const predicted = players[0].battle!.players[1]
+      assert.equal(predicted.delegate + predicted.museShield, 0)
+      assert.ok(predicted.fracture > 0)
+    }
+    if (t >= 15) sync()
+  }
+  for (const duel of players) {
+    const wang = duel.battle!.players[1]
+    assert.ok(wang.delegate > 0 && wang.museShield > 0)
+    assert.equal(wang.fracture, 0)
+    assert.equal(wang.hp, wang.maxHp)
+    assert.ok(duel.me.played >= 90)
   }
   assert.deepEqual(errors, [])
   assert.deepEqual(players[0].me.checks, players[1].me.checks)
@@ -623,6 +662,8 @@ test('Confirmed checks detect divergence in depth, cooldowns, status effects, pi
     (p: Player) => p.cooldowns[1]++,
     (p: Player) => (p.slow = 7),
     (p: Player) => (p.feedBoost = 180),
+    (p: Player) => (p.museShield = 300),
+    (p: Player) => (p.delegate = 180),
     (p: Player) => (p.fracture = 7),
     (p: Player) => (p.jam = 7),
     (p: Player) => (p.pilot = 1),

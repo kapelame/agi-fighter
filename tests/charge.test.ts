@@ -51,7 +51,7 @@ test('A jab interrupts every charged move before release, from either seat, with
       }
     }
   }
-  assert.equal(checked, 20)
+  assert.equal(checked, 26)
 })
 
 test('MoE has tap, partial and full power, auto-releases once and does not spend twice', () => {
@@ -88,13 +88,13 @@ test('Control immunity protects movement, but a hit still interrupts a charged c
   assert.equal(q.hp, q.maxHp)
 })
 
-test('Both self buffs have a six-second real-match cooldown and an unbuffed window', () => {
-  for (const id of [3, 7]) {
+test('Utility buffs expire before their real-match cooldowns and cannot be chained', () => {
+  for (const [id, cooldown] of [[3, 360], [7, 360], [10, 330], [11, 360]]) {
     const { p, step } = duel(id)
     step('c')
-    assert.equal(p.cooldowns[2], 360)
+    assert.equal(p.cooldowns[2], cooldown)
     for (let t = 0; t < 195; t++) step()
-    assert.equal(p.controlGuard + p.resolveBuff, 0)
+    assert.equal(p.controlGuard + p.resolveBuff + p.delegate, 0)
     step('c')
     assert.ok(p.cooldowns[2] > 0 && !p.move)
   }

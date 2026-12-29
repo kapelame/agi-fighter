@@ -23,6 +23,9 @@ const castOrigins = [
   [79, 118],
   [68, 124],
   [69, 106],
+  [77, 138],
+  [67, 133],
+  [78, 154],
 ]
 
 // z is already measured in screen pixels. The floor seal must use exactly
@@ -418,7 +421,74 @@ function waveform(c: Ctx, t: number) {
   }
 }
 
-const skills = [lightning, ward, twins, tide, moon, scan, shutter, mirror, beam, waveform]
+function pulse(c: Ctx, t: number, dx: number, dy: number) {
+  const [pink, purple, gold] = tones[10]
+  // Crossed laces close on the marked spot, then the heart bursts.
+  const travel = unit(1 - t / 6)
+  const x = dx * travel, y = dy * travel - 38 * sin(PI * travel)
+  halo(c, x, y, 60, pink)
+  if (t <= 6) {
+    for (const s of [-1, 1])
+      trace(c, [x + dx * 0.18, y + dy * 0.18 + s * 18, x, y], 8, purple, pink)
+    mark(c, 10, x, y, 5 + round(t / 2))
+    return
+  }
+  const radius = min(98, 40 + (t - 6) * 7)
+  for (const s of [-1, 1]) {
+    trace(c, [-radius, s * radius, radius, -s * radius], max(3, 22 - t), purple, pink)
+    star(c, s * radius, -radius, 8, gold)
+    for (let i = 0; i < 3; i++)
+      mark(c, 10, s * (23 + i * 29), 44 + 17 * sin(i * 4) - (t - 6) * (3 + i), 2)
+  }
+  if (t < 14) star(c, 0, 0, 4 * (14 - t), white)
+}
+
+function parallel(c: Ctx, t: number) {
+  const [blue, violet, pink] = tones[11]
+  // A reverse-running dial splits into two streams around the player.
+  const r = 42 + 27 * unit(t / 6)
+  ring(c, 0, 0, r, r, violet, 10)
+  ring(c, 0, 0, r, r, blue, 3)
+  for (let i = 0; i < 12; i++) {
+    const a = i * tau / 12
+    const k = i % 3 ? 4 : 8
+    pixel(c, cos(a) * r - k / 2, sin(a) * r - k / 2, k, k, white)
+  }
+  const angle = -t * 0.24
+  trace(c, [0, -r * 0.45, 0, 0, r * 0.75 * cos(angle), r * 0.75 * sin(angle)], 8, violet, white)
+  for (const s of [-1, 1]) {
+    const x = s * cos(angle) * r, y = s * sin(angle) * r
+    halo(c, x, y, 36, s > 0 ? pink : blue)
+    mark(c, 11, x, y, 3)
+  }
+}
+
+function torque(c: Ctx, t: number, dx: number, dy: number) {
+  const [cyan, navy, frost] = tones[12]
+  if (t < 14) {
+    const u = unit(t / 6)
+    for (const s of [-1, 0, 1]) {
+      const trail = []
+      for (let i = 0; i <= 8; i++) {
+        const v = i / 8 * u
+        trail.push(dx * (1 - v) - 14 * sin(PI * v), dy * (1 - v) + (1 - v) * s * 22 + 29 * sin(PI * v))
+      }
+      trace(c, trail, s ? 6 : 13, navy, s ? cyan : white)
+    }
+  }
+  if (t < 6) return
+  const r = 14 + 88 * unit((t - 6) / 16)
+  ring(c, 0, 0, r, r, navy, 8)
+  ring(c, 0, 0, r, r, cyan, 4)
+  for (let i = 0; i < 8; i++) {
+    const a = i * PI / 4 + t * 0.06
+    const h = r + (i % 2 ? 14 : 30)
+    trace(c, [r * cos(a), r * sin(a), h * cos(a), h * sin(a)], 7, navy, frost)
+  }
+  if (t < 17) star(c, 0, 0, 4 * (17 - t), white)
+}
+
+const skills = [lightning, ward, twins, tide, moon, scan, shutter, mirror, beam, waveform, pulse, parallel, torque]
 
 // Draw using the simulation clock only. Replaying a rollback must reproduce
 // both the warning and the strike on the same ticks as the collision checks.
@@ -467,12 +537,22 @@ export function drawPartnerFx(c: Ctx, b: Battle, front: boolean, aspect = 1) {
         c.scale(scale, scale)
         skills[id](c, t, ((handX - x) * e.dir) / scale, (handY - y) / scale)
         c.restore()
-        if (id === 9 && b.mates && t >= 6) {
+        if ((id === 9 || id === 11) && b.mates && t >= 6) {
           const mate = (caster.mate ? b.players : b.mates)[caster.index]
           if (!mate.fallen && mate.hp > 0) {
             c.translate(grid((mate.x - x) * e.dir), grid(mate.y + mate.z - chest - y))
             c.scale(scale * 0.75, scale * 0.75)
-            waveform(c, t)
+            if (id === 11) parallel(c, t)
+            else waveform(c, t)
+          }
+        } else if (id === 10 && e.phase) {
+          // A clean hit sends pink hearts back to Lauren. A block cannot heal.
+          for (let i = 0; i < 3; i++) {
+            const u = (t - 6 - i * 3) / 18
+            if (u < 0 || u > 1) continue
+            const dx = (caster.x - x) * e.dir * u
+            const dy = (caster.y + caster.z - chest - y) * u - 62 * sin(u * PI)
+            mark(c, 10, dx, dy, 3 - i * 0.5)
           }
         } else if (id === 0 && e.phase) {
           // Drain sparkles only fly back if the bolt actually stole meter.

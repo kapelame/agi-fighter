@@ -12,6 +12,48 @@ import { chargeLabel } from './charge'
 // Hand-drawn 12×12 glyphs. Each ability has its own compact name so the four
 // buttons remain in a stable reading order on a shared keyboard and on mobile.
 const glyphs = {
+  branch: [
+    '  xxx       ',
+    ' xwwwx      ',
+    ' xwxwx  xxx ',
+    ' xwwwx xwwwx',
+    '  xxx  xwxwx',
+    '   wx  xwwwx',
+    '   wx   xwx ',
+    '   xwwwwwx  ',
+    '  xxx       ',
+    ' xwwwx      ',
+    ' xwxwx      ',
+    '  xxx       ',
+  ],
+  frame: [
+    'wwww    wwww',
+    'w          w',
+    'w  xxxxxx  w',
+    'w  x    x  w',
+    '   x ww x   ',
+    '   x ww x   ',
+    '   x    x   ',
+    '   xxxxxx   ',
+    'w          w',
+    'w   xxxx   w',
+    'w          w',
+    'wwww    wwww',
+  ],
+  go2: [
+    '            ',
+    '          xx',
+    '  xxxxxxxwwx',
+    ' xwwwwwwwxxx',
+    ' xwwxxxxwx  ',
+    '  xx  xxxx  ',
+    ' xx x  x ww ',
+    'x   x xx  wx',
+    'xx   xx  xx ',
+    ' wx  wx x   ',
+    '  w  x      ',
+    '            ',
+  ],
   heart: [
     '            ',
     '  xxx  xxx  ',
@@ -242,6 +284,18 @@ export const skills: Record<Special['technique'], [string, keyof typeof glyphs]>
   okr: ['赛马', 'heart'],
   boostFeed: ['加热', 'bolt'],
   seedance: ['分镜斩', 'cards'],
+  mergeRain: ['PR 雨', 'branch'],
+  prune: ['删代码', 'sweep'],
+  reviewGate: ['门禁', 'guard'],
+  rollbackPatch: ['回滚斩', 'heart'],
+  labelBox: ['标注框', 'frame'],
+  poach: ['挖角', 'cards'],
+  delegate: ['接管', 'clock'],
+  vmBurst: ['三开', 'shot'],
+  go2: ['机器狗', 'go2'],
+  flipKick: ['空翻踢', 'sweep'],
+  servo: ['冲肩', 'fist'],
+  g1Drive: ['震地', 'wave'],
 }
 const icons = new Map<string, HTMLCanvasElement>()
 export function icon(shape: keyof typeof glyphs, slot: number) {
@@ -472,6 +526,8 @@ const countdown: Record<string, keyof StatusPlayer> = {
   算力吞噬: 'drain',
   双瞳同步: 'haste',
   流量加热: 'feedBoost',
+  后台接管: 'delegate',
+  助手护盾: 'museShield',
   带薪干饭: 'meal',
   代打中: 'follow',
   回放中: 'assist',
@@ -601,6 +657,7 @@ function passiveBadge(p: Player, right: boolean, y: number, compact = false) {
     fill = p.passiveWindow / passiveWindowFrames(p.id)
     if (p.id === 5) value = actionNames[Math.log2(p.passiveMemory)]
     else if (p.id === 6) value = p.passiveMemory === 1 ? '接腿' : '接拳'
+    else if (p.id === 10) value = '接技'
     else value = p.passiveCount + '/' + goal
   } else if (goal) {
     fill = p.passiveCount / goal

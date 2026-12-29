@@ -36,7 +36,11 @@ test('All ground normals hit at the new edge, miss one pixel beyond it, and work
     [188, 207, 243, 242],
     [180, 199, 240, 264],
     [209, 228, 239, 263],
+    [186, 205, 236, 241],
+    [203, 222, 256, 258],
+    [190, 209, 220, 265],
   ]
+  assert.equal(edges.length, fighters.length)
   const keys: Normal[] = ['lp', 'lk', 'hp', 'hk']
   for (const f of fighters)
     for (const [i, k] of keys.entries()) {
@@ -60,6 +64,24 @@ test('All ground normals hit at the new edge, miss one pixel beyond it, and work
           assert.equal(q.hp, q.data.hp - (extra ? 0 : damage), f.short + ' ' + k + ' ' + dir)
         }
     }
+})
+
+test('The servo shoulder can connect on its last step, but cannot reach one pixel farther or across lanes', () => {
+  for (const side of [0, 1] as const) {
+    const dir = side ? -1 : 1
+    for (const [distance, depth, hit] of [[374, 39, true], [375, 39, false], [374, 40, false]] as const) {
+      const { p, q, step } = trial(12, distance, side, dir)
+      q.z = depth
+      const x = p.x
+      const skill = p.data.specials[2]
+      step('c')
+      for (let t = 1; t < skill.startup + skill.active - 1; t++) step()
+      assert.equal(q.hp, q.maxHp)
+      step()
+      assert.equal(p.x, x + dir * 176)
+      assert.equal(q.maxHp - q.hp, hit ? skill.damage : 0)
+    }
+  }
 })
 
 test('Constitution blocks a projectile from either side but only retaliates up close', () => {

@@ -224,6 +224,84 @@ test('Doubao does not farm views for Rubo. Three personal cuts give one capped r
   assert.equal(summon.p.passiveCount + summon.p.passiveCooldown, 0)
 })
 
+test('Lauren merges one landed normal and one special, even when the special has three waves', () => {
+  for (const wait of [20, 120]) {
+    const { p, q, step, ticks, hit } = match(10)
+    hit('lp')
+    assert.equal(p.passiveWindow, 120)
+    ticks(wait)
+    const hp = q.hp
+    const before = p.meter
+    step('a')
+    ticks(32)
+    assert.equal(hp - q.hp, 3 * p.data.specials[0].damage)
+    assert.equal(p.meter, before - p.data.specials[0].cost + (wait < 120 ? 10 : 0))
+    assert.equal(p.passiveWindow, 0)
+    assert.equal(p.passiveCooldown > 0, wait < 120)
+  }
+  const { p, q, hit, step, ticks } = match(10)
+  hit('lp', 'guard')
+  assert.equal(p.passiveWindow, 0)
+  ticks(27)
+  hit('lp')
+  ticks(27)
+  p.meter = 100
+  const hp = q.hp
+  step('summon')
+  ticks(80)
+  assert.ok(q.hp < hp)
+  assert.equal(p.passiveCooldown, 0)
+})
+
+test('Wang checks the target’s balance before hurt meter, and rewinding reverses the transfer', () => {
+  for (const balance of [59, 60]) {
+    const { b, p, q, hit } = match(11)
+    q.meter = balance
+    const restore = b.checkpoint()
+    hit('lp')
+    const stolen = balance === 60 ? 8 : 0
+    assert.equal(q.meter, balance - stolen + 6 * q.data.gain)
+    assert.equal(p.meter, 25 + stolen + 12 * p.data.gain)
+    assert.equal(p.passiveCooldown, stolen ? 360 : 0)
+    restore()
+    assert.equal(q.meter, balance)
+    assert.equal(p.meter, 25)
+    hit('lp', 'guard')
+    assert.equal(p.passiveCooldown, 0)
+  }
+})
+
+test('Two Wangs have independent purchase cooldowns. A jam halves only the credited amount', () => {
+  const b = new Battle([11, 0], 'vs', 1, undefined, [11, 0], 'rival', [true, true, true, true])
+  b.state = 'fight'
+  const [front, rival, back, other] = b.roster
+  for (const p of b.roster) {
+    p.x = p.index ? 645 : 515
+    p.z = p.mate ? 66 : -66
+    p.meter = p.index ? 80 : 25
+  }
+  back.jam = 60
+  for (let t = 0; t < 12; t++) b.step(b.roster.map(p => new Set(!t && !p.index ? ['lp'] : [])))
+  for (const target of [rival, other]) assert.equal(target.meter, 80 - 8 + 6 * target.data.gain)
+  for (const actor of [front, back]) {
+    assert.ok(actor.passiveCooldown > 0)
+    assert.equal(actor.meter, 25 + (8 + 12 * actor.data.gain) * (actor.jam ? 0.5 : 1))
+  }
+})
+
+test('Xingxing absorbs part of one launcher without suppressing lift or ordinary hit damage', () => {
+  const { p, q, ticks, hit } = match(0, 12)
+  assert.equal(hit('lp'), normal(p, q, 'lp'))
+  assert.equal(q.passiveCooldown, 0)
+  ticks(30)
+  const base = normal(p, q, 'hp')
+  assert.equal(hit('hp'), Math.round(base * 0.7))
+  assert.equal(q.passiveCooldown, 300)
+  assert.ok(q.vy < 0)
+  ticks(60)
+  assert.equal(hit('hp'), base)
+})
+
 test('Hitstop and summon cut-ins freeze a live passive, while a fresh training attempt clears it', () => {
   const { b, p, hit, step, ticks } = match(2)
   hit('lp', 'guard')

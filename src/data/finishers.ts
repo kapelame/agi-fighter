@@ -112,6 +112,38 @@ export const actions: Sequence[] = [
       [105, 4, -366, 0], [114, 'win', -398, 0],
     ],
   },
+  {
+    call: '还有一条没合，谁来审？',
+    reply: '我审过啦，冲突全删！',
+    // Ani fires three patches in step, then splits the diff with a rising X.
+    keys: [
+      [0, 2, -764, 0], [12, 4, -545, 0], [18, 1, -502, 0], [23, 5, -472, 0],
+      [30, 0, -452, 0], [36, 6, -425, 0], [43, 1, -403, 0], [49, 'cast', -390, 0],
+      [60, 10, -410, 0], [68, 4, -395, 0], [78, 2, -246, 0], [83, 7, -192, 8], [hit, 7, -139, 58],
+      [95, 3, -218, 128], [108, 4, -305, 0], [116, 'win', -342, 0],
+    ],
+  },
+  {
+    call: '这个样本，怎么标？',
+    reply: '出局，置信度百分之百！',
+    // Jolly scans, lifts the sphere and sends it into the marked box.
+    keys: [
+      [0, 3, -592, 118], [10, 4, -487, 0], [18, 1, -463, 0], [24, 5, -435, 0],
+      [34, 10, -431, 0], [48, 4, -460, 0], [59, 7, -417, 62], [64, 'cast', -382, 86],
+      [74, 3, -372, 77], [83, 4, -365, 0], [hit, 'cast', -342, 0], [108, 'win', -374, 0],
+    ],
+  },
+  {
+    call: 'G1，演示一下动态平衡。',
+    reply: '我站稳了。对面没有。',
+    // G1 tests its reach with a side kick, tucks, flips and extends again.
+    keys: [
+      [0, 3, -658, 179], [15, 4, -439, 0], [22, 2, -356, 0], [29, 9, -254, 0],
+      [38, 1, -285, 0], [44, 4, -319, 0], [51, 3, -321, 70], [65, 3, -285, 167],
+      [79, 3, -256, 94], [82, 9, -232, 68], [hit, 9, -155, 20], [96, 3, -268, 80], [105, 4, -362, 0],
+      [116, 'win', -383, 0],
+    ],
+  },
 ]
 
 // Matchup-specific call-and-response exchanges.
@@ -119,5 +151,8 @@ export function dialogue(id: number, opponent: number) {
   if (id === 4 && opponent === 5) return { call: '老师，这题我有新解。', reply: '这一刀，超出教学大纲。' }
   if (id === 5 && opponent === 4) return { call: '植麟，这题再做一遍。', reply: '答案已清空，请重新作答。' }
   if (id === 9 && opponent === 7) return { call: '元宝又发红包了？', reply: '领完了，划走！' }
+  if (id === 10 && opponent === 1) return { call: '又把我封了？', reply: '修好了，删掉封号那行。' }
+  if (id === 11 && opponent === 0) return { call: '山姆的人呢？', reply: '已为你导入新同事。' }
+  if (id === 12 && opponent === 8) return { call: '这次比零百？', reply: '可以，垂直方向。' }
   return actions[id]
 }

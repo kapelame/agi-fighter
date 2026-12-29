@@ -13,6 +13,9 @@ export type SummonActions = {
   reflect: () => void
   flash: () => void
   doubao: () => void
+  ani: () => void
+  jolly: () => void
+  unitree: () => void
 }
 
 type Profile = {
@@ -141,6 +144,39 @@ const profiles: Profile[] = [
     duration: 90,
     onCast: (fx) => fx.doubao(),
     refs: ['10_doubao_official.png'],
+  },
+  {
+    name: 'Ani',
+    model: 'Grok',
+    alias: 'Grok 伴侣',
+    title: '伴侣模式 · 哥特好感暴击',
+    desc: '三发紫黑脉冲，首发命中扣 20 算力，末击挑空。换线或格挡可躲。',
+    color: '#db88ff',
+    duration: 80,
+    onCast: (fx) => fx.ani(),
+    refs: ['11_grok_ani_official.png', '11_grok_ani_keyart.jpg'],
+  },
+  {
+    name: 'Jolly',
+    model: 'Muse',
+    alias: 'Meta 个人助手',
+    title: 'Muse 智能体 · 幻彩光球',
+    desc: '举球给 Wang 5 秒减伤盾，三次瞄准后直线发射光球。发射后仍可侧移。',
+    color: '#a498ff',
+    duration: 92,
+    onCast: (fx) => fx.jolly(),
+    refs: ['12_meta_muse_jolly.jpg', '12_meta_muse_jolly_full.png'],
+  },
+  {
+    name: 'Unitree G1',
+    model: 'G1',
+    alias: '宇树人形机器人',
+    title: '具身爆发 · 高扭矩回旋踢',
+    desc: '空降侧踹接空翻飞踢，站防或离开落点可躲。出场和出拳时有霸体。',
+    color: '#4de6ff',
+    duration: 62,
+    onCast: (fx) => fx.unitree(),
+    refs: ['13_unitree_g1_official.jpg', '13_unitree_g1_kick.jpg'],
   },
 ]
 

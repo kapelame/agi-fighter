@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Battle } from '../src/engine/battle.ts'
 import { decodeDelay, packetRain } from '../src/engine/zones.ts'
 
-function release(id: number, side: 0 | 1 = 0) {
+function release(id: number, side: 0 | 1 = 0, slot: 'a' | 'd' = 'd', onRelease: string[] = []) {
   const b = new Battle(side ? [0, id] : [id, 0], 'vs', 1)
   b.state = 'fight'
   const p = b.players[side]
@@ -12,7 +12,7 @@ function release(id: number, side: 0 | 1 = 0) {
   q.x = side ? 470 : 810
   p.meter = 100
   const step = (keys: string[] = [], move = false) => {
-    const caster = new Set(move ? ['d'] : [])
+    const caster = new Set(move ? [slot] : [])
     const runner = new Set(keys)
     b.step(side ? [runner, caster] : [caster, runner])
   }
@@ -20,7 +20,7 @@ function release(id: number, side: 0 | 1 = 0) {
   const startup = p.skill!.startup
   for (let n = 0; !p.started && n < startup; n++) {
     if (id === 3 && n === 15) q.x = p.x - p.dir * 250
-    step()
+    step(n === startup - 1 ? onRelease : [])
   }
   assert(p.started)
   return { b, p, q, step }
@@ -28,10 +28,17 @@ function release(id: number, side: 0 | 1 = 0) {
 
 test('Sprint out of each announced area on either side', () => {
   for (const side of [0, 1] as const) {
-    for (const id of [1, 2, 5, 8]) {
+    for (const [id, slot] of [[1, 'd'], [2, 'd'], [5, 'd'], [8, 'd'], [10, 'd'], [11, 'a']] as const) {
       for (const key of [side ? 'left' : 'right', 'south']) {
-        const { b, p, q, step } = release(id, side)
-        const name = p.data.specials[3].name
+        // The patch and bounding box must capture both axes after movement
+        // on the release tick. Other attacks may use the caster's own lane.
+        const moving = id === 10 || id === 11
+        const { b, p, q, step } = release(id, side, slot, moving ? [side ? 'left' : 'right', 'north'] : [])
+        if (moving) {
+          assert.notEqual(q.x, side ? 470 : 810)
+          assert(q.z < 0)
+        }
+        const name = p.skill!.name
         const origin = p.x
         const warning = b.effects.find((f) => f.kind === 'warning')
         assert(warning && warning.life > (id === 8 ? decodeDelay : 18), name)

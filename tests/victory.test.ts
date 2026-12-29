@@ -158,6 +158,17 @@ test('The gallery shows every winner with a real rivalry line, independent of ma
   }
 })
 
+test('New gallery portraits preview a different line than practice mirrors', () => {
+  for (const [id, rival] of [[10, 1], [11, 0], [12, 8]]) {
+    const preview = galleryVictory(id)
+    assert.ok(preview.preview)
+    assert.equal(preview.rival, rival)
+    const mirror = trainingVictory(new Battle([id, id], 'training', 1))
+    assert.equal(mirror.quote, mirrorQuotes[id])
+    assert.notEqual(mirror.quote, preview.quote)
+  }
+})
+
 test('The winning seat supplies the portrait and line, without changing the simulation', () => {
   for (const mode of ['ai', 'vs'] as const) {
     for (const side of [0, 1] as const) {

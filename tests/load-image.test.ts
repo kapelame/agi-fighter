@@ -51,3 +51,23 @@ test('Offline artwork never gets an HTTP retry parameter', async () => {
   await assert.rejects(loadImage(img), /broken inline image/)
   assert.equal(img.src, src)
 })
+
+test('The full roster decodes within a bounded pool, even with uneven frame sizes', async () => {
+  const { loadAtlasImages } = await import('../src/ui/load-image.ts')
+  const seen = new Set<number>()
+  let active = 0
+  const art = Array.from({ length: 58 }, (_, i) => ({
+    src: 'data:image/webp;base64,abcd',
+    async decode() {
+      assert(!seen.has(i))
+      seen.add(i)
+      assert(++active <= 4)
+      if (i % 3) await setImmediate()
+      active--
+    },
+  }))
+  await loadAtlasImages(art)
+  assert.equal(seen.size, art.length)
+  assert.equal(active, 0)
+  await assert.rejects(loadAtlasImages([{ src: 'data:,', async decode() { throw Error('broken inline') } }]), /broken inline/)
+})

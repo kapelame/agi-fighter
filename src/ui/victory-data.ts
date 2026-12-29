@@ -3,7 +3,7 @@ import { finishFrames, ordinaryKoFrames } from '../engine/finish.ts'
 import { victoryQuote } from '../data/lore.ts'
 
 // The gallery uses a real rivalry line, without starting a match or inventing a score.
-const rivals = [1, 0, 6, 8, 5, 4, 2, 3, 3, 7]
+const rivals = [1, 0, 6, 8, 5, 4, 2, 3, 3, 7, 1, 0, 8]
 
 export type Victory = {
   lead: number

@@ -11,7 +11,10 @@ export const passives = [
   { name: '反思重试', desc: '脱身时清除破甲和封能，回 30 生命', cooldown: 360, goal: 0 },
   { name: '动能回收', desc: '快跑或冲刺累计半秒，3 秒内重击命中多打 32 点', cooldown: 300, goal: 30 },
   { name: '完播奖励', desc: '2 秒内本人命中三次，四招冷却各减 1.25 秒', cooldown: 300, goal: 3 },
+  { name: '自动合并', desc: '普攻命中后 2 秒内，自己用技能打中返 10 算力', cooldown: 300, goal: 0 },
+  { name: '高价收购', desc: '普攻打中算力至少 60 的对手，偷取 8 算力', cooldown: 360, goal: 0 },
+  { name: '动态平衡', desc: '被带击飞效果的招式打中，该次伤害减少 30%', cooldown: 300, goal: 0 },
 ] as const
 
-// Kimi keeps three seconds of context. Repeat, mix and view counters get two.
+// Kimi keeps three seconds of context. Other chains get two.
 export const passiveWindowFrames = (id: number) => id === 4 ? 180 : 120

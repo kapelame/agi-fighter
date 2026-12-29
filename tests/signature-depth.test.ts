@@ -50,6 +50,9 @@ test('Off-axis signatures do not grab, debuff or damage on either seat', () => {
       [6, 'd'],
       [8, 'c'],
       [8, 'd'],
+      [11, 'd'],
+      [12, 'c'],
+      [12, 'd'],
     ] as const) {
       const { p, q, cast, advance } = setup(id, side)
       q.z = 61

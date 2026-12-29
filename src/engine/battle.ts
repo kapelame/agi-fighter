@@ -9,7 +9,7 @@ import {
   type CommandDirection,
   type DirectionMove,
 } from './directions.ts'
-import { inZone, doubaoZone, packetRain } from './zones.ts'
+import { inZone, doubaoZone, packetRain, labelZone, g1SpinTicks } from './zones.ts'
 import { CPU } from './ai.ts'
 import { occupied, signature } from './signatures.ts'
 import {
@@ -72,6 +72,9 @@ export type Strike = {
   agree?: boolean
   laugh?: boolean
   refund?: number
+  removeBuffs?: boolean
+  stealMeter?: number
+  burnMeter?: number
 }
 type Shot = [string, number, number, number, number, number, number, Strike, number, string?]
 type Snapshot = {
@@ -122,7 +125,7 @@ export const controlLimit = 42
 export const immunityDuration = 90
 export const skillCooldowns = [90, 120, 150, 240]
 // Claude can silence both enemies and inherits 12% defense. Make punching out the field viable.
-export const partnerHP = [540, 420, 360, 580, 400, 600, 530, 590, 420, 480]
+export const partnerHP = [540, 420, 360, 580, 400, 600, 530, 590, 420, 480, 390, 460, 610]
 const GROUND = 590
 const clamp = (x: number, a = 62, b = 1218) => Math.max(a, Math.min(x, b))
 const actions: Button[] = ['up', 'lp', 'lk', 'hp', 'hk', 'a', 'b', 'c', 'd', 'summon']
@@ -245,6 +248,8 @@ export class Player {
   mark = 0
   haste = 0
   feedBoost = 0
+  museShield = 0
+  delegate = 0
   pro = 0
   armor = 0
   ward = 0
@@ -353,6 +358,8 @@ export class Player {
     if (this.drain) b.push('算力吞噬')
     if (this.haste) b.push('双瞳同步')
     if (this.feedBoost) b.push('流量加热')
+    if (this.museShield) b.push('助手护盾')
+    if (this.delegate) b.push('后台接管')
     if (this.meal) b.push('带薪干饭')
     if (this.follow) b.push('代打中')
     if (this.recordsAttacks && this.assist) b.push('回放中')
@@ -927,6 +934,8 @@ export class Battle {
       'mark',
       'haste',
       'feedBoost',
+      'museShield',
+      'delegate',
       'pro',
       'follow',
       'reflect',
@@ -968,7 +977,8 @@ export class Battle {
       const speed = (1 + 0.1 * p.reward) * (p.haste ? 1.13 : 1) * (p.laugh ? 0.75 : 1)
       // Camera cuts and speculative punches use delayed callbacks. Once
       // released, keep the actor on their clock even under a speed buff.
-      const scheduled = ['longtake', 'decode', 'slides'].includes(p.skill?.technique ?? '')
+      const syncedVolley = ['slides', 'mergeRain', 'labelBox', 'rollbackPatch', 'flipKick'].includes(p.skill?.technique ?? '')
+      const scheduled = syncedVolley || p.skill?.technique === 'longtake' || p.skill?.technique === 'decode'
       const before = p.moveAge
       const delta = speed * (p.pro && p.moveAge >= m.startup + m.active ? 2 : 1)
       // Charge windows run on the combat clock. Speed buffs cannot skip counterplay.
@@ -979,7 +989,7 @@ export class Battle {
         const holding = charging.hold && p.held.has(p.move!) && p.chargeFrames < charging.charge
         p.moveAge = Math.min(m.startup - (holding ? 1 : 0), p.chargeFrames)
       } else if (scheduled && !p.started) p.moveAge = Math.min(m.startup, p.moveAge + delta)
-      else if (scheduled && (p.moveAge < m.startup + m.active || p.skill?.technique === 'slides')) p.moveAge++
+      else if (scheduled && (p.moveAge < m.startup + m.active || syncedVolley)) p.moveAge++
       else p.moveAge += delta
       // Count from the original movement window, even when no direction is
       // held. Walking, guarding or dashing cannot skip the extra spacing.
@@ -1385,6 +1395,21 @@ export class Battle {
       this.sound('break')
       this.label(q, '破防！')
     }
+    if (a.removeBuffs) {
+      // Strip combat buffs only after parry and block. Escape protection and
+      // automatic control immunity do not belong to a character's kit.
+      q.haste = q.feedBoost = q.pro = q.caffeine = q.reflect = q.resolveBuff = 0
+      q.ward = q.delegate = q.museShield = q.reward = q.armor = q.follow = 0
+      q.nextBoost = q.intercept = false
+      this.label(q, '增益已删除')
+    }
+    if (a.stealMeter || a.burnMeter) {
+      // Transfer before adding the normal meter award for taking a hit.
+      const amount = Math.min(q.meter, a.stealMeter ?? a.burnMeter!)
+      this.add(q, -amount)
+      if (a.stealMeter) this.add(p, amount)
+      if (amount) this.label(q, '算力 -' + Math.round(amount))
+    }
     if (q.ward && !a.bypass && a.damage > 0) {
       q.ward = 0
       a = { ...a, damage: a.damage * 0.5 }
@@ -1393,7 +1418,9 @@ export class Battle {
     }
     const heavy = a.heavy || a.damage >= 75
     const defense = a.basic ? (1 + p.data.power / 100) * (1 - q.data.defense / 100) : 1
-    const base = Math.max(1, Math.round(a.damage * defense * (q.mark ? 1.25 : 1) * (q.fracture ? 1.12 : 1)))
+    const bonus = a.basic && !a.partner && p.delegate ? 18 : 0
+    const scale = (q.mark ? 1.25 : 1) * (q.fracture ? 1.12 : 1) * (q.museShield ? 0.75 : 1)
+    const base = Math.max(1, Math.round((a.damage * defense + bonus) * scale))
     if (a.status && !(q.controlGuard && a.status === 'slow')) {
       const duration = Math.round((a.status === 'slow' ? 75 : 90) * (1 - q.data.tenacity / 100))
       q[a.status] = Math.max(q[a.status], Math.round(duration * resolve))
@@ -1541,6 +1568,7 @@ export class Battle {
         f.returning = true
         f.swept = false
       }
+      if (kind === 'go2') f.y = GROUND - 35 - Math.round(23 * Math.abs(Math.sin(f.age * Math.PI / 14)))
       if (kind === 'bomb') {
         f.vy! += 1.05
         if (f.y > GROUND - 21) {
@@ -1698,7 +1726,8 @@ export class Battle {
       const tech = skill.technique
       if (!p.started) {
         p.started = true
-        if (p.move === 'c' || p.move === 'd') {
+        // Servo uses the standard travelling melee collision, including partner hits.
+        if ((p.move === 'c' && tech !== 'servo') || p.move === 'd') {
           p.contacts++
           signature({
             p,
@@ -1718,6 +1747,61 @@ export class Battle {
           return
         }
         switch (tech) {
+          case 'mergeRain': {
+            const { dir, z, y, sequence } = p
+            const x = p.x + dir * 46
+            for (let i = 0; i < 3; i++) this.after(i * 9, () => {
+              if (p.fallen || !p.hp || p.sequence !== sequence || p.move !== 'a') return
+              this.missile(p, tech, x, y - 108 - i * 12, dir * 20, 44, 42, 24,
+                { ...a, status: undefined }, 0, String(i + 1), false, z)
+            })
+            p.contacts++
+            return
+          }
+          case 'prune':
+            this.fx(p, tech, p.x, p.y, 16)
+            break
+          case 'labelBox': {
+            const { rx, rz, first } = labelZone
+            const dir = p.dir
+            const x = clamp(p.x + dir * clamp((q.x - p.x) * dir, 0, m.hitbox.reach))
+            const z = q.z
+            this.warn(p, x, z, rx, rz, first)
+            const box = this.fx(p, tech, x, GROUND, first + 14, { z })
+            box.update = (e, owner) => {
+              if (e.age !== first || owner.fallen) return
+              for (const foe of this.living)
+                if (foe.index !== owner.index && foe.y >= GROUND - 220 && inZone(foe, x, z, rx, rz))
+                  this.strike(owner, { ...a, dir }, foe)
+            }
+            p.contacts++
+            return
+          }
+          case 'poach':
+            this.missile(p, tech, p.x + 55 * p.dir, p.y - 117, 16 * p.dir, 51, 55, 35,
+              { ...a, status: undefined, root: 20, stealMeter: 20 })
+            p.contacts++
+            return
+          case 'go2':
+            this.missile(p, tech, p.x + 48 * p.dir, GROUND - 35, 21 * p.dir, 42, 57, 33,
+              { ...a, level: 'low', status: undefined })
+            p.contacts++
+            return
+          case 'servo':
+          case 'flipKick': {
+            if (tech === 'flipKick') {
+              p.jumping = true
+              p.vy = -14
+              p.vx = 7 * p.dir
+            }
+            const ring = this.fx(p, tech, p.x, p.y, tech === 'flipKick' ? 16 : 14)
+            ring.update = (e) => {
+              e.x = p.x
+              e.y = p.y
+              e.z = p.z
+            }
+            break
+          }
           case 'swipeUp':
             this.fx(p, 'swipeUp', p.x, p.y, 14)
             break
@@ -1817,6 +1901,11 @@ export class Battle {
             return
         }
       }
+      if (tech === 'prune') {
+        a.status = 'fracture'
+        a.removeBuffs = true
+      }
+      if (tech === 'flipKick') a.level = 'high'
       if (tech === 'fold') {
         a.fold = true
         a.bypass = true
@@ -1917,6 +2006,12 @@ export class Battle {
     }
     if (a.inv) a.inv--
     if (a.flash) a.flash--
+    if (a.id === 12 && a.partnerAge < g1SpinTicks.end) {
+      // The entry script owns the landing arc. Start normal pursuit afterwards.
+      a.partnerAge++
+      a.frame++
+      return
+    }
     a.x = clamp(a.x + a.vx)
     a.vx *= 0.74
     if (a.stun || a.guardstun) {
@@ -1983,13 +2078,21 @@ export class Battle {
     const guard = a.guard && (level === 'low' ? a.crouch : level === 'high' ? !a.crouch : true)
     const loss = Math.max(1, Math.round(damage * (1 - a.data.defense / 100) * (guard ? 0.2 : 1)))
     a.hp = Math.max(0, a.hp - loss)
+    if (a.id === 12 && a.hp && !guard && (a.partnerAge <= g1SpinTicks.end || a.move)) {
+      a.flash = 4
+      a.inv = 8
+      this.fx(a, 'block', a.x, a.y - 92, 11)
+      this.sound('block')
+      if (!p.model) this.add(p, 6)
+      return
+    }
     a.stopAttack()
     if (a.cast) a.partnerRetry = true
     a.cast = 0
     a.inv = guard ? 5 : 8
     a.flash = guard ? 0 : 4
-    a.vx = (p.x < a.x ? 1 : -1) * (guard ? 3 : 9)
-    a.stun = guard ? 0 : 10
+    a.vx = (p.x < a.x ? 1 : -1) * (guard ? 3 : a.id === 12 ? 5 : 9)
+    a.stun = guard ? 0 : a.id === 12 ? 6 : 10
     a.guardstun = guard ? 6 : 0
     a.anim(!a.hp ? 'ko' : guard ? 'guard' : 'hit')
     a.frame = 0
@@ -2067,6 +2170,68 @@ export class Battle {
       missile.z = kind === 'matrix' ? helper.z : lane
     }
     summon.onCast({
+      ani: () => {
+        scripted((t) => {
+          if (t !== 8 && t !== 20 && t !== 34) return
+          const hit = t === 34 ? finisher(84, { stun: 17, push: 9 }) :
+            quick(46, { push: 2, stun: 7, burnMeter: t === 8 ? 20 : 0 })
+          cast('aniPulse', 21, 40, 34, { ...hit, partner: true }, GROUND - (t === 20 ? 145 : 103))
+        })
+      },
+      jolly: () => {
+        p.museShield = 300
+        const bubble = this.fx(p, 'museShield', p.x, p.y, p.museShield)
+        bubble.update = (e) => {
+          e.x = p.x
+          e.y = p.y
+          e.z = p.z
+          if (p.fallen || !p.museShield) e.life = 0
+        }
+        scripted((t) => {
+          if (t !== 14 && t !== 38 && t !== 62) return
+          // Each orb aims independently. A released orb cannot turn around.
+          const target = this.opponent(p, buddy.x, buddy.z)
+          const dir = target.x < buddy.x ? -1 : 1
+          const orb = this.missile(p, 'jollyOrb', buddy.x, GROUND - 118, dir * 14, 84, 37, 37,
+            quick(49, { partner: true, push: 3, stun: 8 }), 0, undefined, false, buddy.z)
+          const travel = Math.max(10, Math.abs(target.x - buddy.x) / 14)
+          const dz = (target.z - buddy.z) / travel
+          const advance = orb.update!
+          orb.update = (e, owner, victim) => {
+            e.z = clamp(e.z + dz, -88, 88)
+            advance(e, owner, victim)
+          }
+        })
+      },
+      unitree: () => {
+        const { first, flip, second, end } = g1SpinTicks
+        const x = clamp(p.x + facing * clamp((aimX - p.x) * facing, 0, 690))
+        const start = buddy.x, startZ = buddy.z
+        const landing = clamp(x - facing * 112)
+        const rx = 132, rz = 41
+        const target = area(rx, rz, first, x)
+        const spin = this.fx(p, 'g1Spin', buddy.x, GROUND, end, { z: buddy.z })
+        scripted((t) => {
+          const k = Math.min(1, t / first)
+          buddy.x = start + k * (landing - start)
+          buddy.z = startZ + k * (aimZ - startZ)
+          const turn = clamp((t - flip + 1) / (second - flip + 1), 0, 1)
+          buddy.y = GROUND - Math.round(145 * (1 - k) ** 2 + 116 * 4 * turn * (1 - turn))
+          buddy.dir = facing
+          spin.x = buddy.x
+          spin.y = buddy.y
+          spin.z = buddy.z
+          if (t === flip) this.warn(p, x, aimZ, rx, rz, second - t)
+          if (t !== first && t !== second) return
+          const foe = target()
+          if (!foe || foe.y < GROUND - 206) return
+          const kick = t === first ? quick(79, { stun: 12, push: 3 }) : finisher(118)
+          this.strike(p, { ...kick, level: 'high', dir: facing, partner: true }, foe)
+        })
+        spin.update = (e) => {
+          if (buddy.hp <= 0 || p.fallen) e.life = 0
+        }
+      },
       doubao: () => {
         const { rx, rz, first, rain } = doubaoZone
         const target = area(rx, rz, first)

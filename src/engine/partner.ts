@@ -24,6 +24,9 @@ const styles: Style[] = [
   { speed: 5.2, gap: 127, rest: 36, block: 4, role: 'flank', attacks: ['hk', 'lift', 'lk', 'hp'] }, // Hunyuan
   { speed: 6.7, gap: 105, rest: 40, block: 1, role: 'flank', attacks: ['hk', 'lp', 'lift', 'hp'] }, // MiMo
   { speed: 5.8, gap: 120, rest: 42, block: 3, role: 'chase', attacks: ['lp', 'lk', 'lift', 'hp'] }, // Doubao
+  { speed: 6.4, gap: 103, rest: 41, block: 1, role: 'flank', attacks: ['lk', 'lp', 'lift', 'hk'] }, // Ani
+  { speed: 5.2, gap: 124, rest: 43, block: 3, role: 'chase', attacks: ['lp', 'hp', 'lk'] }, // Jolly
+  { speed: 5.9, gap: 112, rest: 46, block: 2, role: 'chase', attacks: ['hk', 'lk', 'hp', 'lift'] }, // G1
 ]
 
 function targetOf(a: Player, enemy: Player, style: Style) {

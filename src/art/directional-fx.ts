@@ -22,6 +22,9 @@ const color = [
   '#3af1fe',
   '#ff862e',
   '#56e4ff',
+  '#69ff9b',
+  '#a498ff',
+  '#4de6ff',
 ]
 const clamp = (u: number) => Math.max(0, Math.min(1, u))
 const px = (x: number) => Math.round(x / 2) * 2

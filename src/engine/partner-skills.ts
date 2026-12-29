@@ -15,7 +15,14 @@ type PartnerSkill = {
   desc: string
   cooldown: number
 } & (
-  | { hit: Strike; followup?: Strike; drain?: number; bonus?: (owner: Player) => number }
+  | {
+      hit: Strike
+      followup?: Strike
+      drain?: number
+      healOnHit?: number
+      kickOffset?: number
+      bonus?: (owner: Player) => number
+    }
   | { support: (owner: Player, ally: Player, hooks: PartnerHooks) => void }
 )
 
@@ -128,6 +135,43 @@ export const partnerSkills: PartnerSkill[] = [
       hooks.sound('heal')
     },
   },
+  {
+    name: '好感回流',
+    desc: '爱心命中给主人回32生命',
+    cooldown: 288,
+    hit: { damage: 72, stun: 9, push: 5, launch: 0 },
+    healOnHit: 32,
+  },
+  {
+    name: '后台并行',
+    desc: '最长冷却减2秒，队友减1秒',
+    cooldown: 330,
+    support(owner, _, hooks) {
+      for (const p of [owner, hooks.teammate]) {
+        if (!p || p.fallen || p.hp <= 0) continue
+        // Break ties by slot order. A ready team member gets a small meter refill instead.
+        const remaining = Math.max(...p.cooldowns)
+        if (remaining > 0) {
+          const gain = Math.min(remaining, p === owner ? 120 : 60)
+          p.cooldowns[p.cooldowns.indexOf(remaining)] -= gain
+          hooks.label(p, '并行  冷却 -' + Math.ceil(gain / 6) / 10 + 's')
+        } else {
+          const before = p.meter
+          hooks.add(p, 6)
+          const gain = Math.floor(p.meter - before)
+          if (gain) hooks.label(p, '并行  算力 +' + gain)
+        }
+      }
+      hooks.sound('perfect')
+    },
+  },
+  {
+    name: '力矩爆踢',
+    desc: '近身高踢击飞，可站防或错线',
+    cooldown: 270,
+    hit: { damage: 104, stun: 12, push: 14, launch: 12, level: 'high' },
+    kickOffset: 102,
+  },
 ]
 
 const windup = 20
@@ -163,6 +207,17 @@ export function partnerSkillStep(a: Player, owner: Player, enemy: Player, hooks:
   // Offensive casts commit to one footprint at the very start of the tell.
   // A shield or healing spell can still travel with its owner.
   const target = 'support' in skill ? owner : enemy
+  let x = target.x, z = target.z, y = target.y
+  if ('hit' in skill && skill.kickOffset) {
+    // Centre a melee tell at the foot's reach. Keep approaching until the
+    // enemy is actually inside the same footprint that the player will see.
+    const dir = target.x > a.x ? 1 : -1
+    x = a.x + dir * skill.kickOffset
+    y = a.y
+    z = a.z
+    if (!inZone(target, x, z, partnerArea.rx, partnerArea.rz)) return false
+    a.dir = dir
+  }
   a.dash = 0
   a.cast = windup
   // Protect one retry against repeated jabs. The normal invulnerability
@@ -173,11 +228,11 @@ export function partnerSkillStep(a: Player, owner: Player, enemy: Player, hooks:
   }
   a.anim('cast')
   hooks.sound('special')
-  const cue = hooks.fx('partnerCast', target.x, target.y, windup + 1, {
+  const cue = hooks.fx('partnerCast', x, y, windup + 1, {
     ...('hit' in skill ? partnerArea : {}),
     text: skill.name,
     dir: a.dir,
-    z: target.z,
+    z,
     vx: a.x,
     vy: a.y + a.z,
     targetMate: target.mate,
@@ -216,6 +271,13 @@ export function partnerSkillStep(a: Player, owner: Player, enemy: Player, hooks:
     const bonus = hit === skill.followup && skill.bonus ? skill.bonus(owner) : 0
     const landed = hooks.hit(target, { ...hit, damage: hit.damage + bonus, partner: true, dir: e.dir })
     if (landed && bonus) hooks.label(target, '上下文 ×' + bonus / 4 + '  +' + bonus)
+    if (landed && skill.healOnHit && owner.hp > 0 && owner.hp < owner.maxHp) {
+      const gain = Math.min(skill.healOnHit, owner.maxHp - owner.hp)
+      owner.hp += gain
+      e.phase = gain
+      hooks.label(owner, '好感  HP +' + gain)
+      hooks.sound('heal')
+    }
     if (landed && skill.drain) {
       const amount = Math.min(target.meter, skill.drain)
       e.phase = amount

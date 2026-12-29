@@ -12,6 +12,9 @@ export const summonPalettes: string[][] = [
   ['#121533', '#1c2251', '#303a62', '#496193', '#9dbff8', '#304575', '#81e1f8', '#e01038'],
   ['#694453', '#ae8e92', '#e3d3d3', '#fff1eb', '#ffffff', '#d44a08', '#ffaa16', '#ff6000'],
   ['#211621', '#39222a', '#5f3936', '#845449', '#c89175', '#412128', '#aa7450', '#56e4ff'],
+  ['#181329', '#483052', '#cf834f', '#ffe19b', '#fff4cc', '#2241b7', '#6bc9ff', '#ff6ae3'],
+  ['#675152', '#ae8a7b', '#d4b9a3', '#f3dfca', '#fff9e9', '#18112a', '#e1b0ff', '#8871ff'],
+  ['#090d20', '#283147', '#7c91b2', '#ccdbf2', '#f7faff', '#1761da', '#68f3ff', '#2edaff'],
 ]
 type Ctx = CanvasRenderingContext2D
 export function drawSummon(
@@ -25,7 +28,9 @@ export function drawSummon(
   t: number,
 ) {
   const k = pose === 'win' ? 2 : pose === 'cast' ? 1 : 0
-  const cell = sprite('s' + Math.floor(id / 3), 3 * (id % 3) + k)
+  // s3 is a single row for Doubao. Resume packing three partners per sheet at s4.
+  const row = id >= 10 ? id + 2 : id
+  const cell = sprite('s' + Math.floor(row / 3), 3 * (row % 3) + k)
   c.save()
   c.translate(Math.round(x), Math.round(y))
   c.scale(dir < 0 ? -1 : 1, 1)
@@ -38,17 +43,19 @@ export function drawSummon(
   c.restore()
 }
 export function drawSummonFace(c: Ctx, id: number, x: number, y: number, size: number, dir = 1) {
-  if (id === 9) {
-    // Keep the icon's sky-blue disk behind the original bob and white collar.
+  if (id >= 9) {
     c.save()
     c.translate(Math.round(x + (dir < 0 ? size : 0)), Math.round(y))
     c.scale(dir < 0 ? -1 : 1, 1)
     c.imageSmoothingEnabled = false
-    c.fillStyle = '#b4e1ff'
-    c.beginPath()
-    c.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2)
-    c.fill()
-    c.drawImage(sprite('pair9', 1), 0, 0, size, size)
+    if (id === 9) {
+      // Keep the sky-blue disk behind Doubao's original bob and white collar.
+      c.fillStyle = '#b4e1ff'
+      c.beginPath()
+      c.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2)
+      c.fill()
+    }
+    c.drawImage(sprite('pair' + id, 1), 0, 0, size, size)
     c.restore()
     return
   }

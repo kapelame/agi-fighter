@@ -34,6 +34,26 @@ test('Doubao swipes up at impact and has a separate exchange against Yuanbao', (
   assert.ok(move.keys[contact][3] > move.keys[contact - 1][3])
 })
 
+test('Ani launches, Jolly throws and G1 lands its second kick on the shared impact cue', () => {
+  const hit = finishImpact - finishAction
+  for (const [id, rival, pose] of [[10, 1, 7], [11, 0, 'cast'], [12, 8, 9]] as const) {
+    const move = actions[id]
+    assert.ok(move)
+    assert.notEqual(dialogue(id, rival).reply, move.reply)
+    const key = move.keys.find(([t]) => t === hit)!
+    assert.equal(key[1], pose)
+    if (id === 10 || id === 12) assert.ok(key[3] > 0)
+    assert.equal(move.keys.at(-1)![1], 'win')
+    assert.equal(move.keys.at(-1)![3], 0)
+  }
+  // Count kick sequences, not individual keyframes on the same extension.
+  const kicks = actions[12].keys.filter(([, pose], i, keys) => pose === 9 && keys[i - 1]?.[1] !== 9)
+  assert.equal(kicks.length, 2)
+  assert.equal(kicks[0][3], 0)
+  assert.ok(kicks[1][2] > kicks[0][2])
+  assert.ok(kicks[1][0] < hit)
+})
+
 function match(ids: [number, number] = [0, 0], mode: Battle['mode'] = 'vs', team = false) {
   const cues: string[] = []
   const play = (s: string) => {

@@ -24,3 +24,15 @@ ESSENTIAL center 38% of the picture is negative space reserved for a game menu t
 | 梁汝波的站姿、移动和招式 | [基础动作](atlases/f9.webp) · [补充动作](atlases/e3.webp) · [连招与蓄力](atlases/m9.webp) |
 | 豆包的登场、施法和拳脚 | [召唤姿势](atlases/s3.webp) · [战斗动作](atlases/r9.webp) |
 | 两人特写 | [左侧梁汝波，右侧豆包](atlases/pair9.webp) |
+
+## 三组新搭档
+
+第 11 至 13 组使用内置 ImageGen 参考项目提供的十张人物和伙伴图片绘制。见[素材清单](references/MANIFEST.md)两张表中对应编号的来源。游戏 ID 从 0 开始，因此这三组图集的文件编号为 10、11、12。
+
+| 搭档 | 格斗家动作 | 伙伴动作 | 特写（左为格斗家，右为伙伴） |
+| --- | --- | --- | --- |
+| 土豆姐 Lauren Tan × Ani | [基础](atlases/f10.webp) · [防御与倒地](atlases/e10.webp) · [拳脚与蓄力](atlases/m10.webp) | [Ani](atlases/r10.webp) | [手捧热薯与金色双马尾](atlases/pair10.webp) |
+| Alexandr Wang × Muse Jolly | [基础](atlases/f11.webp) · [防御与倒地](atlases/e11.webp) · [拳脚与蓄力](atlases/m11.webp) | [Jolly](atlases/r11.webp) | [红色标注框与幻彩光球](atlases/pair11.webp) |
+| 王兴兴 × Unitree G1 | [基础](atlases/f12.webp) · [防御与倒地](atlases/e12.webp) · [拳脚与蓄力](atlases/m12.webp) | [G1](atlases/r12.webp) | [腕表启动与青蓝面罩](atlases/pair12.webp) |
+
+[伙伴姿势图集](atlases/s4.webp)从上到下依次为 Ani、Jolly、G1。每一行从左到右是登场、施法、胜利。Ani 保留黑裙与金色双马尾，Jolly 保留奶油色毛绒轮廓和手中的光球。G1 沿用银灰色机身、黑色关节和发光面罩，侧踹动作参考宇树提供的高抬腿产品图。

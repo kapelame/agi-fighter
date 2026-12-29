@@ -13,6 +13,9 @@ const skin = [
   ['#984048', '#ce6550', '#f49063', '#ffba86', '#ffdaa4', '#fff1d6'],
   ['#ac4050', '#da665b', '#ff9380', '#ffc3a2', '#ffdfbc', '#fff6dc'],
   ['#904135', '#c8583c', '#f38a5e', '#ffb47f', '#ffdbb2', '#fff3db'],
+  ['#8f3f42', '#c76653', '#ed8b70', '#ffb68a', '#ffdcbb', '#fff6de'],
+  ['#8e422f', '#b95c3d', '#e0875d', '#ffad77', '#ffcd9e', '#ffedc9'],
+  ['#8e4845', '#bd6751', '#e4886f', '#ffb68a', '#ffdfb0', '#fff0d8'],
 ]
 const coats = [
   ['#182444', '#233971', '#36549a', '#507bc3', '#77afe2', '#beefff'],
@@ -25,6 +28,9 @@ const coats = [
   ['#263865', '#415c99', '#6d95cd', '#99c2ed', '#c7eaff', '#f8ffff'],
   ['#6c3841', '#ae6350', '#d39668', '#fac58b', '#ffe0a9', '#fff4d6'],
   ['#090917', '#151523', '#222333', '#353747', '#565b70', '#69edff'],
+  ['#0b0814', '#181625', '#272636', '#3d3f50', '#5a666f', '#69ff9b'],
+  ['#151220', '#252232', '#393742', '#575565', '#797785', '#a498ff'],
+  ['#42506c', '#7288aa', '#a2bbdc', '#cce0fd', '#eafaff', '#ffffff'],
 ]
 const trousers = [
   ['#141c41', '#202e55', '#244980', '#3565a8', '#5087ca', '#7eb4de'],
@@ -37,12 +43,18 @@ const trousers = [
   ['#141c34', '#1f2943', '#2d3d62', '#475b83', '#667da9', '#97b6d7'],
   ['#1e1629', '#332032', '#492f44', '#674457', '#a46664', '#e2896f'],
   ['#101328', '#182142', '#233360', '#364e83', '#5773a8', '#98b9f5'],
+  ['#111a30', '#192752', '#274179', '#3d63a2', '#6a93bf', '#97d4df'],
+  ['#3d2d2c', '#655041', '#907158', '#b69976', '#d5ba94', '#fde1b2'],
+  ['#090e1c', '#11132b', '#252641', '#393958', '#575e7e', '#7b8eb1'],
 ]
 const hairs = [
   ['#241329', '#402138', '#65303b', '#90473c', '#cb754f', '#f9ad72'],
   ['#1f1125', '#391c2d', '#502437', '#783737', '#a5583d', '#dc8150'],
   ...Array.from({ length: 7 }, () => ['#151328', '#1c1b36', '#2e304c', '#4b5070', '#64749b', '#aac4e8']),
   ['#14111c', '#241d28', '#352b36', '#534048', '#725755', '#9c7768'],
+  ['#140c1b', '#201627', '#332738', '#493945', '#74505e', '#976d73'],
+  ['#1b1222', '#2b1c27', '#422c35', '#5c4245', '#835a51', '#a67a67'],
+  ['#0e1124', '#17172b', '#282b45', '#3a4264', '#64739c', '#99b3df'],
 ]
 hairs[5] = ['#131227', '#1a1930', '#272946', '#434a65', '#687091', '#b1bddd']
 hairs[8] = ['#1a1028', '#2b1a33', '#45263e', '#764357', '#a15f5d', '#ecac84']
@@ -58,7 +70,7 @@ export const fighterPalettes = coats.map((coat, i) => ({
 const postures = [1, 0.99, 0.79, 0.83, 0.99, 0.95, 0.98, 1, 0.725, 0.98, 0.95, 1.05, 0.994, 0.971, 0.739, 1]
 const pivot = [0.5, 0.5, 0.49, 0.42, 0.395, 0.38, 0.295, 0.29, 0.46, 0.57, 0.425, 0.5, 0.5, 0.5, 0.46, 0.5]
 const faceX = [0.55, 0.53, 0.52, 0.5, 0.51, 0.54, 0.52, 0.51, 0.47]
-const scales = [1, 1, 0.98, 0.99, 1, 1, 0.98, 0.99, 0.98, 1]
+const scales = [1, 1, 0.98, 0.99, 1, 1, 0.98, 0.99, 0.98, 1, 0.98, 1, 1]
 // Calibrate the new poses against the standing head size. In particular a
 // crouch, a diving shoulder and a flying kick do not fill a standing box.
 const ratio = [
@@ -72,14 +84,17 @@ const ratio = [
   [0.93, 0.99, 1, 0.91, 0.96, 0.93, 0.9, 0.93, 1.02, 1, 0.95, 0.96],
   [1, 0.99, 1, 0.87, 0.97, 0.94, 0.84, 0.95, 1.02, 0.69, 0.69, 0.78],
   [0.97, 0.99, 1, 0.9, 0.98, 0.97, 0.91, 0.97, 1.01, 0.76, 0.8, 1.05],
+  [0.98, 0.99, 1, 0.87, 0.97, 0.96, 0.94, 0.99, 1, 0.75, 0.79, 1.05],
+  [0.98, 1, 1, 0.88, 0.96, 0.98, 0.94, 0.97, 1, 0.76, 0.88, 1.04],
+  [0.99, 1, 1, 0.87, 0.97, 0.96, 0.95, 0.98, 1, 0.73, 0.69, 0.83],
 ]
 // Anchor at the planted leg instead of the bounding box centre.
 const base = [0.5, 0.45, 0.5, 0.46, 0.5, 0.46, 0.405, 0.5, 0.39, 0.3, 0.5, 0.43]
 const anchor: Record<number, number[]> = {
-  22: [0.43, 0.43, 0.42, 0.45, 0.43, 0.42, 0.44, 0.45, 0.39, 0.45],
-  25: [0.26, 0.2, 0.3, 0.31, 0.32, 0.24, 0.29, 0.4, 0.35, 0.29],
-  26: [0.5, 0.45, 0.43, 0.49, 0.48, 0.48, 0.47, 0.5, 0.56, 0.49],
-  27: [0.43, 0.44, 0.44, 0.44, 0.47, 0.43, 0.46, 0.43, 0.4, 0.39],
+  22: [0.43, 0.43, 0.42, 0.45, 0.43, 0.42, 0.44, 0.45, 0.39, 0.45, 0.45, 0.42, 0.42],
+  25: [0.26, 0.2, 0.3, 0.31, 0.32, 0.24, 0.29, 0.4, 0.35, 0.29, 0.32, 0.3, 0.33],
+  26: [0.5, 0.45, 0.43, 0.49, 0.48, 0.48, 0.47, 0.5, 0.56, 0.49, 0.47, 0.49, 0.47],
+  27: [0.43, 0.44, 0.44, 0.44, 0.47, 0.43, 0.46, 0.43, 0.4, 0.39, 0.41, 0.42, 0.37],
 }
 
 // Match the bent knee from the low guard with the attacking limb. These
@@ -180,7 +195,9 @@ export function drawFighter(
     k < 12
       ? sprite('f' + id, k)
       : k < 16
-        ? sprite('e' + Math.floor(id / 3), (id % 3) * 4 + k - 12)
+        ? id >= 10
+          ? sprite('e' + id, k - 12)
+          : sprite('e' + Math.floor(id / 3), (id % 3) * 4 + k - 12)
         : sprite('m' + id, k - 16)
   const h0 = height * scales[id]
   const h = h0 * (k < 16 ? postures[k] : ratio[id][k - 16])
@@ -217,6 +234,13 @@ export function drawFighter(
     tread(c, motion, frame, coats[id][5])
     c.translate(Math.round(dx), Math.round(dy))
     strideCel(c, cell, h / unit, foot, tilt)
+  } else if (motion?.skill?.technique === 'flipKick' && motion.attack?.pose === pose && tilt) {
+    // Rotate about the hips while the engine moves the whole fighter.
+    // Mirroring the parent transform also reverses the somersault.
+    const hips = Math.round(h * 0.43)
+    c.translate(Math.round(dx * unit), Math.round(dy * unit) - hips)
+    c.rotate(tilt)
+    stamp(c, cell, 0, hips, h, foot)
   } else if (motion?.directional && motion.attack?.pose === pose) {
     c.scale(unit, unit)
     drawFootwork(c, id, motion.directional, motion.moveAge)
@@ -246,6 +270,6 @@ export function drawFighter(
 }
 export function drawFace(c: Ctx, id: number, x: number, y: number, size: number, dir = 1) {
   // Leave room for the heart on Liang Rubo's phone beside his glasses.
-  if (id === 9) return portrait(c, sprite('pair9', 0), x, y, size, dir, 0.525, 0.95, -0.01)
+  if (id >= 9) return portrait(c, sprite('pair' + id, 0), x, y, size, dir, id === 9 ? 0.525 : 0.5, 0.95, -0.01)
   portrait(c, sprite('f' + id, 0), x, y, size, dir, faceX[id], 0.456, -0.012)
 }

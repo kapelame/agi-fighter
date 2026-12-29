@@ -15,3 +15,14 @@ export async function loadImage(img: Pick<HTMLImageElement, 'src' | 'decode'>) {
     }
   }
 }
+
+// The browser still downloads all <img> sources in parallel. Limit simultaneous
+// decode requests so the offline edition doesn't pin every full-size bitmap
+// (over 300 MiB) until the same paint and reject valid sheets with EncodingError.
+export async function loadAtlasImages(images: Iterable<Pick<HTMLImageElement, 'src' | 'decode'>>) {
+  const queue = images[Symbol.iterator]()
+  const worker = async () => {
+    for (let next = queue.next(); !next.done; next = queue.next()) await loadImage(next.value)
+  }
+  await Promise.all(Array.from({ length: 4 }, worker))
+}

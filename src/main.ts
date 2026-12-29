@@ -1,5 +1,5 @@
 import { initMobile, layoutMobile, drawMobile, wireActions } from './ui/mobile'
-import { loadImage } from './ui/load-image'
+import { loadAtlasImages } from './ui/load-image'
 import { showStarCard } from './ui/star'
 import { Lobby } from './net/lobby'
 import { Duel } from './net/duel'
@@ -12,7 +12,7 @@ import { keySettings } from './ui/key-settings'
 import { actionCodes, skillCode, keyMap, keyAction, labelFor } from './engine/bindings'
 import { Controls } from './engine/control'
 import { title, rowY, menus, modeIds } from './ui/title'
-import { Selection, previewTicks, galleryButtons, drawSelect, stages, gridColumns, pickRect, stageX } from './ui/select'
+import { Selection, previewTicks, galleryButtons, drawSelect, stages, nextPick, pickRect, stageX } from './ui/select'
 import { c, rect, key, txt, ink, box, white, canvas, touchLayout } from './ui/draw'
 import { help, options, tool, pauseItems, endItems, previewItems } from './ui/menus'
 import { activePair } from './ui/active-pair'
@@ -531,7 +531,7 @@ function events(e: KeyboardEvent) {
   const dy = ['KeyW', 'ArrowUp'].includes(k) ? -1 : ['KeyS', 'ArrowDown'].includes(k) ? 1 : 0
   if ((dx || dy) && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur()
   if (scene === 'choose') {
-    if (dx || dy) peek((select.id + fighters.length + gridColumns * dy + dx) % fighters.length)
+    if (dx || dy) peek(nextPick(select.id, dx, dy))
     if (select.mode !== 3) {
       if (k === 'KeyQ') stage(select.stage - 1)
       if (k === 'KeyE') stage(select.stage + 1)
@@ -941,7 +941,7 @@ async function boot() {
   const slow = setTimeout(() => offerReload('加载较慢，可继续等待或点此重试'), 20000)
   try {
     await Promise.all([
-      ...Array.from(document.images, loadImage),
+      loadAtlasImages(document.images),
       document.fonts.load('24px Pixel', 'AGI格斗'),
       document.fonts.load('16px Arcade'),
     ])

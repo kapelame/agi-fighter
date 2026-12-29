@@ -39,7 +39,7 @@ function duel(id = 0, enemy = 0, distance = 115) {
 }
 
 test('Full health in every mode and the gallery uses the same roster values', () => {
-  const expected = [2000, 2120, 2040, 1980, 1940, 2160, 2060, 1960, 1900, 2010]
+  const expected = [2000, 2120, 2040, 1980, 1940, 2160, 2060, 1960, 1900, 2010, 1960, 2040, 2040]
   assert.deepEqual(fighters.map(f => f.hp), expected)
   for (const mode of ['vs', 'ai', 'training'] as const) {
     for (const f of fighters) {
@@ -166,7 +166,7 @@ test('Buffered light → kick → heavy, hitstop and hit flash', () => {
   assert(q.y < 590)
 })
 
-test('All 40 specials have meter gates, a HUD timer and a usable active window', () => {
+test('Every special has a meter gate, a HUD timer and a usable active window', () => {
   const spacing = [
     [410, 110],
     [120, 415],
@@ -178,7 +178,11 @@ test('All 40 specials have meter gates, a HUD timer and a usable active window',
     [130, 370],
     [120, 485],
     [210, 420],
+    [450, 160, 280, 500],
+    [460, 435, 280, 450],
+    [400, 145, 235, 400],
   ]
+  assert.equal(spacing.length, fighters.length)
   for (const [id, f] of fighters.entries())
     for (const [idx, m] of f.specials.entries()) {
       const { p, q, step, ticks } = duel(id, 0, spacing[id][idx] ?? 280)
@@ -200,6 +204,8 @@ test('All 40 specials have meter gates, a HUD timer and a usable active window',
       else if (m.technique === 'rewind') assert(p.rewind > 0)
       else if (m.technique === 'delivery') assert(p.caffeine > 0)
       else if (m.technique === 'boostFeed') assert(p.feedBoost > 0)
+      else if (m.technique === 'reviewGate') assert(p.resolveBuff > 0)
+      else if (m.technique === 'delegate') assert(p.delegate > 0)
       else if (m.technique === 'mesh') assert(p.mesh > 0)
       else if (m.technique === 'busy') assert.equal(p.specialTimer, 10)
       else assert(q.hp < q.data.hp, m.name)

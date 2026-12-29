@@ -15,7 +15,7 @@
 | `s{g}`，每位伙伴 3 格 | 登场、施法、胜利 |
 | `pair{i}`，沿用梁汝波的 2×1 方案时 | 左格为带专属动作的胜利特写，右格为伙伴头像。正方形整格取图，保留背景 |
 
-**先检查分组余量。** 原有 `e`、`s` 按 `Math.floor(i / 3)` 分组，分别从 `(i % 3) * 4` 和 `(i % 3) * 3` 取帧。`e3` 仅有 4 格，`s3` 的第 4 格仍属豆包。添加 ID 10 时，可新建分组并显式映射，或扩充图集再重算原有帧框。验证旧角色的动作没有被覆盖。最早的 `cuts`、`victory` 各为 3×3，后续角色不能沿用越界的裁切位置。
+**先检查分组余量。** ID 0–9 使用共享的 `e0` 到 `e3`，ID 10 起每人一张 `e{i}`。伙伴登场图在 `s3` 为豆包单独留一行。ID 10 起令 `row = i + 2`，在 `s{Math.floor(row / 3)}` 从 `(row % 3) * 3` 取连续三格。ID 10–12 已用满 `s4`，ID 13 需要新开 `s5`。前九人头像来自 `cuts` 和 `victory`，后续角色用 `pair{i}`。
 
 ## 提取帧框
 
@@ -33,4 +33,4 @@ node "$skill/scripts/measure-atlas.mjs" assets/atlases/f9.webp 4 3 \
 - `src/art/fighters.ts` 补四套六色调色板、`scales`、`ratio`、需要的 `anchor` 与人脸裁切。以高度 248 标定脚底支点。`choreography.ts` 检查 `styleNames`、拳脚表、呼吸与疾跑内联数组。每条技能轨道前五项为帧号，末项为位移。检查 `directional-fx.ts`、`effects.ts` 与被动徽记。
 - `src/art/summons.ts` 补伙伴调色板、出场与头像查表。`model-fighter.ts` 检查 `tones`、`insignia`、`windup`、`stride`、呼吸、`tips` 和重心。`partner-fx.ts` 检查 `castOrigins` 与 `skills`。核对伙伴第 5–9 号打击帧的拳脚末端与效果起点。
 - `drawFace`、`drawSummonFace`、`src/ui/victory.ts` 都要能找到新特写。补 `lights`、高光和双人窄裁切，`src/ui/victory-data.ts` 补图鉴对手 `rivals`。检查同一人在选人、战斗和胜利页的辨识点一致。
-- `build.mjs` 登记离线图层，`net/game-assets.mjs` 和 `net/game-assets.test.mjs` 同步必需图片清单。`scripts/web.mjs` 从离线页提取网页资源。构建后执行 `check-roster.mjs --web`，再分别打开两种版本，核对新旧角色格挡、召唤和结算有没有空白或串帧。
+- 更新 `net/game-assets.mjs` 的 `rosterSize` 和共享图集数，并更新 `net/game-assets.test.mjs` 的独立预期。`build.mjs` 直接读取 `atlasNames`。`scripts/web.mjs` 从离线页提取网页资源。构建后执行 `check-roster.mjs --web`，再分别打开两种版本，核对新旧角色格挡、召唤和结算有没有空白或串帧。

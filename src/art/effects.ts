@@ -3,7 +3,7 @@
  * is sampled from the simulated tick so pause, KO slow motion and hitstop agree.
  */
 import type { Battle, Effect, Player } from '../engine/battle.ts'
-import { citations, seedanceZone, inZone, doubaoZone, veoDelay } from '../engine/zones'
+import { citations, seedanceZone, inZone, doubaoZone, veoDelay, patchZone, labelZone, g1SpinTicks } from '../engine/zones'
 import { samplePose, strikeWeight } from './choreography.ts'
 import { drawFighter } from './fighters.ts'
 import { paintSU7 } from './su7.ts'
@@ -34,6 +34,9 @@ const tone = [
   '#3af1fe',
   '#ff862e',
   ice,
+  '#69ff9b',
+  '#a498ff',
+  '#4de6ff',
 ]
 const prism = ['#ff4c7e', '#ffa02b', '#ffe565', '#55ff9c', '#31edff', '#7a9eff', '#df79ff']
 const { cos, sin, PI, round, min, max, abs } = Math
@@ -313,8 +316,8 @@ function bodyMotion(c: Ctx, p: Player, scale: number) {
     pose === 'upper'
   ) {
     const rise = pose === 'upper'
-    const x = rise ? 64 : [82, 69, 68, 78, 79, 86, 83, 88, 88, 80][p.id]
-    const y = rise ? -210 : [-143, -137, -141, -139, -138, -138, -142, -136, -138, -138][p.id]
+    const x = rise ? 64 : [82, 69, 68, 78, 79, 86, 83, 88, 88, 80, 82, 86, 82][p.id]
+    const y = rise ? -210 : [-143, -137, -141, -139, -138, -138, -142, -136, -138, -138, -139, -142, -138][p.id]
     c.translate(x, y)
     c.globalAlpha *=
       pose === 'upper' ? clamp(1.2 - u) * Number(cel === 27) : clamp(0.92 - p.phase) * clamp(5 * p.phase)
@@ -332,7 +335,10 @@ function bodyMotion(c: Ctx, p: Player, scale: number) {
       c.translate(-52, 69)
       trail(c, u + 0.36, 102, color, true)
     }
-  } else if (['lp', 'hp', 'lk', 'hk'].includes(pose) && u > 0.18 && u < 0.76) {
+  } else if (
+    tech !== 'prune' && tech !== 'flipKick' && tech !== 'servo' &&
+    ['lp', 'hp', 'lk', 'hk'].includes(pose) && u > 0.18 && u < 0.76
+  ) {
     const leg = pose[1] === 'k'
     const big = pose[0] === 'h'
     const unique = !!p.skill
@@ -1155,6 +1161,21 @@ function passiveIcon(c: Ctx, id: number, age: number, color: string) {
       poly(c, color, -8, -10, 8, 0, -8, 10)
       rect(c, 8, -10, 4, 20, WHITE)
       break
+    case 10:
+      mergeMark(c, color)
+      break
+    case 11:
+      brackets(c, 10, 10, '#ff526c', 7, 3)
+      rect(c, -3, -3, 6, 6, WHITE)
+      break
+    case 12:
+      ring(c, 0, 0, 9, 9, color, 2)
+      c.save()
+      c.rotate(pulse * 0.6)
+      ring(c, 0, 0, 12, 4, WHITE, 2)
+      c.restore()
+      ring(c, 0, 0, 3, 3, '#ff9d33')
+      break
   }
 }
 
@@ -1384,6 +1405,10 @@ function status(c: Ctx, b: Battle, p: Player) {
 }
 
 const backLayer = new Set([
+  'servo',
+  'reviewGate',
+  'delegate',
+  'museShield',
   'boostFeed',
   'echo',
   'clone',
@@ -1401,7 +1426,7 @@ let surface: Ctx | undefined
 function projectileFootprint(c: Ctx, e: Effect, b: Battle) {
   const x = pixel(e.x)
   const y = pixel(floorY(e))
-  const r = e.kind === 'cube' || e.kind === 'needle' ? 15 : e.kind === 'car' ? 50 : 30
+  const r = e.kind === 'cube' || e.kind === 'needle' ? 15 : e.kind === 'car' || e.kind === 'go2' ? 50 : 30
   const color = tone[actor(b, e).id]
   ring(c, x, y, r + 2, 7, '#05092284')
   ring(c, x, y, r, 5, color + '55')
@@ -1430,6 +1455,7 @@ function dangerZone(c: Ctx, e: Effect) {
 function onLayer(e: Effect, b: Battle, front: boolean) {
   if (e.kind === 'warning') return !front
   if (e.kind === 'partnerCast' || e.kind === 'partnerBlast') return false
+  if (e.kind === 'rollbackPatch' || e.kind === 'labelBox') return true
   if (e.kind === 'camera' || e.kind === 'decode' || e.kind === 'seedance' || e.kind === 'doubao') return true
   if (e.kind === 'assist') {
     if (front) return false
@@ -1490,6 +1516,8 @@ export function drawEffects(c: Ctx, b: Battle, front: boolean) {
     ink.globalAlpha = e.projectile ? 1 : fade(e, 7)
     if (e.kind === 'seedance') storyboard(ink, e, front)
     else if (e.kind === 'doubao') viewfinder(ink, e, front)
+    else if (e.kind === 'rollbackPatch') patchCut(ink, e, front)
+    else if (e.kind === 'labelBox') annotation(ink, e, front)
     else if (e.kind === 'camera' && !front) project(ink, e, b)
     else if (e.kind === 'decode' && front) predictSlash(ink, e)
     else if (e.kind === 'assist') assist(ink, e, b)
@@ -2784,8 +2812,365 @@ function viewfinder(c: Ctx, e: Effect, front: boolean) {
   }
 }
 
+// Lauren's shots carry the same merge glyph as her passive reward.
+function mergeMark(c: Ctx, color: string) {
+  line(c, color, 4, -6, -8, -6, 8)
+  line(c, color, 4, 8, 8, 8, 2, -6, -8)
+  for (const [x, y] of [[-6, -8], [-6, 8], [8, 8]]) {
+    ring(c, x, y, 5, 5, color)
+    rect(c, x - 2, y - 2, 4, 4, INK)
+  }
+}
+
+function mergeRain(c: Ctx, t: number) {
+  const green = tone[10]
+  streaks(c, t, green, 98, 38, 7)
+  poly(c, '#097663', -96, -8, 7, -24, 42, 0, 7, 24, -96, 8, -32, 0)
+  line(c, green, 6, -53, -14, 7, -22, 40, 0, 7, 22, -53, 14)
+  poly(c, WHITE, 14, -17, 40, 0, 14, 17, 26, 0)
+  slab(c, -26, -19, 45, 38, INK)
+  c.translate(-4, 0)
+  mergeMark(c, green)
+  glint(c, 44, 0, 11 + 3 * sin(t), WHITE)
+}
+
+function prune(c: Ctx, t: number) {
+  const head = clamp((t + 4) / 9), tail = clamp((t - 4) / 12)
+  const x = (u: number) => 6 + 176 * u
+  const y = (u: number) => -32 - 184 * u * u
+  for (const [dy, color, width] of [[12, '#d91d57', 26], [0, '#ff575c', 23], [-4, WHITE, 9]] as const) {
+    const mid = tail + (head - tail) * 0.61
+    poly(c, color, x(tail), y(tail), x(mid), y(mid) - width + dy, x(head), y(head), x(mid), y(mid) + width + dy)
+  }
+  for (let i = 0; i < 7; i++) {
+    const p = clamp((t + 2 - i) / 11)
+    if (!p) continue
+    const u = i / 8 + 0.18, dx = x(u) + 43 * p * hash(i), dy = y(u) + p * (35 + i * 6)
+    rect(c, dx, dy, 16, 6, '#ff4f74')
+    rect(c, dx, dy, 16, 2, WHITE)
+  }
+  glint(c, x(head), y(head), (1 - tail) * 24, GOLD)
+}
+
+function reviewGate(c: Ctx, t: number) {
+  const green = tone[10]
+  ring(c, 0, -4, 80, 16, green, 3)
+  for (const side of [-1, 1]) {
+    const x = side * (67 + 5 * sin(t * 0.14))
+    const y = -88 + 13 * cos(t * 0.13) * side
+    line(c, green, 4, x * 0.7, -176, x, -153, x, -31, x * 0.7, -8)
+    poly(c, '#0c524f', x - 18, y - 15, x, y - 23, x + 18, y - 15, x + 14, y + 6, x, y + 21, x - 14, y + 6)
+    line(c, green, 5, x - 11, y - 3, x - 3, y + 5, x + 11, y - 10)
+    glint(c, x, -(t * 4 % 112) - 32, 8, WHITE)
+  }
+}
+
+function aniPulse(c: Ctx, t: number) {
+  const lilac = '#d898ff'
+  streaks(c, t, lilac, 110, 47, 9)
+  aura(c, 0, 0, 68, '#ba44ff')
+  for (const sign of [-1, 1]) {
+    const y = sign * (32 + 3 * sin(t * 0.55))
+    poly(c, lilac, -64, -y, -20, -y, 38, y, 10, y * 0.74)
+    poly(c, '#220d48', -64, -y, -17, -y * 0.7, 38, y, 6, y * 0.86)
+    glint(c, 32, y * 0.8, 7, WHITE)
+  }
+  heart(c, 1, 0, 3)
+}
+
+// Keep the feet and floor warning legible. The two cuts cross only on impact.
+function patchCut(c: Ctx, e: Effect, front: boolean) {
+  const { rx, first } = patchZone
+  const dt = e.age - first
+  c.translate(0, -104)
+  if (!front) {
+    const r = 110 * clamp((e.age + 1) / first)
+    aura(c, 0, 0, r + 6, '#a229ff')
+    for (const sign of [-1, 1]) {
+      line(c, '#200539', 12, -rx, -sign * 99, rx, sign * 99)
+      line(c, '#dc8bff', 3, -rx, -sign * 99, rx, sign * 99)
+    }
+  } else if (dt < 0) {
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const span = -dt / first
+      glint(c, sx * rx * span, sy * 99 * span, 17, '#f399fb')
+    }
+  } else {
+    const f = clamp(dt / 14)
+    for (const sign of [-1, 1]) {
+      const x = rx + 36 * f, y = sign * (99 + 19 * f)
+      for (const [color, w] of [['#9e34ff', 46], ['#190733', 34], ['#ff81eb', 18], [WHITE, 7]] as const) {
+        const h = w * (1 - f)
+        poly(c, color, -x, -y, 0, -h, x, y, 0, h)
+      }
+    }
+    glint(c, 0, 0, 80 * (1 - f) ** 2, WHITE)
+    for (let i = 0; i < 12; i++)
+      rect(c, (i % 2 ? -1 : 1) * f * (58 + hash(i) * rx), i * 16 - 89, 18 * (1 - f), 5, '#ff9ae7')
+  }
+}
+
+function brackets(c: Ctx, rx: number, ry: number, color: string, len: number, width: number) {
+  for (const x of [-rx, rx]) for (const y of [-ry, ry]) {
+    rect(c, x, y, x > 0 ? -len : len, y > 0 ? -width : width, color)
+    rect(c, x, y, x > 0 ? -width : width, y > 0 ? -len : len, color)
+  }
+}
+
+function annotation(c: Ctx, e: Effect, front: boolean) {
+  const { first, rx } = labelZone
+  const dt = e.age - first
+  const red = '#ff3b59', w = rx - 4, h = 96
+  c.translate(0, -108)
+  if (!front) {
+    rect(c, -w, -h, 2 * w, 2 * h, '#ee24412c')
+    line(c, red, 2, -w, -h, w, -h, w, h, -w, h, -w, -h)
+    if (dt < 0) {
+      const y = h * (1 + 2 * dt / first)
+      rect(c, -w, y - 14, 2 * w, 16, '#ff3b5949')
+      rect(c, -w, y, 2 * w, 3, '#ffeacb')
+    }
+  } else if (dt < 0) {
+    brackets(c, w + 4, h + 4, INK, 35, 12)
+    brackets(c, w + 2, h + 2, red, 32, 8)
+    brackets(c, w, h, WHITE, 15, 3)
+    const readoutX = c.getTransform().a < 0 ? 75 : -75
+    slab(c, readoutX - 52, -h - 24, 104, 24, '#b5113c', 4)
+    text(c, 'OBJ ' + Math.floor(100 * e.age / first) + '%', readoutX, -h - 11, WHITE, 16, '#b5113c')
+  } else {
+    const u = clamp(dt / 14)
+    brackets(c, w * (1 - u), h * (1 - u), red, 34, 9)
+    poly(c, red, -w - 17, 12, -14, -18, w + 16, -24, 22, 18)
+    poly(c, WHITE, -w, 12, 0, -5, w + 18, -27, 6, 8)
+    glint(c, 0, 0, 64 * (1 - u), '#ffdec4')
+    ring(c, 0, 0, rx * u, h * u, red, 6)
+  }
+}
+
+function poach(c: Ctx, t: number) {
+  streaks(c, t, CYAN, 141, 64)
+  for (const s of [-1, 1]) {
+    const y = s * (31 + sin(t * 0.6) * 4)
+    poly(c, s > 0 ? '#4efba5' : '#48b2ff', -95, y, 15, y, 54, 0, -25, y * 0.4)
+    poly(c, WHITE, -24, y, 14, y * 0.84, 53, 0, 17, y)
+  }
+  for (let i = 2; i >= 0; i--) {
+    c.save()
+    c.translate(-22 * i + 5, i * 2)
+    c.rotate(sin(t * 0.34 + i) * 0.22 - i * 0.18)
+    slab(c, -28, -17, 56, 34, INK, 4)
+    rect(c, -26, -15, 52, 30, '#72ffbd')
+    slab(c, -22, -12, 44, 24, '#0b826a', 6)
+    if (!i) text(c, '$', 0, 0, WHITE, 21, '#0b826a')
+    c.restore()
+  }
+}
+
+function museOrb(c: Ctx, t: number, big: boolean) {
+  const r = big ? 39 : 22, violet = '#9c69ff'
+  aura(c, 0, 0, r * 2, violet)
+  if (big) {
+    for (const side of [-1, 1]) {
+      const dy = side * (r - 6 * sin(t * 0.43))
+      poly(c, side < 0 ? '#589aff' : '#e881ff', -114, dy * 1.2, -20, dy, 35, 0, -58, dy * 0.5)
+      glint(c, -44, dy * 0.89, 9, WHITE)
+    }
+  } else streaks(c, t, '#e4afff', 65, 34, 5)
+  ring(c, 0, 0, r, r, '#6036e2')
+  ring(c, 0, -r * 0.12, r * 0.88, r * 0.86, '#489dff')
+  ring(c, 0, r * 0.28, r * 0.7, r * 0.55, '#d386ff')
+  ring(c, -r * 0.13, -r * 0.24, r * 0.54, r * 0.45, '#5df6ff')
+  ring(c, 0, 0, r, r, '#eed5ff', 3)
+  for (const s of [-1, 1]) {
+    const a = t * 0.16 + s * PI / 2
+    ring(c, 0, 0, r + 6, r + 6, s > 0 ? '#ffbaff' : CYAN, 4, a, a + 1.6)
+    glint(c, (r + 6) * cos(a), (r + 6) * sin(a), big ? 14 : 8, WHITE)
+  }
+  glint(c, -0.39 * r, -0.43 * r, r * 0.56, WHITE)
+}
+
+function delegate(c: Ctx, t: number) {
+  for (let i = 0; i < 4; i++) {
+    const a = i * PI * 0.5 + t * 0.043
+    const x = 84 * cos(a), y = -85 + 42 * sin(a)
+    const ink = i % 2 ? CYAN : '#cea1ff'
+    slab(c, x - 21, y - 15, 42, 30, INK)
+    rect(c, x - 18, y - 12, 36, 6, ink)
+    line(c, WHITE, 3, x - 11, y - 2, x - 4, y + 4, x - 11, y + 9)
+    rect(c, x, y + 6, 10, 2, ink)
+  }
+  ring(c, 0, -84, 84, 42, '#c6adffaa', 2)
+}
+
+function museShield(c: Ctx, t: number) {
+  const x = 91 + sin(t * 0.17) * 3
+  ring(c, 0, -92, x, 98, '#8085ff3a')
+  ring(c, 0, -92, x, 98, '#222657', 6)
+  ring(c, 0, -92, x, 98, '#af8aff', 3)
+  for (let i = 0; i < 4; i++) {
+    const a = t * 0.03 + i * PI / 2
+    const color = i % 2 ? '#ffacff' : CYAN
+    ring(c, 0, -92, x, 98, color, 6, a, a + 0.85)
+    glint(c, x * cos(a), 98 * sin(a) - 92, 9, WHITE)
+  }
+}
+
+// The diagonally opposite feet plant together. Solve the two rigid links
+// from hip to toe so the rear legs fold inward as the front legs reach out.
+function go2(c: Ctx, t: number) {
+  const phase = (t % 14) * tau / 14
+  const bob = 2 * cos(phase * 2)
+  const shell = '#d6e6f0', steel = '#7288ac'
+  function legs(near: boolean) {
+    for (const axle of [-1, 1]) {
+      const a = phase + (near === (axle > 0) ? 0 : PI)
+      const x = axle * 29 + (near ? -2 : 5), y = -12 + bob
+      const reach = 24 * cos(a), drop = 42 - 15 * max(0, sin(a)) - bob
+      const d = Math.hypot(reach, drop)
+      const bend = Math.sqrt(max(0, 25 ** 2 - d * d / 4)) / d
+      const kx = x + reach / 2 - axle * bend * drop
+      const ky = y + drop / 2 + axle * bend * reach
+      const toe = x + reach, floor = y + drop
+      line(c, INK, 10, x, y, kx, ky, toe, floor)
+      line(c, near ? shell : steel, 6, x, y, kx, ky)
+      line(c, near ? steel : '#485471', 4, kx, ky, toe, floor)
+      ring(c, kx, ky, 6, 6, INK)
+      ring(c, kx, ky, 3, 3, near ? shell : steel)
+      rect(c, toe - 5, floor - 4, 13, 7, INK)
+      if (near) {
+        ring(c, x, y, 12, 12, INK)
+        ring(c, x, y, 9, 9, steel)
+        ring(c, x, y, 6, 6, INK)
+        ring(c, x, y, 4, 4, CYAN, 2, a, a + PI * 1.6)
+      }
+    }
+  }
+  streaks(c, t, CYAN, 126, 39, 8)
+  legs(false)
+  c.save()
+  c.translate(0, bob)
+  slab(c, -46, -30, 96, 29, INK, 8)
+  slab(c, -43, -27, 88, 21, shell, 6)
+  rect(c, -36, -27, 69, 4, WHITE)
+  rect(c, -18, -13, 36, 6, steel)
+  for (let i = 0; i < 4; i++) rect(c, -10 + i * 6, -21, 3, 7, INK)
+  slab(c, 35, -26, 20, 22, INK, 6)
+  rect(c, 44, -21, 8, 5, CYAN)
+  rect(c, 45, -13, 6, 4, '#478cff')
+  rect(c, -43, -19, 4, 8, '#ff5369')
+  glint(c, 51, -19, 6 + 3 * sin(phase), WHITE)
+  c.restore()
+  legs(true)
+}
+
+function flipKick(c: Ctx, t: number) {
+  const a = 0.34 - t * 0.2
+  c.translate(24, -108)
+  for (let i = 0; i < 2; i++) {
+    const r = 108 + i * 14
+    const start = a + i * PI
+    ring(c, 0, 0, r, r * 0.91, '#2885ff', 13, start, start + 1.36)
+    ring(c, 0, 0, r, r * 0.91, CYAN, 8, start, start + 2.26)
+    ring(c, 0, 0, r + 3, r * 0.91 + 3, WHITE, 4, start, start + 1.93)
+    glint(c, cos(start) * r, sin(start) * r * 0.91, 20, WHITE)
+  }
+}
+
+function servo(c: Ctx, t: number) {
+  c.translate(78, -85)
+  streaks(c, t, CYAN, 264, 124, 12)
+  for (const sign of [-1, 1]) {
+    const color = sign > 0 ? '#ff8927' : CYAN
+    poly(c, color, 48, 0, 9, sign * 60, -145, sign * 56, -12, sign * 34)
+    line(c, WHITE, 5, -66, sign * 54, 10, sign * 49, 48, 0)
+    glint(c, 7, sign * 50, 10, WHITE)
+    for (let i = 0; i < 4; i++) {
+      const x = -3 - (i * 27 + 16 * t) % 108
+      line(c, color, 4, x - 10, sign * 24, x + 12, 0)
+    }
+  }
+  glint(c, 44, 0, 26, GOLD)
+}
+
+function g1Drive(c: Ctx, t: number) {
+  c.translate(0, 45)
+  line(c, INK, 8, -112, -4, 73, -4)
+  line(c, CYAN, 5, -116, -6, 73, -6)
+  for (let i = 0; i < 7; i++) {
+    const f = ((t * 3 + i * 4) % 28) / 28
+    const x = 72 - 150 * f, h = 20 + (1 - f) * (67 + 16 * cos(i + t * 0.6))
+    poly(c, '#1a47bf', x - 55, -h, x + 5, -4, x - 30, -4)
+    poly(c, CYAN, x - 55, -h, x + 5, -4, x - 10, -6)
+    line(c, WHITE, 3, x - 55, -h, x + 4, -5)
+    rect(c, x - 38, -h * 1.16, 6, 9, GOLD)
+  }
+  glint(c, 70, -8, 18, WHITE)
+}
+
+function spinKick(c: Ctx, t: number) {
+  const { first, flip, second } = g1SpinTicks
+  c.translate(0, -66)
+  // A twisting toe arc follows the second rotation before the flying kick.
+  if (t >= flip && t < second) {
+    const a = tau * (t - flip) / (second - flip)
+    ring(c, 0, 0, 84, 76, '#52ffffb0', 5, -a, 1.67 - a)
+    ring(c, 0, 0, 88, 80, WHITE, 2, -a, 2.64 - a)
+  }
+  for (const hit of [first, second]) {
+    const dt = t - hit
+    if (dt < -5 || dt >= 12) continue
+    // The outer edge reaches the target. Anchor the flare on G1's toe.
+    const r = 80 + (hit === first ? 0 : 9)
+    const a = -0.60 - 0.084 * dt
+    const w = 1 - clamp(dt / 12)
+    c.save()
+    c.globalAlpha *= w
+    c.translate(12, 0)
+    for (const [dr, col, size] of [[0, '#1447bd', 20], [0, CYAN, 14], [5, WHITE, 5], [16, '#ffb842', 4]] as const)
+      ring(c, 0, 0, r + dr, 71 + dr, col, size, a - 0.42, a + 1.37)
+    glint(c, r * cos(a), 71 * sin(a), 36 * w, WHITE)
+    c.restore()
+  }
+}
+
 function modelSkill(c: Ctx, e: Effect, b: Battle) {
   switch (e.kind) {
+    case 'mergeRain':
+      return mergeRain(c, e.age)
+    case 'aniPulse':
+      return aniPulse(c, e.age)
+    case 'poach':
+      return poach(c, e.age)
+    case 'jollyOrb':
+    case 'vmBurst':
+      return museOrb(c, e.age, e.kind === 'vmBurst')
+    case 'go2':
+      return go2(c, e.age)
+    case 'g1Drive':
+      return g1Drive(c, e.age)
+    case 'g1Spin': {
+      const buddy = actor(b, e).ally
+      if (!buddy?.hp) return
+      c.translate(pixel((buddy.x - e.x) * e.dir), pixel(screenY(buddy) - screenY(e)))
+      return spinKick(c, e.age)
+    }
+    case 'prune':
+    case 'flipKick':
+    case 'servo':
+    case 'reviewGate':
+    case 'delegate':
+    case 'museShield': {
+      const p = actor(b, e)
+      c.translate(pixel((p.x - e.x) * e.dir), pixel(screenY(p) - screenY(e)))
+      if (e.kind === 'prune') return prune(c, e.age)
+      if (e.kind === 'flipKick') return flipKick(c, e.age)
+      if (e.kind === 'servo') return servo(c, e.age)
+      const scale = height(b, p) / 192
+      c.scale(scale, scale)
+      if (e.kind === 'reviewGate') return reviewGate(c, e.age)
+      if (e.kind === 'delegate') return delegate(c, e.age)
+      return museShield(c, e.age)
+    }
     case 'swipeUp': {
       const owner = actor(b, e)
       // Follow the lunge through the active frames, including a whiff.

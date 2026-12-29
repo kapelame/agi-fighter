@@ -176,6 +176,24 @@ export class CPU {
         weights.c = !p.feedBoost && safe && d > 240 ? 5 : 0
         weights.d = safe && d < 720 && !high ? 11 : 0
         break
+      case 10:
+        weights.a = d > 170 && d < 845 && !e.reflect ? 8 : 0
+        weights.b = d < 234 ? (e.museShield || e.pro || e.resolveBuff ? 20 : 10) : 0
+        weights.c = !p.resolveBuff && (p.slow || p.jam || p.fracture) ? 15 : 0
+        weights.d = safe && d < 800 ? 9 : 0
+        break
+      case 11:
+        weights.a = !high && d < 758 ? 6 : 0
+        weights.b = d < 790 && !e.reflect ? (e.meter >= 20 ? 11 : 3) : 0
+        weights.c = !p.delegate && d < 280 && !high ? 4 : 0
+        weights.d = safe && d < 855 && !e.reflect ? 12 : 0
+        break
+      case 12:
+        weights.a = !high && !e.reflect && d > 189 && d < 835 ? 8 : 0
+        weights.b = d < 188 ? (high ? 20 : 6) : 0
+        weights.c = d < 332 && !high ? 8 : 0
+        weights.d = safe && !high && d < 820 && !e.reflect ? 11 : 0
+        break
     }
     const options = (Object.keys(SLOT) as Technique[]).filter((k) => weights[k] && this.canSpend(p, k))
     let pick = this.random() * options.reduce((sum, k) => sum + weights[k], 0)

@@ -430,3 +430,93 @@ test('Only two living allied Claudes share coverage, including across rollback',
   b.step(idle)
   assert.equal(q.banned, true)
 })
+
+test('Ani returns health only on a clean pulse hit, respecting the HP cap and a corrected dodge', () => {
+  for (const missing of [7, 64]) {
+    const { b, p, q } = ready(10)
+    p.hp -= missing
+    const blast = release(b)
+    const rewind = b.checkpoint()
+    until(b, () => blast.age === 6)
+    assert.equal(q.maxHp - q.hp, 72)
+    assert.equal(p.maxHp - p.hp, Math.max(0, missing - 32))
+    rewind()
+    const restore = b.checkpoint()
+    q.z += 60
+    until(b, () => blast.age === 6)
+    assert.equal(p.hp, p.maxHp - missing)
+    assert.equal(q.hp, q.maxHp)
+    restore()
+    for (let i = 0; i < 5; i++) b.step([new Set(), new Set(['guard'])])
+    assert.ok(q.guardstun)
+    assert.equal(p.hp, p.maxHp - missing)
+  }
+})
+
+test('Jolly shortens just the longest cooldown per living friendly, falling back to meter when ready', () => {
+  const b = new Battle([0, 1], 'vs', 1, () => {}, [11, 6], 'rival', [true, true, true, true])
+  b.state = 'fight'
+  const [mate, enemy, owner] = b.roster
+  attach(owner, owner.x + 100)
+  const blast = release(b)
+  until(b, () => blast.age === 5)
+  owner.cooldowns = [6, 0, 181, 181]
+  mate.cooldowns = [3, 110, 79, 0]
+  enemy.cooldowns = [0, 0, 180, 0]
+  const restore = b.checkpoint()
+  b.step(idle)
+  assert.deepEqual(owner.cooldowns, [5, 0, 60, 180])
+  assert.deepEqual(mate.cooldowns, [2, 49, 78, 0])
+  assert.deepEqual(enemy.cooldowns, [0, 0, 179, 0])
+  restore()
+  const rewind = b.checkpoint()
+  mate.hp = 0
+  owner.cooldowns = [0, 0, 0, 12]
+  b.step(idle)
+  assert.deepEqual(owner.cooldowns, [0, 0, 0, 0])
+  assert.ok(mate.cooldowns[1] >= 109)
+  rewind()
+  for (const p of [owner, mate]) {
+    p.cooldowns = [0, 0, 0, 0]
+    p.meter = 30
+  }
+  b.step(idle)
+  assert.equal(owner.meter, 36)
+  assert.equal(mate.meter, 36)
+})
+
+test('G1 enters range before charging. Its fixed high kick can be sidestepped or blocked from either side', () => {
+  for (const side of [0, 1]) {
+    const b = new Battle(side ? [0, 12] : [12, 0], 'vs', 1)
+    b.state = 'fight'
+    const p = b.players[side], q = b.players[1 - side]
+    const a = attach(p, p.x)
+    b.step(idle)
+    assert.ok(!a.cast)
+    until(b, () => !!a.cast, 160)
+    const cue = b.effects.find(e => e.kind === 'partnerCast')!
+    assert.equal(cue.z, a.z)
+    assert.ok((cue.x - a.x) * a.dir > 0 && Math.abs(cue.x - a.x) < 150)
+    const location = [cue.x, cue.z]
+    const rewind = b.checkpoint()
+    for (let i = 0; i < 26; i++) {
+      const keys = [new Set<string>(), new Set(['north'])]
+      b.step(side ? keys.reverse() : keys)
+      assert.deepEqual([cue.x, cue.z], location)
+    }
+    assert.equal(q.hp, q.maxHp)
+    rewind()
+    const blast = release(b)
+    const restore = b.checkpoint()
+    until(b, () => blast.age === 6)
+    assert.equal(q.maxHp - q.hp, 104)
+    assert.ok(q.vy < 0)
+    restore()
+    for (let i = 0; i < 5; i++) {
+      const keys = [new Set<string>(), new Set(['guard'])]
+      b.step(side ? keys.reverse() : keys)
+    }
+    assert.ok(q.guardstun)
+    assert.equal(q.hp, q.maxHp)
+  }
+})
