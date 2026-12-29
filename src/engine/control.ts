@@ -1,4 +1,4 @@
-import { defaults, keyAction, pairSlot, skillActions, skillCode } from './bindings'
+import { activeMode, defaults, keyAction, pairSlot, skillActions, skillCode, strikeIds } from './bindings'
 
 type WireActions = (
   press: (code: string, on: boolean, source: string, cancel?: boolean) => void,
@@ -11,6 +11,7 @@ const p1: Record<string, string> = {
   KeyW: 'north',
   KeyS: 'south',
   Space: 'guard',
+  CrouchGuard: 'down',
   KeyL: 'up',
   KeyO: 'summon',
   ShiftLeft: 'run',
@@ -39,8 +40,13 @@ for (const [k, v] of Object.entries({
 })) {
   p2['Digit' + k] = p2['Numpad' + k] = v
 }
+const simpleDigits: Record<string, string> = {}
 skillActions.forEach((action, i) => {
   p1[skillCode(i)] = action
+  if (i < 4) {
+    const digit = '4539'[i]
+    simpleDigits['Digit' + digit] = simpleDigits['Numpad' + digit] = skillCode(i)
+  }
 })
 const axes = new Set(['left', 'right', 'north', 'south'])
 const movement = new Set([...axes, 'up', 'down', 'guard', 'run'])
@@ -59,7 +65,7 @@ export function stickCodes(x: number, y: number, running = false) {
   return keys
 }
 
-const attacks = new Set(['lp', 'hp', 'lk', 'hk'])
+const attacks: readonly string[] = strikeIds.slice(0, 4)
 type Press = { key: string; source: string }
 type Strike = Press & { binding: string; age: number }
 
@@ -74,18 +80,24 @@ export class Controls {
   private strikes: (Strike | undefined)[] = []
   private pairs = new Map<string, { first: string; second: string; code: string }>()
   private preview?: { source: string; key: string; time: number }
+  private roll?: { start: number; side?: string; end?: number }
   // Resolve the physical key before trying alternate keyboard aliases.
   // The touch pad bypasses this translation and keeps its own layout.
   private resolve(code: string) {
     const id = keyAction(code)
+    if (id === 'down') return 'CrouchGuard'
+    if (id === 'a' || id === 'b' || id === 'c' || id === 'd') return skillCode(skillActions.indexOf(id))
     if (id) return defaults[id]
+    if (activeMode === 'simple' && simpleDigits[code]) return simpleDigits[code]
     return p2[code] || /^Skill[0-4]$/.test(code) ? code : ''
   }
   shortcut(code: string) {
     const binding = this.resolve(code)
     const key = p1[binding] ?? p2[binding]
     if (key === 'summon') return 4
-    if (!attacks.has(key)) return -1
+    if (activeMode === 'simple') return skillActions.findIndex((id) => id === key)
+    if (activeMode === 'arcade') return attacks.indexOf(key)
+    if (!attacks.includes(key)) return -1
     const first = this.preview
     const time = performance.now()
     const slot = first && time - first.time <= 70 ? pairSlot(first.key, key) : -1
@@ -98,7 +110,47 @@ export class Controls {
     this.strikes[seat] = undefined
     this.update(first.binding, true, first.source)
   }
-  set(code: string, on: boolean) {
+  // Read keyboard edges, not sampled moves. A fast roll can fit entirely
+  // between two frames. A down tap followed by a walk has no diagonal.
+  private rollEdge(key: string, on: boolean) {
+    if (!axes.has(key)) {
+      if (on) this.roll = undefined
+      return
+    }
+    const held = new Set(Array.from(this.pressed.values(), (code) => p1[code] ?? p2[code]))
+    const side = held.has('right') ? 'right' : held.has('left') ? 'left' : undefined
+    if ((held.has('left') && held.has('right')) ||
+        ['north', 'guard', 'down', 'up', 'summon', 'run'].some((k) => held.has(k))) {
+      this.roll = undefined
+    } else if (key === 'south' && on && !side) {
+      this.roll = { start: performance.now() }
+    } else if (this.roll) {
+      if (this.roll.end !== undefined) {
+        // Lifting the horizontal key just before attacking is fine.
+        if (on) this.roll = undefined
+      } else if (on && side && held.has('south')) {
+        this.roll.side = side
+      } else if (!on && key === 'south' && !held.has('south') && side && side === this.roll.side) {
+        this.roll.end = performance.now()
+      } else this.roll = undefined
+    }
+  }
+  private rollAttack(binding: string, strike: number, facing: number) {
+    const roll = this.roll
+    // Every attack consumes the motion, including a wrong button.
+    this.roll = undefined
+    if (roll?.end === undefined) return binding
+    const now = performance.now()
+    if (now - roll.start > 400 || now - roll.end > 180) return binding
+    const forward = facing > 0 ? 'right' : 'left'
+    if ((strike < 2) !== (roll.side === forward)) return binding
+    // Don't replay released directional taps from the roll as movement.
+    for (const [seat, edges] of this.pending.entries())
+      this.pending[seat] = edges.filter((p) =>
+        (p.key !== 'south' && p.key !== roll.side) || this.held[seat].has(p.key))
+    return skillCode(strike)
+  }
+  set(code: string, on: boolean, facing = 1) {
     if (!on) {
       if (this.preview?.source === code) this.preview = undefined
       const binding = this.pressed.get(code)
@@ -114,18 +166,22 @@ export class Controls {
         return
       }
       const key = p1[binding] ?? p2[binding]
+      if (activeMode === 'arcade') this.rollEdge(key, false)
       for (const seat of [0, 1])
         if (this.strikes[seat]?.source === code || axes.has(key)) this.single(seat)
       this.update(binding, false, code)
       return
     }
     if (this.pressed.has(code)) return
-    const binding = this.resolve(code)
+    let binding = this.resolve(code)
     const seat = p1[binding] ? 0 : 1
     const key = p1[binding] ?? p2[binding]
     if (!key) return
+    const strike = attacks.indexOf(key)
+    if (activeMode === 'arcade' && strike >= 0) binding = this.rollAttack(binding, strike, facing)
     this.pressed.set(code, binding)
-    if (attacks.has(key)) {
+    if (activeMode === 'arcade' && strike < 0) this.rollEdge(key, true)
+    if (activeMode === 'combo' && strike >= 0) {
       const first = this.strikes[seat]
       const slot = first ? pairSlot(first.key, key) : -1
       if (first && slot >= 0) {
@@ -183,6 +239,7 @@ export class Controls {
     this.strikes.length = 0
     this.pairs.clear()
     this.preview = undefined
+    this.roll = undefined
     this.pressed.clear()
     this.held.forEach((keys) => keys.clear())
     this.issued.forEach((keys) => keys.clear())

@@ -12,6 +12,7 @@ import {
   keySpan,
   touchLayout,
   skillHint,
+  previewInput,
   txt,
   en,
   para,
@@ -307,12 +308,12 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
       const { ping, route } = net.link
       const hint = net.me.ready ? '阵容已锁定' : step ? '房主选择舞台' : touchLayout.matches ? '点选舞台' : 'Q / E  切换舞台'
       txt((route === 'direct' ? '直连' : '中继') + '  ' + ping + ' ms', 601, 698, 20, ice, 'left', 146)
-      const previewTip = touchLayout.matches || net.me.ready ? '' : '拳脚两键同时按预览    '
+      const previewTip = touchLayout.matches || net.me.ready ? '' : previewInput() + ' 预览    '
       txt(previewTip + hint + (touchLayout.matches ? '' : '    ESC  离开房间'), 1241, 698, 20, '#b2beec', 'right', 474)
     } else {
       const summary = touchLayout.matches
         ? '点选角色、舞台和难度，轻触招式查看效果'
-        : '拳脚两键同时按预览    方向键选人    Q / E 舞台    R 难度    ESC 返回'
+        : previewInput() + ' 预览    方向键选人    Q / E 舞台    R 难度    ESC 返回'
       txt(summary, 1241, 698, 20, '#b2beec', 'right', 645)
     }
   } else {
@@ -326,12 +327,13 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
     txt(
       touchLayout.matches
         ? '轻触头像切换角色，点选招式查看效果'
-        : '方向键  切换角色     拳脚两键同时按可预览技能     单按 ' + labelFor('summon') + ' 预览召唤     ESC  返回',
+        : '方向键  切换角色     ' + previewInput() + ' 预览技能     单按 ' + labelFor('summon') + ' 预览召唤     ESC  返回',
       640,
       691,
       21,
       '#b2beec',
       'center',
+      1200,
     )
   }
 }

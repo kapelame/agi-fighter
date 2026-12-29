@@ -1,4 +1,4 @@
-import { skillLabels, actionLabels, labelFor } from '../engine/bindings'
+import { activeMode, comboLabel, keyMap, skillLabels, actionLabels, labelFor } from '../engine/bindings'
 import type { CommandDirection } from '../engine/directions'
 
 // Match the actual touch controls, including a phone rotated into landscape.
@@ -7,7 +7,19 @@ export const actionNames = ['轻拳', '重拳', '轻脚', '重脚', '跳跃']
 export const skillTypes = ['专属必杀一', '专属必杀二', '模型技能一', '模型技能二', '满槽召唤伙伴']
 export { actionLabels as actionKeys } from '../engine/bindings'
 const padSkills = ['技+轻拳', '技+重拳', '技+轻脚', '技+重脚', '技+召唤']
-export const skillHint = (i: number) => (touchLayout.matches ? padSkills : skillLabels)[i]
+export function keyboardSkill(i: number, facing = 1) {
+  return activeMode === 'arcade' && facing < 0 ? comboLabel(keyMap, i, activeMode, facing) : skillLabels[i]
+}
+export const skillHint = (i: number, facing = 1) => touchLayout.matches ? padSkills[i] : keyboardSkill(i, facing)
+export const skillInput = () => activeMode === 'arcade' ? '搓方向后按拳脚'
+  : activeMode === 'simple' ? '单按技能键' : '拳脚两键同时按'
+export const previewInput = () => activeMode === 'arcade' ? '单按 ' + actionLabels.slice(0, 4).join('/') : skillInput()
+export const lowGuardHint = () => (activeMode === 'simple' ? labelFor('down') : '加 ' + labelFor('south')) + ' 蹲防'
+export function motionExample(facing = 1) {
+  const down = labelFor('south')
+  const forward = labelFor(facing > 0 ? 'right' : 'left')
+  return [down, down + '+' + forward, forward + '+' + labelFor('lp')].join(' → ')
+}
 export function directionHint(direction: CommandDirection, key: number, faceRight: boolean) {
   const axis = direction === 'forward' || direction === 'back'
     ? (direction === 'forward') === faceRight ? 'right' : 'left'

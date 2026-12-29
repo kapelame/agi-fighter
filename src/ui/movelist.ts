@@ -14,6 +14,9 @@ import {
   actionKeys,
   actionNames,
   skillHint,
+  skillInput,
+  previewInput,
+  motionExample,
   touchLayout,
   panel,
   arrow,
@@ -33,7 +36,7 @@ import { activePair } from './active-pair'
 import { chargeHint } from './charge'
 import { partnerCharge, partnerSkills } from '../engine/partner-skills'
 import { directions, directionKeys, directionMoves } from '../engine/directions'
-import { labelFor, moveLabels } from '../engine/bindings'
+import { activeMode, labelFor, moveLabels } from '../engine/bindings'
 
 const modelTint = '#cfafff'
 const labels = ['专属必杀', '模型技能', '召唤伙伴']
@@ -150,13 +153,22 @@ export function moveList(b: Battle, hover: string, seat?: number, directional = 
   tool('close', 1160, 46, hover === 'close')
   rect(638, 105, 3, 511, '#454d85')
   rect(76, 630, 1128, 2, '#464f87')
-  const note = directional
-    ? (training ? '点任意一格试招。' : seat !== undefined ? '联机对战继续。' : '') +
-      '朝对手为前，远离为后。按住方向再按拳脚。'
-    : (training ? '点我方招式试招。' : seat !== undefined ? '联机继续。' : '') +
-      (touchLayout.matches ? '点技能再点拳脚，跳跃键变召唤。' : '拳脚两键同时按，满槽单按 ' + labelFor('summon') + ' 召唤。') +
-      '蓄力可打断，稀疏拳可长按。'
-  txt(note, 80, 661, 22, training ? yellow : '#c6d5fd', 'left', 768, false, training ? 1 : 0)
+  if (!directional && !touchLayout.matches && activeMode === 'arcade') {
+    const facing = activePair(b, seat)[(seat ?? 0) % 2].dir
+    const side = facing > 0 ? '右' : '左'
+    const tip = training ? '本页可点招式或' + previewInput() + ' 试招。'
+      : (seat !== undefined ? '联机对局继续。' : '') + '蓄力可打断，稀疏拳可长按。'
+    txt('对手在' + side + '侧，必杀一按 ' + motionExample(facing) + '。换边后左右对调。', 80, 649, 20, ice, 'left', 784)
+    txt(tip + '满槽单按 ' + labelFor('summon') + ' 召唤。', 80, 673, 20, training ? yellow : '#c6d5fd', 'left', 784)
+  } else {
+    const note = directional
+      ? (training ? '点任意一格试招。' : seat !== undefined ? '联机对战继续。' : '') +
+        '朝对手为前，远离为后。按住方向再按拳脚。'
+      : (training ? '点我方招式试招。' : seat !== undefined ? '联机继续。' : '') +
+        (touchLayout.matches ? '点技能再点拳脚，跳跃键变召唤。' : skillInput() + '，满槽单按 ' + labelFor('summon') + ' 召唤。') +
+        '蓄力可打断，稀疏拳可长按。'
+    txt(note, 80, 661, 22, training ? yellow : '#c6d5fd', 'left', 768, false, training ? 1 : 0)
+  }
   if (touchLayout.matches) return
   key(labelFor('moves'), 916, 662, 77)
   txt('或', 1005, 661, 20, '#a6b5e7')
@@ -212,8 +224,9 @@ function skills(b: Battle, hover: string, seat?: number) {
       const bg = lit ? '#273e6c' : i === 4 ? '#33263e' : i % 2 ? '#141933' : '#1e264b'
       box(x, y, w, h, bg)
       rect(x, y + 5, 4, h - 10, tint)
-      const cap = touchLayout.matches ? 80 : keySpan(skillHint(i), 56)
-      key(skillHint(i), x + 17, y + 17, cap, tint)
+      const hint = skillHint(i, p.dir)
+      const cap = touchLayout.matches ? 80 : keySpan(hint, 56)
+      key(hint, x + 17, y + 17, cap, tint)
       txt(m?.name ?? a.title, x + 30 + cap, y + 18, 23, i === 4 ? yellow : white, 'left', (m ? 278 : 395) - cap, false, 1)
       if (m) {
         const remaining = p.cooldowns[i]

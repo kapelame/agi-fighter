@@ -380,7 +380,7 @@ export function fight(
       const col = charge ? yellow : [ice, yellow, '#c6b6ff'][state]
       const normal = directionKeys.findIndex((k) => k === a.move)
       const bind = a.skill
-        ? skillHint(a.lastSpecial)
+        ? skillHint(a.lastSpecial, a.dir)
         : touchLayout.matches
           ? actionNames[normal]
           : a.directional

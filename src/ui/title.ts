@@ -1,3 +1,4 @@
+import { activeMode, modeNames } from '../engine/bindings'
 import {
   c,
   keyart,
@@ -325,6 +326,10 @@ export function keyboardButton(x: number, y: number, w: number, hover: string) {
   panel(x, y, w, 44, hot ? '#fff48f' : '#8492c7', hot ? '#34325e' : '#080b2ce8', 6, 2)
   icon('keyboard', x + 26, y + 22, 2)
   txt('键位设置', x + 49, y + 22, 21, hot ? yellow : white, 'left', w - 56, false, 1)
+  if (w > 200) {
+    rect(x + 146, y + 10, 2, 24, '#485379')
+    txt(modeNames[activeMode], x + 163, y + 22, 20, ice, 'left', w - 176, false, 1)
+  }
 }
 export function title(t: number, current: number, hover = '') {
   c.drawImage(keyart, 0, 0, 1280, 720)
@@ -399,5 +404,5 @@ export function title(t: number, current: number, hover = '') {
   txt('选择', 572, 686, 22, tone)
   key('ENTER', 648, 687, 74, tone)
   txt('确认', 733, 686, 22, tone)
-  if (!touchLayout.matches) keyboardButton(186, 19, 146, hover)
+  if (!touchLayout.matches) keyboardButton(186, 19, 260, hover)
 }

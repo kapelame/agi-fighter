@@ -1,9 +1,9 @@
 import {
   rect, panel, box, ice, ink, white, yellow, txt, en, grad, key, star, bevel, arrow,
-  actionKeys, actionNames, skillHint, skillTypes, touchLayout,
+  actionKeys, actionNames, skillHint, skillInput, skillTypes, lowGuardHint, motionExample, touchLayout,
 } from './draw'
 import { icon, keyboardButton } from './title'
-import { labelFor, moveLabels } from '../engine/bindings'
+import { activeMode, modeNames, labelFor, moveLabels } from '../engine/bindings'
 
 export function tool(id: string, x: number, y: number, hot: boolean, w = 46, label = '') {
   panel(x, y, w, 44, hot ? '#fff48f' : '#8492c7', hot ? '#34325e' : '#080b2ce8', 6, 2)
@@ -14,9 +14,12 @@ export function help(hover: string, seat?: number) {
   rect(0, 0, 1280, 720, '#000116ce')
   panel(163, 47, 954, 626, '#9fbdff', grad(47, 626, '#161a49', '#0c1033', '#070c25'), 11, 4)
   txt('按键说明', 209, 101, 36, white, 'left', 220, false, 1, 3)
-  en('CONTROLS', 383, 103, 18, ice)
   const touch = touchLayout.matches
-  if (!touch) {
+  const arcade = !touch && activeMode === 'arcade'
+  if (touch) en('CONTROLS', 383, 103, 18, ice)
+  else {
+    box(387, 86, 124, 34, '#263f70', 4)
+    txt(modeNames[activeMode], 449, 103, 22, ice, 'center', 114, false, 1)
     key(labelFor('help'), 658, 106, 66)
     txt('开关说明', 736, 105, 20, '#c6d5fd')
     keyboardButton(864, 83, 152, hover)
@@ -27,14 +30,14 @@ export function help(hover: string, seat?: number) {
   // Keep movement and defence separate from attack combinations.
   key(touch ? '防御' : labelFor('guard'), 218, 174, 77, ice)
   txt('按住防御', 311, 173, 24, ice, 'left', 142, false, 1)
-  txt(touch ? '摇杆下推可蹲防' : '加 ' + labelFor('south') + ' 蹲防', 432, 173, 21, white, 'left', 174)
+  txt(touch ? '摇杆下推可蹲防' : lowGuardHint(), 432, 173, 21, white, 'left', 174)
   key(touch ? '摇杆' : moveLabels(), 625, 174, 132, ice)
   txt('走位', 770, 173, 22, white)
   key(touch ? '外圈' : labelFor('run'), 851, 174, 86, ice)
   txt('快跑', 950, 173, 22, white)
   rect(209, 207, 857, 2, '#394978')
   txt(touch ? '直接点按' : '直接按', 230, 238, 23, ice, 'left', 240, false, 1)
-  txt(touch ? '点「技能」后再点' : '拳脚两键同时按', 620, 238, 23, yellow, 'left', 426, false, 1)
+  txt(touch ? '点「技能」后再点' : skillInput() + (arcade ? '（对手在右）' : ''), 620, 238, 23, yellow, 'left', 426, false, 1)
   for (let i = 0; i < 5; i++) {
     const y = 280 + i * 42
     if (i % 2 === 0) box(202, y - 20, 873, 40, '#334b8e52')
@@ -55,13 +58,15 @@ export function help(hover: string, seat?: number) {
   }
   star(222, 502, 4, ice)
   txt(touch ? '从技能键滑到招式也能施放。跳跃键会变成召唤键。'
+    : arcade ? '必杀一　' + motionExample() + '。松开快跑键，中间同时按住两个方向。'
     : '方向加拳脚可打出 16 种组合。连挨两击，按住后退或跳跃脱身。',
     244, 502, 22, white, 'left', 813)
   if (touch) {
     star(222, 542, 4, ice)
     txt('推着摇杆点拳脚可出方向招。连挨两击，按住后退或跳跃脱身。', 244, 542, 22, white, 'left', 813)
   } else {
-    txt('满槽后单按 ' + labelFor('summon') + ' 召唤伙伴。' + labelFor('up') + ' 只用于跳跃。', 244, 542, 22, yellow)
+    const note = arcade ? '换边后左右对调，实战提示会跟着变。' : labelFor('up') + ' 只用于跳跃。'
+    txt('满槽后单按 ' + labelFor('summon') + ' 召唤伙伴。' + note, 244, 542, 22, yellow, 'left', 813)
     star(222, 542, 4, yellow)
   }
   rect(209, 573, 858, 2, '#394978')

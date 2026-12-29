@@ -1,7 +1,7 @@
 // The portrait compositor uses the same rendered sprites, focused options
 // and live match as landscape. Each sampled rectangle maps its own buttons.
-import { canvas, keyart, actionKeys, actionNames, skillHint, skillTypes, touchLayout } from './draw'
-import { labelFor, moveLabels } from '../engine/bindings'
+import { canvas, keyart, actionKeys, actionNames, skillHint, skillTypes, skillInput, lowGuardHint, motionExample, touchLayout } from './draw'
+import { activeMode, labelFor, modeNames, moveLabels } from '../engine/bindings'
 import { logo, menus, modeIds, rowY } from './title'
 
 const media = matchMedia('(max-aspect-ratio: 4/5)')
@@ -265,16 +265,18 @@ function cover(t: number, current: number) {
 }
 function guide() {
   const touch = touchLayout.matches
+  const arcade = !touch && activeMode === 'arcade'
   label('按键说明', 190, 102, 50)
-  label('CONTROLS', 188, 158, 19, cyan, true)
+  if (touch) label('CONTROLS', 188, 158, 19, cyan, true)
+  else label(modeNames[activeMode], 188, 158, 30, cyan)
   rect(42, 192, 636, 3, '#697ac8')
   label(touch ? '按住防御' : labelFor('guard') + ' 防御', 161, 252, 36, cyan, false, 238)
-  label(touch ? '摇杆下推可蹲防' : '加 ' + labelFor('south') + ' 蹲防', 475, 252, 32, white)
+  label(touch ? '摇杆下推可蹲防' : lowGuardHint(), 475, 252, 32, white)
   label(touch ? '摇杆走位' : moveLabels() + ' 走位', 161, 321, 34, cyan, false, 238)
   label(touch ? '推至外圈快跑' : labelFor('run') + ' 快跑', 475, 321, 32, white)
   rect(42, 372, 636, 2, '#697ac8')
   label(touch ? '直接点按' : '直接按', 139, 430, 30, cyan)
-  label(touch ? '点「技能」后再点' : '拳脚两键同时按', 471, 430, 30, gold)
+  label(touch ? '点「技能」后再点' : skillInput() + (arcade ? '（对手在右）' : ''), 471, 430, 30, gold)
   for (let i = 0; i < 5; i++) {
     const y = 509 + i * 76
     if (i % 2 === 0) rect(39, y - 33, 642, 66, '#303f76b5')
@@ -286,8 +288,8 @@ function guide() {
   }
   rect(42, 878, 636, 3, '#697ac8')
   if (!touch) {
-    label('方向加拳脚可打出 16 种组合。', 360, 948, 32, gold)
-    label('连挨两击，按住后退或跳跃脱身。', 360, 1012, 32, white)
+    label(arcade ? '必杀一　' + motionExample() : '方向加拳脚可打出 16 种组合。', 360, 948, 32, gold)
+    label(arcade ? '中间同时按住两个方向，换边后左右对调。' : '连挨两击，按住后退或跳跃脱身。', 360, 1012, 32, white)
     label(labelFor('moves') + ' 出招表     ' + labelFor('help') + ' 开关说明', 360, 1088, 32, cyan)
     label(labelFor('mute') + ' 音效     ' + labelFor('full') + ' 全屏', 360, 1156, 32, white)
     label('右上角「键位设置」可调整按键。', 360, 1238, 29, '#ced6ff')
@@ -310,8 +312,8 @@ export function drawTall(tick: number, cursor: number) {
     g.drawImage(logo, 29, 20, 320, 102)
     rect(0, 150, 720, 5, '#82adff')
     rect(0, 590, 720, 5, '#82adff')
-    label(labelFor('guard') + ' 防御，加 ' + labelFor('south') + ' 蹲防', 360, 641, 32, cyan)
-    label('拳脚两键同时按，满槽单按 ' + skillHint(4) + ' 召唤', 360, 699, 30, white)
+    label(labelFor('guard') + ' 防御，' + lowGuardHint(), 360, 641, 32, cyan)
+    label(skillInput() + '，满槽单按 ' + skillHint(4) + ' 召唤', 360, 699, 30, white)
     label(
       mode === 2 ? labelFor('dummy') + ' 切换陪练模式' : '算力满槽后，可召唤模型并肩作战',
       360,

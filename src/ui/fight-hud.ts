@@ -1,10 +1,10 @@
-import { c, rect, poly, en, txt, panel, ice, rose, yellow, white, ink, grad, key, keyFace, keySpan, box, star } from './draw'
+import { c, rect, poly, en, txt, panel, ice, rose, yellow, white, ink, grad, key, keyFace, keySpan, keyboardSkill, box, star } from './draw'
 import { drawFace } from '../art/fighters'
 import { drawSummonFace } from '../art/summons'
 import { summons } from '../data/summons'
 import type { Special } from '../data/fighters'
 import { skillCooldowns, type Battle, type Player } from '../engine/battle'
-import { skillLabels, labelFor } from '../engine/bindings'
+import { activeMode, comboLabel, defaults, labelFor } from '../engine/bindings'
 import { activePair } from './active-pair'
 import { chargeLabel } from './charge'
 
@@ -255,10 +255,12 @@ export function icon(shape: keyof typeof glyphs, slot: number) {
   return tile
 }
 
-const numericSkills = ['1+2', '7+8', '1+8', '2+7', '6']
+const numericKeys = {
+  ...defaults, lp: 'Digit1', hp: 'Digit2', lk: 'Digit7', hk: 'Digit8', summon: 'Digit6',
+  a: 'Digit4', b: 'Digit5', c: 'Digit3', d: 'Digit9',
+}
 function skillsBar(p: Player, alt: boolean, live: boolean, right: boolean, controlled: boolean) {
   const x0 = right ? 783 : 23
-  const binds = !controlled ? '1234' : alt ? numericSkills : skillLabels
   const locked = p.banned || !!p.silence
   p.data.specials.forEach((move, i) => {
     const x = x0 + i * 120
@@ -269,7 +271,8 @@ function skillsBar(p: Player, alt: boolean, live: boolean, right: boolean, contr
     const charge = active && chargeLabel(p)
     const lit = !locked && (active || (live && cd === 0 && p.meter >= move.cost))
     const tint = charge ? yellow : active ? white : lit ? accent : '#666e93'
-    const wide = controlled && keySpan(binds[i]) > 50
+    const bind = !controlled ? '1234'[i] : alt ? comboLabel(numericKeys, i, activeMode, p.dir) : keyboardSkill(i, p.dir)
+    const wide = controlled && keySpan(bind) > 50
     panel(x, 657, 114, 52, tint, active ? colors[i][2] : '#111633', 5, 2)
     rect(x + 6, 660, 102, 1, lit ? accent + '90' : '#485171')
     box(x + 5, 663, 40, 40, ink, 3)
@@ -291,7 +294,7 @@ function skillsBar(p: Player, alt: boolean, live: boolean, right: boolean, contr
     }
     const width = wide ? 62 : 36
     if (controlled) box(x + 47, 663, width, 20, active ? yellow : lit ? accent : '#a2adcc', 3)
-    keyFace(binds[i], x + 47 + width / 2, 673, width - 4, controlled ? ink : '#b9c2eb', 10)
+    keyFace(bind, x + 47 + width / 2, 673, width - 4, controlled ? ink : '#b9c2eb', 10)
     if (wide) {
       if (!charge && !locked && !cd) {
         rect(x + 7, 689, 36, 14, '#070720dd')
@@ -321,7 +324,7 @@ function energy(
   const accent = p.index % 2 ? rose : ice
   const col = ready ? yellow : accent
   const model = summons[p.id]
-  const shortcut = alt ? numericSkills[4] : labelFor('summon')
+  const shortcut = alt ? comboLabel(numericKeys, 4) : labelFor('summon')
   const keyWidth = controlled ? keySpan(shortcut, 52, 85) : 0
   c.save()
   if (mirror) {
@@ -743,7 +746,7 @@ export function hud(b: Battle, t: number, stage: number, seat?: number) {
     const guardColor = local.guard ? yellow : ice
     const jumpColor = local.held.has('up') ? yellow : ice
     box(504, 643, 45, 62, '#080724ec', 4)
-    key(labelFor('guard'), 505, 661, 43, guardColor)
+    key(labelFor(low && activeMode === 'simple' ? 'down' : 'guard'), 505, 661, 43, guardColor)
     txt(low ? '蹲防' : '防御', 526, 691, 18, guardColor, 'center', 42)
     box(731, 643, 45, 62, '#080724ec', 4)
     key(labelFor('up'), 732, 661, 43, jumpColor)

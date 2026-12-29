@@ -2,7 +2,7 @@ import type { Battle, Player } from '../engine/battle'
 
 // Visual patches refresh the web client without splitting compatible rooms.
 export const rulesVersion = 13
-const webVersion = '15'
+const webVersion = '16'
 export const hostedGame = 'https://kpae.ai/agi-fighter/?v=' + webVersion
 export const roomEndpoint = './api/room'
 export function inviteUrl(kind: 'room' | 'team', code: string) {

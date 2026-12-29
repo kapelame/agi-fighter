@@ -14,6 +14,7 @@ import { title, rowY, menus, modeIds } from './ui/title'
 import { Selection, previewTicks, drawSelect, stages, gridX, gridY, stageX } from './ui/select'
 import { c, rect, key, txt, ink, box, white, canvas, touchLayout } from './ui/draw'
 import { help, options, tool, pauseItems, endItems } from './ui/menus'
+import { activePair } from './ui/active-pair'
 import { fight, victory } from './ui/combat'
 import { fighters } from './data/fighters'
 
@@ -383,7 +384,10 @@ function events(e: KeyboardEvent) {
     return
   }
   const binding = keyAction(k)
-  if (!manual && (listing || scene === 'choose')) {
+  // Remapped attacks must not steal the menu's fixed navigation keys.
+  const reserved = k === 'Space' || k === 'KeyQ' || k === 'KeyE' || k.startsWith('Arrow') ||
+    (scene === 'choose' && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR'].includes(k))
+  if (!manual && !reserved && (listing || scene === 'choose')) {
     const slot = controls.shortcut(k)
     if (slot >= 0) {
       if (!listing) return inspectSkill(slot, true)
@@ -411,7 +415,9 @@ function events(e: KeyboardEvent) {
       if (binding === 'dummy') return dummy()
       if (binding === 'reset') return reset()
     }
-    controls.set(k, true)
+    const seat = localSeat()
+    const me = activePair(b, seat)[(seat ?? 0) % 2]
+    controls.set(k, true, me.dir)
     return
   }
   const isGo = ['Enter', 'Space', 'NumpadEnter'].includes(k) || (scene !== 'choose' && k === 'KeyJ')
@@ -654,7 +660,7 @@ function buttons() {
     }
     return
   }
-  if (scene === 'home' && !touchLayout.matches) button('key-settings', '键位设置', 186, 19, 146, 44, editKeys)
+  if (scene === 'home' && !touchLayout.matches) button('key-settings', '键位设置', 186, 19, 260, 44, editKeys)
   const x = scene === 'home' ? 24 : 982
   button('help', '按键说明', x, 19, 146, 44, toggleHelp)
   button(
