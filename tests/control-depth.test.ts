@@ -4,12 +4,12 @@ import { Controls, stickCodes } from '../src/engine/control.ts'
 
 test('Both seats move diagonally, jump and strike in the same input tick', () => {
   const controls = new Controls()
-  for (const key of ['KeyD', 'KeyW', 'Space', 'KeyJ', 'ArrowLeft', 'ArrowDown', 'Numpad0', 'Numpad7'])
+  for (const key of ['KeyD', 'KeyW', 'KeyL', 'KeyJ', 'ArrowLeft', 'ArrowDown', 'Numpad0', 'Numpad7'])
     controls.set(key, true)
   const expected = [new Set(['right', 'north', 'up', 'lp']), new Set(['left', 'south', 'up', 'lk'])]
   assert.deepEqual(controls.frame(), expected)
   assert.deepEqual(controls.frame(), expected)
-  for (const key of ['Space', 'KeyJ', 'Numpad0', 'Numpad7']) controls.set(key, false)
+  for (const key of ['KeyL', 'KeyJ', 'Numpad0', 'Numpad7']) controls.set(key, false)
   assert.deepEqual(controls.frame(), [new Set(['right', 'north']), new Set(['left', 'south'])])
   controls.set('ShiftLeft', true)
   controls.set('Period', true)
@@ -39,7 +39,7 @@ test('Number row and keypad aliases share single jump and crouch states', () => 
 test('Walking independently preserves simultaneous jump, double tap dash and ordered quick attacks', () => {
   const c = new Controls()
   c.set('KeyS', true)
-  for (const code of ['KeyA', 'KeyA', 'Space', 'KeyJ', 'KeyN', 'KeyK']) {
+  for (const code of ['KeyA', 'KeyA', 'KeyL', 'KeyJ', 'KeyN', 'KeyK']) {
     c.set(code, true)
     c.set(code, false)
   }
@@ -48,7 +48,7 @@ test('Walking independently preserves simultaneous jump, double tap dash and ord
   }
   c.clear()
   c.set('KeyW', true)
-  for (const code of ['KeyO', 'KeyJ', 'KeyI', 'KeyU', 'KeyL', 'KeyN', 'KeyM', 'KeyK']) {
+  for (const code of ['Skill4', 'KeyJ', 'Skill1', 'Skill0', 'Skill3', 'KeyN', 'KeyM', 'KeyK']) {
     c.set(code, true)
     c.set(code, false)
   }
@@ -128,13 +128,14 @@ test('A complete sprint released between network samples leaves no queued moveme
 
 test('Standing and low guard are independent of travel and the attack queue', () => {
   for (const [first, second, action] of [
-    ['KeyQ', 'Comma', 'guard'],
-    ['KeyE', 'Period', 'down'],
+    ['Space', 'Comma', 'guard'],
+    ['Space', 'Period', 'down'],
   ]) {
     const c = new Controls()
+    if (action === 'down') c.set('KeyS', true)
     for (const code of [first, second, 'KeyJ', 'Numpad1']) c.set(code, true)
     assert.deepEqual(c.frame(), [new Set([action, 'lp']), new Set([action, 'lp'])])
-    for (const code of [first, second]) c.set(code, false)
+    for (const code of [first, second, 'KeyS']) c.set(code, false)
     assert.deepEqual(c.frame(), [new Set(['lp']), new Set(['lp'])])
     c.clear()
     assert.deepEqual(c.frame(), [new Set(), new Set()])

@@ -91,7 +91,7 @@ test('Hit confirms, repeat attacks, and a missed projectile respect distinct spa
     [4, 'a', 'a', 50],
   ] as const)
     for (const forward of ['', 'right ']) {
-      // Isolate the special's physical recovery in practice, where U has no cooldown.
+      // Isolate the special's physical recovery in practice, where F+J has no cooldown.
       const projectile = first === 'a' && id === 0
       const { p, q, step } = trial(id, projectile ? 950 : 120, 0, 1, first === 'a' ? 'training' : 'vs')
       p.meter = 100
@@ -105,7 +105,7 @@ test('Hit confirms, repeat attacks, and a missed projectile respect distinct spa
     }
 })
 
-test('Versus U repeats on its 90th playable frame, excluding projectile and kick hitstop', () => {
+test('Versus F+J repeats on its 90th playable frame, excluding projectile and kick hitstop', () => {
   for (const [id, distance, freeze, loss] of [
     [0, 950, 7, 112],
     [4, 120, 12, 37 + 41 + 41], // Fracture amplifies the second and third kicks.

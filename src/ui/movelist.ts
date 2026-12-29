@@ -8,6 +8,10 @@ import {
   para,
   box,
   key,
+  actionKeys,
+  actionNames,
+  skillHint,
+  touchLayout,
   panel,
   arrow,
   lines,
@@ -27,7 +31,6 @@ import { chargeHint } from './charge'
 import { partnerCharge, partnerSkills } from '../engine/partner-skills'
 import { directions, directionKeys, directionMoves } from '../engine/directions'
 
-const binds = ['U', 'I', 'Y', 'L', 'O']
 const modelTint = '#cfafff'
 const labels = ['专属必杀', '模型技能', '召唤伙伴']
 const tints = [ice, modelTint, yellow]
@@ -62,13 +65,11 @@ export const moveTabRect = (i: number): Area => [338 + i * 208, 42, 196, 49]
 
 // Keep two self-contained halves for the portrait compositor, which stacks
 // the kick columns below the punch columns, including their touch targets.
-const actionNames = ['轻拳', '重拳', '轻脚', '重脚']
-const actionKeys = ['J', 'K', 'N', 'M']
 const directionNames = ['前', '后', '上', '下']
 const rowColors = [ice, '#ffac8a', '#dfbaff', '#a7f9a3']
 const combo = (i: number) => directionMoves[directions[i >> 2]][directionKeys[i % 4]]
 export const comboLabel = (i: number) =>
-  directionNames[i >> 2] + ' + ' + actionKeys[i % 4] + ' · ' + combo(i).name
+  directionNames[i >> 2] + ' + ' + (touchLayout.matches ? actionNames : actionKeys)[i % 4] + ' · ' + combo(i).name
 export const comboRect = (i: number): Area => [
   76 + (i % 4 >= 2 ? 580 : 0) + (i % 2) * 278,
   176 + (i >> 2) * 112,
@@ -86,9 +87,11 @@ function comboList(b: Battle, hover: string, seat?: number) {
     box(x, 105, w, 63, grad(105, 63, i < 2 ? '#215781' : '#793857', '#181f48'))
     lines(x + w - 70, 111, 63, 50, '#cedfff17')
     rect(x + 5, 104, w - 10, 3, color)
-    panel(x + 61, 116, 49, 40, color, '#131739', 4, 2)
-    en(actionKeys[i], x + 86, 136, 21, color, 'center')
-    txt(actionNames[i], x + 126, 137, 28, white, 'left', 112, false, 1, 2)
+    if (!touchLayout.matches) {
+      panel(x + 61, 116, 49, 40, color, '#131739', 4, 2)
+      en(actionKeys[i], x + 86, 136, 21, color, 'center')
+    }
+    txt(actionNames[i], x + (touchLayout.matches ? 135 : 155), 137, 28, white, 'center', 112, false, 1, 2)
   }
   for (let i = 0; i < 16; i++) {
     const [x, y, w, h] = comboRect(i)
@@ -100,7 +103,8 @@ function comboList(b: Battle, hover: string, seat?: number) {
     box(x, y, w, h, hot ? '#344679' : row % 2 ? '#161e40' : '#1e2b53')
     rect(x, y + 5, 4, h - 10, color)
     box(x + 13, y + 12, 81, 37, color, 4)
-    txt(arrows[row] + ' + ' + actionKeys[i % 4], x + 53, y + 30, 24, ink, 'center', 71, false, 1)
+    const chord = touchLayout.matches ? arrows[row] + actionNames[i % 4] : arrows[row] + ' + ' + actionKeys[i % 4]
+    txt(chord, x + 53, y + 30, 24, ink, 'center', 71, false, 1)
     txt(action.name, x + 107, y + 31, 25, white, 'left', 136, false, 1, 2)
     if (training) arrow(x + 246, y + 31, 1, 3, color)
     txt(action.desc, x + 15, y + 75, 21, '#dce6ff', 'left', w - 28)
@@ -112,9 +116,11 @@ export function moveList(b: Battle, hover: string, seat?: number, directional = 
   rect(0, 0, 1280, 720, '#000117d9')
   panel(48, 25, 1184, 670, '#9fbdff', grad(25, 670, '#1b2053', '#0c1135', '#070b24'), 11, 4)
   txt('出招表', 79, 68, 36, white, 'left', 140, false, 1, 3)
-  key('Q', 210, 68, 32)
-  key('E', 248, 68, 32)
-  txt('切换', 287, 67, 18, '#b5c7f1')
+  if (!touchLayout.matches) {
+    key('Q', 210, 68, 32)
+    key('E', 248, 68, 32)
+    txt('切换', 287, 67, 18, '#b5c7f1')
+  }
   const titles = ['角色技能', '方向组合']
   titles.forEach((title, i) => {
     const [x, y, w, h] = moveTabRect(i)
@@ -123,7 +129,7 @@ export function moveList(b: Battle, hover: string, seat?: number, directional = 
     txt(title, x + w / 2, y + 24, 26, on ? ink : ice, 'center', w - 25, false, 1)
   })
   if (directional) {
-    txt('方向键 / WASD / 摇杆 + 拳脚', 949, 68, 23, ice, 'center', 366, false, 1)
+    txt(touchLayout.matches ? '摇杆方向 + 拳脚' : '方向键 / WASD + 拳脚', 949, 68, 23, ice, 'center', 366, false, 1)
     comboList(b, hover, seat)
   } else {
     labels.forEach((label, i) => {
@@ -139,9 +145,11 @@ export function moveList(b: Battle, hover: string, seat?: number, directional = 
   const note = directional
     ? (training ? '点任意一格试招。' : seat !== undefined ? '联机对战继续。' : '') +
       '朝对手为前，远离为后。按住方向再按拳脚。'
-    : (training ? '点左侧试招。' : seat !== undefined ? '联机继续。' : '') +
-      '蓄力技点按后自动蓄力，受击会中断。稀疏拳可长按增强。'
+    : (training ? '点我方招式试招。' : seat !== undefined ? '联机继续。' : '') +
+      (touchLayout.matches ? '点技能再点拳脚，跳跃键变召唤。' : '按住 F 再按拳脚或 L。') +
+      '蓄力可打断，稀疏拳可长按。'
   txt(note, 80, 661, 22, training ? yellow : '#c6d5fd', 'left', 768, false, training ? 1 : 0)
+  if (touchLayout.matches) return
   key('C', 960, 662, 33)
   txt('或', 1005, 661, 20, '#a6b5e7')
   key('ESC', 1037, 662, 58)
@@ -196,8 +204,9 @@ function skills(b: Battle, hover: string, seat?: number) {
       const bg = lit ? '#273e6c' : i === 4 ? '#33263e' : i % 2 ? '#141933' : '#1e264b'
       box(x, y, w, h, bg)
       rect(x, y + 5, 4, h - 10, tint)
-      key(binds[i], x + 17, y + 17, 35, tint)
-      txt(m?.name ?? a.title, x + 65, y + 18, 23, i === 4 ? yellow : white, 'left', m ? 243 : 360, false, 1)
+      const cap = touchLayout.matches ? 80 : 56
+      key(skillHint(i), x + 17, y + 17, cap, tint)
+      txt(m?.name ?? a.title, x + 30 + cap, y + 18, 23, i === 4 ? yellow : white, 'left', (m ? 278 : 395) - cap, false, 1)
       if (m) {
         const remaining = p.cooldowns[i]
         const cooling = remaining > 0

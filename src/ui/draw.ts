@@ -1,3 +1,13 @@
+import { skillLabels } from '../engine/bindings'
+
+// Match the actual touch controls, including a phone rotated into landscape.
+export const touchLayout = matchMedia('(pointer:coarse),(max-width:740px)')
+export const actionNames = ['轻拳', '重拳', '轻脚', '重脚', '跳跃']
+export const skillTypes = ['专属必杀一', '专属必杀二', '模型技能一', '模型技能二', '满槽召唤伙伴']
+export { actionLabels as actionKeys } from '../engine/bindings'
+const padSkills = ['技+轻拳', '技+重拳', '技+轻脚', '技+重脚', '技+召唤']
+export const skillHint = (i: number) => (touchLayout.matches ? padSkills : skillLabels)[i]
+
 // All user interface coordinates are in 1280 × 720 game space.
 export const canvas = document.querySelector('canvas')!
 export const c = canvas.getContext('2d', { alpha: false })!
@@ -151,7 +161,7 @@ export function key(s: string, x: number, y: number, w: number, color = '#d5e2ff
   box(x, y - 13, w, 27, '#7080ac', 3)
   box(x, y - 13, w, 24, color, 3)
   box(x + 2, y - 11, w - 4, 20, '#131739', 2)
-  if (/^[a-zA-Z0-9]+$/.test(s)) en(s, x + w / 2, y, 12, color, 'center', w - 6)
+  if (/^[a-zA-Z0-9+]+$/.test(s)) en(s, x + w / 2, y, 12, color, 'center', w - 6)
   else txt(s, x + w / 2, y - 1, 20, color, 'center', w - 5)
 }
 export function lines(x: number, y: number, w: number, h: number, color: string) {

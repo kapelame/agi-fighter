@@ -11,6 +11,10 @@ import {
   ink,
   grad,
   key,
+  touchLayout,
+  actionKeys,
+  actionNames,
+  skillHint,
   box,
   shadow,
   lines,
@@ -22,6 +26,7 @@ import { drawFighter } from '../art/fighters'
 import { drawModelFighter, tones } from '../art/model-fighter'
 import { drawBanFields, drawPartnerFx } from '../art/partner-fx'
 import { partnerCharge, partnerSkills } from '../engine/partner-skills'
+import { directionKeys } from '../engine/directions'
 import { hud } from './fight-hud'
 import { chargeFlow, chargeLabel, chargeTag } from './charge'
 import { drawSummonFace, drawSummon } from '../art/summons'
@@ -275,6 +280,7 @@ export function fight(
   t: number,
   seat?: number,
   remoteOffset?: Offsets,
+  skillMode = false,
 ) {
   const [a, d] = b.players,
     ko = b.state === 'ko'
@@ -354,13 +360,13 @@ export function fight(
   if (!ko) markers(actors, b, !!b.mates || a.id === d.id || b.tick < 160)
   drawEffects(c, b, true)
   c.restore()
-  hud(b, t, stage, seat)
+  hud(b, t, stage, seat, skillMode)
   if (b.mode === 'training') {
     box(366, 133, 548, 41, '#090823e6')
     txt('训练场', 388, 153, 21, yellow)
-    key('T', 478, 154, 30)
+    if (!touchLayout.matches) key('T', 478, 154, 30)
     txt('陪练 · ' + dummyNames[b.dummy], 519, 154, 21, white, 'left', 137)
-    key('R', 689, 154, 30)
+    if (!touchLayout.matches) key('R', 689, 154, 30)
     txt('重置', 729, 154, 21)
     txt(b.dummy === 2 ? '1P 无限' : '算力无限', 809, 154, 20, ice)
     if (a.move && a.attack) {
@@ -370,11 +376,13 @@ export function fight(
       const state = u < startup ? 0 : u < startup + active ? 1 : 2
       const charge = chargeLabel(a)
       const col = charge ? yellow : [ice, yellow, '#c6b6ff'][state]
-      const bind = { lp: 'J', hp: 'K', lk: 'N', hk: 'M', a: 'U', b: 'I', c: 'Y', d: 'L' }[a.move]
-      const action = a.directional?.name ?? a.skill?.name ?? styleNames[a.id]['JKNM'.indexOf(bind)]
+      const normal = directionKeys.findIndex((k) => k === a.move)
+      const bind = a.skill ? skillHint(a.lastSpecial) : (touchLayout.matches ? actionNames : actionKeys)[normal]
+      const action = a.directional?.name ?? a.skill?.name ?? styleNames[a.id][normal]
       box(484, 179, 312, 40, '#070922eb', 4)
-      key(bind, 495, 197, 28, col)
-      txt(action, 534, 197, 20, white, 'left', 160)
+      const w = touchLayout.matches ? 80 : a.skill ? 54 : 32
+      key(bind, 495, 197, w, col)
+      txt(action, 505 + w, 197, 20, white, 'left', 218 - w)
       txt(
         charge || (state === 0 ? '起手' : state === 1 ? (a.connected ? '命中' : '出招') : '收招'),
         775,

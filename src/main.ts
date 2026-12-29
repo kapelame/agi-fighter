@@ -1,4 +1,4 @@
-import { initMobile, layoutMobile, drawMobile } from './ui/mobile'
+import { initMobile, layoutMobile, drawMobile, wireActions } from './ui/mobile'
 import { showStarCard } from './ui/star'
 import { Lobby } from './net/lobby'
 import { Duel } from './net/duel'
@@ -7,6 +7,7 @@ import { initTall, layoutTall, drawTall } from './ui/tall'
 import { ArcadeAudio } from './audio'
 import { Squad } from './net/squad'
 import { Battle } from './engine/battle'
+import { actionCodes, skillCode } from './engine/bindings'
 import { Controls } from './engine/control'
 import { title, rowY, menus, modeIds } from './ui/title'
 import { Selection, previewTicks, drawSelect, stages, gridX, gridY, stageX } from './ui/select'
@@ -227,7 +228,7 @@ function tryDirection(i: number) {
   q.x = 715
   toggleList()
   const axis = [p.dir === 1 ? 'KeyD' : 'KeyA', p.dir === 1 ? 'KeyA' : 'KeyD', 'KeyW', 'KeyS'][i >> 2]
-  const attack = ['KeyJ', 'KeyK', 'KeyN', 'KeyM'][i % 4]
+  const attack = actionCodes[i % 4]
   for (const code of [axis, attack]) {
     controls.set(code, true)
     controls.set(code, false)
@@ -251,7 +252,7 @@ function tryMove(i: number) {
   )
     b.resetTraining()
   toggleList()
-  const k = ['KeyU', 'KeyI', 'KeyY', 'KeyL', 'KeyO'][i]
+  const k = skillCode(i)
   controls.set(k, true)
   controls.set(k, false)
 }
@@ -378,9 +379,13 @@ function events(e: KeyboardEvent) {
     toggleList()
     return
   }
+  if (k === 'KeyF' && (listing || scene === 'choose')) {
+    controls.set(k, true)
+    return
+  }
   if (listing) {
     if (['KeyQ', 'KeyE', 'ArrowRight', 'ArrowLeft'].includes(k)) return listPage(!directional)
-    const i = ['KeyU', 'KeyI', 'KeyY', 'KeyL', 'KeyO'].indexOf(k)
+    const i = controls.shortcut(k)
     if (!directional && i >= 0 && b.mode === 'training') tryMove(i)
     else if (k === 'Enter' || k === 'Space') toggleList()
     return
@@ -389,7 +394,7 @@ function events(e: KeyboardEvent) {
     toggleHelp()
     return
   }
-  if (k === 'KeyF') {
+  if (k === 'KeyB') {
     full()
     return
   }
@@ -404,6 +409,11 @@ function events(e: KeyboardEvent) {
     }
     controls.set(k, true)
     return
+  }
+  // F+J previews the first skill before J can confirm the selection.
+  if (scene === 'choose' && !manual) {
+    const move = controls.shortcut(k)
+    if (move >= 0) return inspectSkill(move, true)
   }
   const isGo = ['Enter', 'Space', 'NumpadEnter', 'KeyJ'].includes(k)
   if (manual) {
@@ -428,12 +438,6 @@ function events(e: KeyboardEvent) {
   if ((dx || dy) && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur()
   if (scene === 'choose') {
     if (dx || dy) peek((select.id + 9 + 3 * dy + dx) % 9)
-    const move = ['KeyU', 'KeyI', 'KeyY', 'KeyL', 'KeyO'].indexOf(k)
-    if (move >= 0) inspectSkill(move, true)
-    if (select.mode !== 3) {
-      const digit = ['4', '5', '3', '9', '6'].indexOf(k.replace(/^(Numpad|Digit)/, ''))
-      if (digit >= 0) inspectSkill(digit, true)
-    }
     if (select.mode !== 3) {
       if (k === 'KeyQ') stage(select.stage - 1)
       if (k === 'KeyE') stage(select.stage + 1)
@@ -674,7 +678,7 @@ function draw() {
   } else if (scene === 'play') {
     rect(0, 0, 1280, 720, ink)
     const seat = localSeat()
-    fight(b, select.stage, select.level, tick, seat, duel?.remoteOffset ?? squad.offsets)
+    fight(b, select.stage, select.level, tick, seat, duel?.remoteOffset ?? squad.offsets, controls.skillMode)
     if (seat !== undefined && b.state !== 'cutin') {
       const { route, ping } = duel?.link ?? squad
       const side = seat % 2
@@ -802,7 +806,7 @@ async function boot() {
   })
   document.addEventListener('contextmenu', (e) => e.preventDefault())
   initMobile(() => controls.clear(), wire)
-  controls.touch(unlock)
+  controls.touch(unlock, wireActions)
   initTall(wire)
   wire()
   if (!squad.invite() && !lobby.invite()) {

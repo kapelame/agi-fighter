@@ -1,4 +1,7 @@
-import { c, rect, panel, box, ice, ink, white, yellow, txt, en, grad, key, star, bevel, arrow } from './draw'
+import {
+  rect, panel, box, ice, ink, white, yellow, txt, en, grad, key, star, bevel, arrow,
+  actionKeys, actionNames, skillHint, skillTypes, touchLayout,
+} from './draw'
 import { icon } from './title'
 
 export function tool(id: string, x: number, y: number, hot: boolean, w = 46, label = '') {
@@ -11,53 +14,64 @@ export function help(hover: string, seat?: number) {
   panel(163, 47, 954, 626, '#9fbdff', grad(47, 626, '#161a49', '#0c1033', '#070c25'), 11, 4)
   txt('按键说明', 209, 101, 36, white, 'left', 220, false, 1, 3)
   en('CONTROLS', 383, 103, 18, ice)
-  key('H', 847, 103, 35)
-  txt('开关说明', 896, 102, 20, '#c6d5fd')
+  const touch = touchLayout.matches
+  if (!touch) {
+    key('H', 847, 103, 35)
+    txt('开关说明', 896, 102, 20, '#c6d5fd')
+  }
   tool('close', 1043, 83, hover === 'close')
   rect(209, 139, 857, 3, '#687fbd')
-  const cols = [219, 488, 802]
-  txt('操作', cols[0], 166, 23, '#afbded')
-  txt('字母键', cols[1], 166, 23, ice)
-  txt('备用键  ·  数字行', cols[2], 166, 23, '#ffa08b')
-  const rows = [
-    ['八向走位', 'W A S D', '↑ ← ↓ →'],
-    ['快跑 / 跳跃', 'Shift 空格', 'Shift 0'],
-    ['站防 / 蹲防', 'Q E', ', .'],
-    ['轻拳 / 重拳', 'J K', '1 2'],
-    ['轻脚 / 重脚', 'N M', '7 8'],
-    ['专属必杀', 'U I', '4 5'],
-    ['模型技能', 'Y L', '3 9'],
-    ['召唤伙伴', 'O', '6'],
-  ]
-  rows.forEach(([desc, p1, p2], i) => {
-    const y = 199 + i * 35
-    if (i % 2 === 0) box(202, y - 16, 873, 34, '#334b8e52')
-    txt(desc, cols[0], y, 22, i === 7 ? yellow : i === 1 || i === 2 ? ice : white)
-    for (let j = 0; j < 2; j++) {
-      const codes = (j === 0 ? p1 : p2).split(' ')
-      const wide = i === 1
-      codes.forEach((code, k) =>
-        key(code, cols[1 + j] + k * (wide ? 100 : 54), y + 1, wide ? 86 : 38, j ? '#ffb4a3' : ice),
-      )
+
+  // Lead with the two actions that must stay available on both layers.
+  key(touch ? '防御' : '空格', 218, 174, 77, ice)
+  txt('按住防御', 311, 173, 24, ice, 'left', 142, false, 1)
+  txt(touch ? '摇杆下推可蹲防' : '加 S 或 ↓ 蹲防', 445, 173, 21, white)
+  key(touch ? '摇杆' : 'WASD', 660, 174, 76, ice)
+  txt('走位', 750, 173, 22, white)
+  key(touch ? '外圈' : 'Shift', 846, 174, 86, ice)
+  txt('快跑', 946, 173, 22, white)
+  rect(209, 207, 857, 2, '#394978')
+  txt(touch ? '直接点按' : '直接按', 230, 238, 23, ice, 'left', 240, false, 1)
+  txt(touch ? '点「技能」后再点' : '按住 F 再按', 620, 238, 23, yellow, 'left', 426, false, 1)
+  for (let i = 0; i < 5; i++) {
+    const y = 280 + i * 42
+    if (i % 2 === 0) box(202, y - 20, 873, 40, '#334b8e52')
+    const col = i === 4 ? yellow : i < 2 ? ice : '#d7bdff'
+    if (touch) {
+      key(actionNames[i], 230, y, 86, ice)
+      txt(i === 4 ? '腾空' : '普通攻击', 340, y, 22, white)
+    } else {
+      key(actionKeys[i], 230, y, 42, ice)
+      txt(actionNames[i], 301, y, 23, white)
     }
-  })
-  const tips = [
-    '按住 Shift 配合方向快跑，双击左右冲刺。手机摇杆内圈走，外圈跑。',
-    '后退可拉开距离。按住 Q 站防、E 蹲防。连挨两击，后退或跳跃脱身。',
-    '方向 ＋ J / K / N / M 有 16 招。满算力按 O 召唤。打中蓄力中的对手可打断。',
-  ]
-  tips.forEach((tip, i) => {
-    const y = 483 + i * 32
-    star(222, y, 4, i === 2 ? yellow : ice)
-    txt(tip, 242, y, 21, i === 2 ? yellow : white, 'left', 825)
-  })
+    arrow(539, y, 1, 2, '#869ad7')
+    key(skillHint(i), 620, y, touch ? 94 : 72, col)
+    txt(skillTypes[i], 747, y, 23, col)
+  }
+  star(222, 502, 4, ice)
+  txt(touch ? '从技能键滑到招式也能施放。跳跃键会变成召唤键。'
+    : '方向加拳脚可打出 16 种组合。连挨两击，按住后退或跳跃脱身。',
+    244, 502, 22, white, 'left', 813)
+  if (touch) {
+    star(222, 542, 4, ice)
+    txt('推着摇杆点拳脚可出方向招。连挨两击，按住后退或跳跃脱身。', 244, 542, 22, white, 'left', 813)
+  } else {
+    txt('备用键    方向键走位    拳脚 1 / 2 / 7 / 8    技能 4 / 5 / 3 / 9    跳跃 0    召唤 6', 218, 542, 19, '#a7b9e7', 'left', 841)
+  }
   rect(209, 573, 858, 2, '#394978')
+  if (touch) {
+    txt('点「出招表」查看招式和冷却时间。', 218, 622, 23, ice)
+    txt(seat !== undefined ? '联机对局不会暂停' : '训练场可以点招式试用', 1061, 622, 21, yellow, 'right')
+    return
+  }
   key('ESC', 213, 623, 58)
   txt(seat !== undefined ? '关闭 / 离开' : '暂停 / 返回', 285, 622, 20)
   key('C', 427, 623, 32)
   txt('出招表', 470, 622, 20)
   key('V', 567, 623, 32)
   txt('切换音效', 609, 622, 20)
+  key('B', 726, 623, 32)
+  txt('全屏', 768, 622, 20)
   if (seat !== undefined) {
     txt('联机对局不会暂停', 860, 622, 20, yellow)
     return

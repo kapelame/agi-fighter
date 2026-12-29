@@ -9,6 +9,8 @@ import {
   box,
   ink,
   key,
+  touchLayout,
+  skillHint,
   txt,
   en,
   para,
@@ -102,12 +104,12 @@ function preview(s: Selection, t: number) {
   )
 
   box(545, 465, 311, 58, ink + 'dd', 4)
-  key('O', 561, 494, 37, yellow)
-  txt('满槽召唤 ' + a.name, 610, 482, 22, a.color, 'left', 233, false, 1)
+  const cap = touchLayout.matches ? 80 : 54
+  key(skillHint(4), 555, 494, cap, yellow)
+  txt('满槽召唤 ' + a.name, 565 + cap, 482, 22, a.color, 'left', 279 - cap, false, 1)
   const auto = partnerSkills[id]
-  txt('生命 ' + partnerHP[id] + ' · ' + auto.name, 610, 508, 19, white, 'left', 233)
+  txt('生命 ' + partnerHP[id] + ' · ' + auto.name, 565 + cap, 508, 19, white, 'left', 279 - cap)
   // Show both the entry effect and the companion's recurring skill.
-  const binds = ['U', 'I', 'Y', 'L', 'O']
   for (let i = 0; i < 5; i++) {
     const on = skill === i,
       y = 134 + i * 47
@@ -117,8 +119,8 @@ function preview(s: Selection, t: number) {
       rect(872, y - 22, 365, 44, '#313969')
       rect(872, y - 22, 4, 44, color)
     } else if (i < 4) rect(888, y + 22, 331, 1, '#334273')
-    key(binds[i], 890, y, 31, color)
-    txt(m?.name ?? a.name + '助战', 933, y, 23, on ? color : white, 'left', 216, false, on ? 1 : 0)
+    key(skillHint(i), 884, y, cap, color)
+    txt(m?.name ?? a.name + '助战', 894 + cap, y, 23, on ? color : white, 'left', 255 - cap, false, on ? 1 : 0)
     en((m?.cost ?? 100) + '%', 1217, y + 1, 14, color, 'right', 58)
   }
   const selected = f.specials[skill]
@@ -284,30 +286,28 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
       1,
     )
     en(net && net.me.ready ? 'READY' : 'ENTER', 1089, 643, 12, '#723008', 'center')
-    key('Shift', 39, 698, 76, ice)
-    txt('快跑', 125, 698, 21, white)
-    key('空格', 185, 698, 60, ice)
-    txt('跳跃', 255, 698, 21, white)
-    key('Q', 315, 698, 38, ice)
-    txt('站防', 363, 698, 21, white)
-    key('E', 424, 698, 38, ice)
-    txt('蹲防', 472, 698, 21, white)
+    if (touchLayout.matches) {
+      txt('按住防御，摇杆向下可蹲防', 39, 698, 21, ice)
+      txt('从技能键滑向招式', 340, 698, 21, yellow)
+    } else {
+      key('空格', 39, 698, 60, ice)
+      txt('防御', 109, 698, 21, white)
+      key('L', 179, 698, 38, ice)
+      txt('跳跃', 227, 698, 21, white)
+      key('Shift', 297, 698, 76, ice)
+      txt('快跑', 383, 698, 21, white)
+      key('F', 453, 698, 38, yellow)
+      txt('+ 拳脚', 500, 698, 21, yellow)
+    }
     if (net) {
       const { ping, route } = net.link
-      const hint = net.me.ready ? '阵容已锁定' : step ? '房主选择舞台' : 'Q / E  切换舞台'
-      txt((route === 'direct' ? '直连' : '中继') + '  ' + ping + ' ms', 582, 698, 20, ice, 'left', 146)
-      txt(
-        hint + '    双方可用字母键' + '    ESC  离开房间',
-        1241,
-        698,
-        20,
-        '#b2beec',
-        'right',
-        499,
-      )
+      const hint = net.me.ready ? '阵容已锁定' : step ? '房主选择舞台' : touchLayout.matches ? '点选舞台' : 'Q / E  切换舞台'
+      txt((route === 'direct' ? '直连' : '中继') + '  ' + ping + ' ms', 601, 698, 20, ice, 'left', 146)
+      txt(hint + (touchLayout.matches ? '' : '    ESC  离开房间'), 1241, 698, 20, '#b2beec', 'right', 474)
     } else {
-      const summary =
-        'Q / E  切换舞台' + '     R  调整难度' + '     方向键  选人     ESC  返回'
+      const summary = touchLayout.matches
+        ? '点选角色、舞台和难度，轻触招式查看效果'
+        : 'Q / E  切换舞台     R  调整难度     方向键  选人     ESC  返回'
       txt(summary, 1241, 698, 20, '#b2beec', 'right', 645)
     }
   } else {
@@ -319,7 +319,9 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
     bevel(892, 575, 349, 73, true)
     txt('进入训练场', 1066, 611, 28, ink, 'center', 300, false, 1)
     txt(
-      '方向键  切换角色       U / I / Y / L / O  查看招式       ESC  返回',
+      touchLayout.matches
+        ? '轻触头像切换角色，点选招式查看效果'
+        : '方向键  切换角色       按住 F 再按 J / K / N / M / L 查看招式       ESC  返回',
       640,
       691,
       21,

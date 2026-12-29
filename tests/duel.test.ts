@@ -633,9 +633,9 @@ test('Duel predicts each eight-way sprint and restores the exact guard press aft
     const start = players[0].battle!.players[1].x
     const [remote, local] = players.map((d) => d.battle!.players[1])
     for (let t = 0; t < 94; t++) {
-      if (t === 5 || t === 15 || t === 24) controls.clear()
-      if (t === 5) controls.set('KeyQ', true)
-      if (t === 15) controls.set('KeyE', true)
+      if (t === 5 || t === 24) controls.clear()
+      if (t === 5) controls.set('Space', true)
+      if (t === 15) controls.set('KeyS', true)
       players[0].step(() => [new Set(), new Set()])
       players[1].step(() => controls.frame())
       // Drop the first switch to guard, the stance change, then the release.

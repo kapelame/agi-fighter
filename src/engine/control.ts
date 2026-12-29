@@ -1,22 +1,23 @@
+import { actionCodes, skillActions, skillCode, skillDigits } from './bindings'
+
+type WireActions = (
+  press: (code: string, on: boolean, source: string, cancel?: boolean) => void,
+  unlock: () => void,
+) => () => void
+
 const p1: Record<string, string> = {
   KeyA: 'left',
   KeyD: 'right',
   KeyW: 'north',
   KeyS: 'south',
-  Space: 'up',
+  Space: 'guard',
+  KeyL: 'up',
   ShiftLeft: 'run',
   ShiftRight: 'run',
-  KeyQ: 'guard',
-  KeyE: 'down',
   KeyJ: 'lp',
   KeyK: 'hp',
   KeyN: 'lk',
   KeyM: 'hk',
-  KeyU: 'a',
-  KeyI: 'b',
-  KeyY: 'c',
-  KeyL: 'd',
-  KeyO: 'summon',
 }
 const p2: Record<string, string> = {
   ArrowLeft: 'left',
@@ -33,14 +34,13 @@ for (const [k, v] of Object.entries({
   2: 'hp',
   7: 'lk',
   8: 'hk',
-  4: 'a',
-  5: 'b',
-  3: 'c',
-  9: 'd',
-  6: 'summon',
 })) {
   p2['Digit' + k] = p2['Numpad' + k] = v
 }
+skillActions.forEach((action, i) => {
+  p1[skillCode(i)] = action
+  p2['Digit' + skillDigits[i]] = p2['Numpad' + skillDigits[i]] = action
+})
 const axes = new Set(['left', 'right', 'north', 'south'])
 const movement = new Set([...axes, 'up', 'down', 'guard', 'run'])
 // Offsets normalized to the pad radius. Each cardinal and diagonal gets
@@ -67,8 +67,34 @@ export class Controls {
   private issued = [new Set<string>(), new Set<string>()]
   private pending: Press[][] = [[], []]
   private resetPad?: () => void
+  private modifier = false
+  private pressed = new Map<string, string>()
+  get skillMode() {
+    return this.modifier
+  }
+  shortcut(code: string) {
+    if (this.modifier && actionCodes.includes(code)) return actionCodes.indexOf(code)
+    return skillDigits.indexOf(code.replace(/^(Numpad|Digit)/, ''))
+  }
   set(code: string, on: boolean) {
-    this.update(code, on, code)
+    if (code === 'KeyF') {
+      this.modifier = on
+      return
+    }
+    // Latch the action on keydown. Releasing F first must neither cancel a
+    // held charge nor change it into a punch, and vice versa.
+    if (on) {
+      if (this.pressed.has(code) || !(p1[code] || p2[code])) return
+      const i = this.modifier ? actionCodes.indexOf(code) : -1
+      const binding = i < 0 ? code : skillCode(i)
+      this.pressed.set(code, binding)
+      this.update(binding, true, code)
+    } else {
+      const binding = this.pressed.get(code)
+      if (!binding) return
+      this.pressed.delete(code)
+      this.update(binding, false, code)
+    }
   }
   private update(code: string, on: boolean, source: string, cancel = false) {
     const seat = p1[code] ? 0 : 1
@@ -108,6 +134,8 @@ export class Controls {
     }
   }
   clear() {
+    this.modifier = false
+    this.pressed.clear()
     this.held.forEach((keys) => keys.clear())
     this.issued.forEach((keys) => keys.clear())
     this.pending.forEach((keys) => (keys.length = 0))
@@ -137,14 +165,21 @@ export class Controls {
       })
       this.issued[seat] = new Set(out)
     }
+    // Resolve stance after sampling both layouts. A single held guard can
+    // switch height without a release edge or a new perfect-guard window.
+    if (keys.some((s) => s.has('guard')) && keys.some((s) => s.has('south'))) {
+      for (const s of keys) {
+        s.delete('south')
+        if (s.delete('guard')) s.add('down')
+      }
+    }
     return keys
   }
-  touch(unlock: () => void) {
+  touch(unlock: () => void, wireActions: WireActions) {
     const root = document.getElementById('pad')!
     const field = root.querySelector<HTMLElement>('.field')!
     const stick = root.querySelector<HTMLElement>('.stick')!
-    const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-code]'))
-    const pressed = new Map<number, string>()
+    const clearActions = wireActions(this.update.bind(this), unlock)
     let id: number | undefined
     let held: string[] = []
     let center = { x: 0, y: 0 }
@@ -212,30 +247,9 @@ export class Controls {
           for (const key of held) this.update(key, false, 'touch' + id, cancel)
           reset()
         }
-    for (const button of buttons) {
-      const code = button.dataset.code!
-      button.onpointerdown = (e) => {
-        if (e.button !== 0) return
-        e.preventDefault()
-        unlock()
-        pressed.set(e.pointerId, code)
-        button.setPointerCapture(e.pointerId)
-        button.classList.add('pressed')
-        this.update(code, true, 'touch' + e.pointerId)
-      }
-      button.onpointerup =
-        button.onpointercancel =
-        button.onlostpointercapture =
-          (e) => {
-            if (!pressed.delete(e.pointerId)) return
-            this.update(code, false, 'touch' + e.pointerId, e.type !== 'pointerup')
-            if (!Array.from(pressed.values()).includes(code)) button.classList.remove('pressed')
-          }
-    }
     this.resetPad = () => {
       reset()
-      pressed.clear()
-      for (const button of buttons) button.classList.remove('pressed')
+      clearActions()
     }
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.clear()

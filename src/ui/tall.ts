@@ -1,6 +1,6 @@
 // The portrait compositor uses the same rendered sprites, focused options
 // and live match as landscape. Each sampled rectangle maps its own buttons.
-import { canvas, keyart } from './draw'
+import { canvas, keyart, actionNames, skillHint, skillTypes } from './draw'
 import { logo, menus, modeIds, rowY } from './title'
 
 const media = matchMedia('(max-aspect-ratio: 4/5)')
@@ -12,8 +12,7 @@ const g = screen.getContext('2d', { alpha: false })!
 g.imageSmoothingEnabled = false
 const white = '#fffaf3',
   gold = '#ffe558',
-  cyan = '#77edff',
-  red = '#ff9c81'
+  cyan = '#77edff'
 type Area = [number, number, number, number]
 type Region = { src: Area; dst: Area; cut?: number }
 let view = 'home',
@@ -265,33 +264,27 @@ function guide() {
   label('按键说明', 240, 102, 50)
   label('CONTROLS', 238, 158, 19, cyan, true)
   rect(42, 192, 636, 3, '#697ac8')
-  label('操作', 141, 252, 33)
-  label('字母键', 380, 252, 30, cyan)
-  label('备用键', 572, 252, 30, red)
-  const rows = [
-    ['八向走位', 'WASD', '↑ ← ↓ →'],
-    ['快跑 / 跳跃', 'Shift / 空格', 'Shift / 0'],
-    ['站防 / 蹲防', 'Q E', ', .'],
-    ['轻拳 / 重拳', 'J K', '1 2'],
-    ['轻脚 / 重脚', 'N M', '7 8'],
-    ['专属必杀', 'U I', '4 5'],
-    ['模型技能', 'Y L', '3 9'],
-    ['召唤模型', 'O', '6'],
-  ]
-  rows.forEach(([s, a, b], i) => {
-    const y = 321 + i * 70
-    if (i % 2 === 0) rect(39, y - 31, 642, 62, '#303f76b5')
-    label(s, 155, y, 32)
-    label(a, 380, y, i === 1 ? 26 : 27, cyan, i !== 1, 199)
-    label(b, 572, y, i === 1 ? 27 : 32, red)
-  })
-  label('方向 ＋ J K N M，可用 16 种组合招。', 360, 897, 28, '#ced6ff')
-  rect(42, 954, 636, 3, '#697ac8')
-  label('摇杆内圈走，外圈跑，松手停。', 360, 1022, 32, white)
-  label('按住站防挡上段，蹲防挡下段。', 360, 1082, 32, white)
-  label('满槽按 O 召唤。打中蓄力的对手可打断。', 360, 1142, 32, gold)
-  label('挨打时按住后退或跳跃，第二击后脱身。', 360, 1202, 31, cyan)
-  label('ESC 返回   C 出招表   V 音效   H 帮助', 360, 1260, 28, '#ced6ff')
+  label('按住防御', 161, 252, 36, cyan)
+  label('摇杆下推可蹲防', 475, 252, 32, white)
+  label('摇杆走位', 161, 321, 34, cyan)
+  label('推至外圈快跑', 475, 321, 32, white)
+  rect(42, 372, 636, 2, '#697ac8')
+  label('直接点按', 139, 430, 30, cyan)
+  label('点「技能」后再点', 471, 430, 30, gold)
+  for (let i = 0; i < 5; i++) {
+    const y = 509 + i * 76
+    if (i % 2 === 0) rect(39, y - 33, 642, 66, '#303f76b5')
+    label(actionNames[i], 138, y, 34)
+    label('→', 242, y, 28, '#b3cafc')
+    label(skillHint(i), 339, y, 30, i === 4 ? gold : cyan, false, 137)
+    label(skillTypes[i], 539, y, 30, i === 4 ? gold : white, false, 212)
+  }
+  rect(42, 878, 636, 3, '#697ac8')
+  label('也能从技能键直接滑到招式上。', 360, 948, 32, gold)
+  label('点技能后，跳跃键会变成召唤键。', 360, 1012, 32, white)
+  label('推着摇杆点拳脚，打出方向组合。', 360, 1076, 32, white)
+  label('挨打时按住后退或跳跃，第二击后脱身。', 360, 1140, 31, cyan)
+  label('点「出招表」查招式，训练场可点按试招。', 360, 1238, 29, '#ced6ff')
 }
 export function drawTall(tick: number, cursor: number) {
   if (!media.matches) return
@@ -304,8 +297,8 @@ export function drawTall(tick: number, cursor: number) {
     g.drawImage(logo, 29, 20, 320, 102)
     rect(0, 150, 720, 5, '#82adff')
     rect(0, 590, 720, 5, '#82adff')
-    label('摇杆内圈走，外圈跑，按跳跃键腾空', 360, 641, 32, cyan)
-    label('连挨两击，按住后退或跳跃脱身', 360, 699, 30, white)
+    label('按住防御，摇杆向下可蹲防', 360, 641, 32, cyan)
+    label('点技能再点拳脚，跳跃键变召唤', 360, 699, 30, white)
     label(
       mode === 2 ? '轻触陪练可切换防御或 AI 对练' : '算力满槽后，可召唤模型并肩作战',
       360,

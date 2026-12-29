@@ -3,29 +3,25 @@ import type { Battle, Player } from '../engine/battle'
 import { directionMoves, directionKeys, readDirection } from '../engine/directions'
 import { actorHeight } from '../art/battle-layout'
 import { padIcon } from './pad-icons'
+import { touchLayout as mobile } from './draw'
 import { skillCooldowns } from '../engine/battle'
+import { actionCodes, skillCode } from '../engine/bindings'
 import { activePair } from './active-pair'
 import { chargeHint, chargeLabel } from './charge'
 
 const cab = document.getElementById('cab')!
 const pad = document.getElementById('pad')!
-const mobile = matchMedia('(pointer:coarse),(max-width:740px)')
 const sprites = new Map<string, string>()
-// Centers measured inward from the bottom right edge. Both guard buttons
-// sit together between the jump button and the special moves.
+// Every skill is a straight slide out from the central key. Guard has
+// its own thumb-sized target and stays in place on both layers.
 const layout: [string, string, string, number, number, number][] = [
-  ['KeyJ', '轻拳', 'basic main', 65, 57, 77],
-  ['KeyK', '重拳', 'basic fierce', 43, 131, 55],
-  ['KeyN', '轻脚', 'basic', 137, 40, 54],
-  ['KeyM', '重脚', 'basic fierce', 110, 111, 56],
-  ['Space', '跳跃', 'mobility', 198, 44, 55],
-  ['KeyQ', '站防', 'mobility defense', 173, 104, 54],
-  ['KeyE', '蹲防', 'mobility defense', 236, 104, 54],
-  ['KeyU', '必杀一', 'special s0', 265, 44, 61],
-  ['KeyI', '必杀二', 'special s1', 248, 170, 61],
-  ['KeyY', '模型一', 'special s2', 181, 171, 59],
-  ['KeyL', '模型二', 'special s3', 112, 188, 60],
-  ['KeyO', '召唤', 'summon', 41, 206, 64],
+  ['KeyJ', '轻拳', 'basic main', 82, 47, 82],
+  ['KeyK', '重拳', 'basic fierce', 42, 120, 68],
+  ['KeyN', '轻脚', 'basic', 84, 193, 68],
+  ['KeyM', '重脚', 'basic fierce', 168, 193, 68],
+  ['KeyL', '跳跃', 'mobility', 210, 120, 68],
+  ['Space', '防御', 'mobility defense', 170, 47, 78],
+  ['KeyF', '技能', 'modifier', 126, 120, 70],
 ]
 const tools: Record<string, string> = {
   help: '<path d="M8 9a4 4 0 1 1 6 3.5c-2 1-2 2-2 3M12 19h.1"/>',
@@ -42,7 +38,7 @@ export function initMobile(reset: () => void, wire: () => void) {
   pad.innerHTML =
     '<div class="field"><div class="stick" role="group" aria-label="八向摇杆，推向外圈快跑"><em></em><i></i></div></div><div class="actions"></div><div class="gauges"><div><i></i><span></span></div><div><i></i><span></span></div></div>'
   const area = pad.querySelector('.actions')!
-  for (const [code, label, kind, x, y, r] of layout) {
+  for (const [i, [code, label, kind, x, y, r]] of layout.entries()) {
     const btn = document.createElement('button')
     btn.type = 'button'
     btn.tabIndex = -1
@@ -50,12 +46,12 @@ export function initMobile(reset: () => void, wire: () => void) {
     btn.setAttribute('aria-label', label)
     btn.className = kind
     btn.style.cssText = '--x:' + x + ';--y:' + y + ';--d:' + r
-    btn.innerHTML =
-      '<i>' +
-      (code === 'KeyO' || kind.startsWith('special') ? '' : padIcon(code)) +
-      '</i><span>' +
-      label +
-      '</span><b></b>'
+    btn.innerHTML = '<i>' + padIcon(code) + '</i><span>' + label + '</span>'
+    if (i < actionCodes.length) {
+      btn.dataset.skill = skillCode(i)
+      btn.classList.add(i === 4 ? 'summon' : 's' + i)
+      btn.insertAdjacentHTML('beforeend', '<span class="skill-name"></span><b></b>')
+    }
     arenaKeys.set(code, btn)
     area.append(btn)
   }
@@ -72,6 +68,94 @@ export function initMobile(reset: () => void, wire: () => void) {
     }
   })
   mobile.addEventListener('change', resize)
+}
+
+type Press = (code: string, on: boolean, source: string, cancel?: boolean) => void
+let skillsOpen = false
+function showSkills(open: boolean) {
+  if (skillsOpen === open) return
+  skillsOpen = open
+  pad.classList.toggle('skills-open', open)
+  const trigger = arenaKeys.get('KeyF')!
+  trigger.setAttribute('aria-pressed', String(open))
+  trigger.setAttribute('aria-label', open ? '取消技能' : '技能，点按切换或滑向招式')
+  setText(trigger.querySelector('span')!, open ? '取消' : '技能')
+  for (const [code, label] of layout.slice(0, actionCodes.length)) {
+    const btn = arenaKeys.get(code)!
+    const name = open ? btn.dataset.skillName || '召唤' : btn.dataset.basicName || label
+    btn.setAttribute('aria-label', name)
+  }
+}
+
+// Capture on the original button. Once a slide enters a skill, latch its
+// action until lift, even if a charging finger drifts back across the ring.
+export function wireActions(press: Press, unlock: () => void): () => void {
+  const held = new Map<number, { button: HTMLButtonElement; code: string }>()
+  const trigger = arenaKeys.get('KeyF')!
+  let slide: number | undefined
+  trigger.setAttribute('aria-label', '技能，点按切换或滑向招式')
+  trigger.setAttribute('aria-pressed', 'false')
+  function begin(id: number, button: HTMLButtonElement) {
+    if (button === trigger) {
+      if (slide !== undefined) return
+      showSkills(!skillsOpen)
+      if (skillsOpen) slide = id
+      return
+    }
+    const skill = skillsOpen && button.dataset.skill
+    if (skillsOpen) {
+      slide = undefined
+      if (!skill) showSkills(false)
+    }
+    const code = skill || button.dataset.code!
+    held.set(id, { button, code })
+    button.classList.add('pressed')
+    press(code, true, 'touch' + id)
+  }
+  function point(e: PointerEvent) {
+    return document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLButtonElement>('#pad button')
+  }
+  trigger.onpointermove = (e) => {
+    if (slide !== e.pointerId) return
+    const target = point(e)
+    if (target && target !== trigger) begin(e.pointerId, target)
+  }
+  for (const button of arenaKeys.values()) {
+    button.onpointerdown = (e) => {
+      if (e.button !== 0) return
+      e.preventDefault()
+      unlock()
+      button.setPointerCapture(e.pointerId)
+      begin(e.pointerId, button)
+    }
+    button.onpointerup =
+      button.onpointercancel =
+      button.onlostpointercapture =
+        (e) => {
+          const id = e.pointerId
+          const cancel = e.type !== 'pointerup'
+          if (id === slide) {
+            slide = undefined
+            // A very quick flick can arrive without an intermediate move.
+            const target = cancel ? null : point(e)
+            if (!target) showSkills(false)
+            else if (target !== trigger) begin(id, target)
+          }
+          const action = held.get(id)
+          if (!action) return
+          held.delete(id)
+          press(action.code, false, 'touch' + id, cancel)
+          if (![...held.values()].some((v) => v.button === action.button))
+            action.button.classList.remove('pressed')
+          if (action.code.startsWith('Skill')) showSkills(false)
+        }
+  }
+  return () => {
+    slide = undefined
+    held.clear()
+    showSkills(false)
+    for (const button of arenaKeys.values()) button.classList.remove('pressed')
+  }
 }
 
 export function layoutMobile(inGame: boolean, active: boolean, sound: boolean, online: boolean) {
@@ -104,40 +188,44 @@ function face(button: HTMLButtonElement, key: string, draw: () => HTMLCanvasElem
     sprites.set(key, url)
   }
   button.dataset.art = key
-  button.querySelector('i')!.style.backgroundImage = url
+  button.style.setProperty('--skill-art', url)
 }
 function status(btn: HTMLButtonElement, name: string, amount: number, text: string, unavailable: boolean) {
   const progress = Math.round(amount * 360) + 'deg'
   if (btn.dataset.value !== progress) {
-    btn.style.setProperty('--fill', progress)
+    btn.style.setProperty('--skill-fill', progress)
     btn.dataset.value = progress
   }
   btn.classList.toggle('dim', unavailable)
   btn.classList.toggle('timed', !!text)
   setText(btn.querySelector('b')!, text)
-  setText(btn.querySelector('span')!, name)
+  setText(btn.querySelector('.skill-name')!, name)
 }
-const hotkeys = ['KeyU', 'KeyI', 'KeyY', 'KeyL']
 function specials(p: Player) {
+  const shield = arenaKeys.get('Space')!
+  const low = p.guard && p.crouch
+  shield.classList.toggle('low', low)
+  setText(shield.querySelector('span')!, low ? '蹲防' : '防御')
   const axis = p.grounded && readDirection(p.held, p.dir)
   directionKeys.forEach((key, i) => {
     const [code, normal] = layout[i]
     const btn = arenaKeys.get(code)!
     const label = axis ? directionMoves[axis][key].name : normal
-    if (btn.title !== label) {
-      btn.title = label
-      btn.setAttribute('aria-label', label)
+    if (btn.dataset.basicName !== label) {
+      btn.dataset.basicName = label
+      if (!skillsOpen) btn.setAttribute('aria-label', label)
       btn.classList.toggle('directional', !!axis)
       setText(btn.querySelector('span')!, label)
     }
   })
   p.data.specials.forEach((move, i) => {
-    const button = arenaKeys.get(hotkeys[i])!
+    const button = arenaKeys.get(actionCodes[i])!
     const [name, shape] = skills[move.technique]
     face(button, shape + i, () => icon(shape, i))
-    if (button.title !== move.name) {
-      button.title = move.name
-      button.setAttribute('aria-label', (move.name + ' ' + move.cost + '% ' + chargeHint(move)).trim())
+    if (button.dataset.move !== move.name) {
+      button.dataset.move = move.name
+      button.dataset.skillName = (move.name + ' ' + move.cost + '% ' + chargeHint(move)).trim()
+      if (skillsOpen) button.setAttribute('aria-label', button.dataset.skillName)
     }
     const cd = p.cooldowns[i]
     const charge = p.skill === move && chargeLabel(p)
@@ -154,17 +242,18 @@ function specials(p: Player) {
       p.meter < move.cost || !!cd || !!p.silence || p.banned,
     )
   })
-  const summon = arenaKeys.get('KeyO')!
+  const summon = arenaKeys.get('KeyL')!
   face(summon, 'model' + p.id, () => badge(p.id))
   const ally = p.ally
   const ready = !ally && p.meter >= 100 && !p.silence && !p.banned && !p.assist
   summon.classList.toggle('ready', ready)
+  arenaKeys.get('KeyF')!.classList.toggle('ready', ready)
   status(
     summon,
     ally ? '协战中' : ready ? '召唤' : Math.floor(p.meter) + '%',
     ally ? ally.hp / ally.maxHp : p.meter / 100,
     !ally && (p.banned || p.silence) ? '封' : '',
-    !!ally || !ready,
+    !ready && !ally,
   )
 }
 let hitAreas: { btn: HTMLElement; x: number; y: number }[] = []
