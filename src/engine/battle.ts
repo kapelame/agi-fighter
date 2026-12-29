@@ -219,6 +219,7 @@ export class Player {
   mesh = 0
   connected = false
   contacts = 0
+  recordedBeats = 0
   hits = 0
   inv = 0
   stun = 0
@@ -1088,7 +1089,7 @@ export class Battle {
         p.lastDirectional = p.directional.name
         p.specialTimer = 46
       }
-      p.hits = p.contacts = 0
+      p.hits = p.contacts = p.recordedBeats = 0
       p.sequence++
       if (special && isSpecial(k)) {
         p.lastSpecial = slot[k]
@@ -1802,8 +1803,12 @@ export class Battle {
       : this.mates && this.living.find((other) => other.index !== p.index && collides(other))
     // Record one strike per active window, including a whiff. The replay
     // performs a new collision check against the opponent's current position.
-    if (p.recordsAttacks && (!skill ? t === 0 : skill.spacing && t % skill.spacing === 0))
+    // A slowed swing advances by fractions and may never land on an exact frame.
+    const beat = skill?.spacing ? Math.floor(t / skill.spacing) : 0
+    if (p.recordsAttacks && (!skill || skill.spacing) && beat >= p.recordedBeats) {
+      p.recordedBeats = beat + 1
       p.recorded.push({ attack: a, hitbox: m.hitbox, depth: p.directional?.depth })
+    }
     let caught = false
     for (const foe of this.mates ? this.living : [q]) {
       if (foe.index === p.index) continue

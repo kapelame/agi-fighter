@@ -1,7 +1,7 @@
 import type { Battle, Player } from '../engine/battle'
 
 // Room compatibility is separate from the permanent public game URL.
-export const rulesVersion = 17
+export const rulesVersion = 18
 export const hostedGame = 'https://kpae.ai/agi-fighter/'
 export const roomEndpoint = './api/room'
 export function inviteUrl(kind: 'room' | 'team', code: string) {
@@ -36,6 +36,7 @@ export function checksum(b: Battle) {
     p.move,
     p.sequence,
     p.moveAge,
+    p.recordedBeats,
     p.chargeFrames,
     p.observed,
     p.thinking,
