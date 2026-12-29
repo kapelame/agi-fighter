@@ -1,4 +1,5 @@
 import { initMobile, layoutMobile, drawMobile, wireActions } from './ui/mobile'
+import { loadImage } from './ui/load-image'
 import { showStarCard } from './ui/star'
 import { Lobby } from './net/lobby'
 import { Duel } from './net/duel'
@@ -920,6 +921,16 @@ function animate(now: number) {
   draw()
   requestAnimationFrame(animate)
 }
+function offerReload(message: string) {
+  const loading = document.getElementById('loading')
+  if (!loading) return
+  const retry = loading.querySelector('button') ?? document.createElement('button')
+  retry.type = 'button'
+  retry.textContent = message
+  retry.onclick = () => location.reload()
+  if (!retry.parentNode) loading.replaceChildren(retry)
+}
+
 async function boot() {
   // Keep old bookmarks and room fragments usable on self-hosted copies.
   if (/^https?:$/.test(location.protocol)) {
@@ -929,11 +940,21 @@ async function boot() {
       history.replaceState(history.state, '', url)
     }
   }
-  await Promise.all([
-    ...Array.from(document.images, (img) => img.decode()),
-    document.fonts.load('24px Pixel', 'AGI格斗'),
-    document.fonts.load('16px Arcade'),
-  ])
+  // Let a slow connection finish even after offering a manual restart.
+  const slow = setTimeout(() => offerReload('加载较慢，可继续等待或点此重试'), 20000)
+  try {
+    await Promise.all([
+      ...Array.from(document.images, loadImage),
+      document.fonts.load('24px Pixel', 'AGI格斗'),
+      document.fonts.load('16px Arcade'),
+    ])
+  } catch (err) {
+    console.error(err)
+    offerReload('素材加载失败，点此重试')
+    return
+  } finally {
+    clearTimeout(slow)
+  }
   document.querySelector('#loading')?.remove()
   window.addEventListener('keydown', events)
   window.addEventListener('keyup', (e) => controls.set(e.code, false))
