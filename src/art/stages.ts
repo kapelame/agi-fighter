@@ -865,15 +865,15 @@ function summit(c: C, anim: C, teams = false): StageLoop {
   const beams: { x: number; y: number; cyan: boolean }[] = []
   const fans: { x: number; y: number; col: string; up: number; dir: number; ink: string }[] = []
   const cheer = [
-    '开卷！',
+    '又503了！',
+    '今天封号没',
     '快开源！',
-    '不服跑分',
-    '满算力了！',
-    '要召唤了！',
-    'AGI来了',
-    '又503了？',
-    '神操作',
-    '显卡冒烟',
+    '不服跑分！',
+    '别画饼了',
+    '白米饭警告',
+    '显卡冒烟！',
+    'PPT交稿',
+    'AGI来了！',
     '再来一局',
   ]
   const sign = [side(-1), 'AGI', side(1), 'GPU']
@@ -1151,13 +1151,13 @@ function summit(c: C, anim: C, teams = false): StageLoop {
       left === 0 || right === 0
         ? 'K.O. !'
         : left === 1 && right === 1
-          ? '发布会开始'
+          ? '发布会开卷'
           : left < 0.25 || right < 0.25
-            ? '残血反杀？'
-            : '含金量拉满'
-    cheer[3] = combo > 1 ? combo + ' 连击！' : '快发新模型'
+            ? '丝血反杀？'
+            : '纯纯降维打'
+    cheer[3] = combo > 1 ? combo + ' 连击！' : '下周发布！'
     cheer[5] = Math.abs(left - right) < 0.1 ? '刷榜打平！' : side(left > right ? -1 : 1) + ' 登顶！'
-    cheer[8] = combo > 3 ? '血压飙升！' : '显卡冒烟！'
+    cheer[8] = combo > 3 ? '血压飙升！' : '多谢馈赠！'
     for (let i = 0; i < cheer.length; i++) {
       const x = 402 - ((i * 79 + tick * 0.53) % (cheer.length * 79))
       if (x < 90) continue
