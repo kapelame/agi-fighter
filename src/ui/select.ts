@@ -33,7 +33,7 @@ import { fighters } from '../data/fighters'
 import { summons } from '../data/summons'
 import { fighterBios } from '../data/lore'
 import { partnerHP, skillCooldowns } from '../engine/battle'
-import { statusHint } from './movelist'
+import { passiveHint, statusHint } from './movelist'
 import { chargeHint } from './charge'
 import { partnerSkills } from '../engine/partner-skills'
 import { labelFor } from '../engine/bindings'
@@ -84,18 +84,18 @@ function preview(s: Selection, t: number) {
   rect(869, 108, 370, 427, '#080e29cf')
   rect(869, 107, 2, 423, '#6178bb')
   rect(869, 144, 3, 65, col)
-  lines(534, 110, 332, 12, '#a6e4ff2b')
-  txt(f.name, 701, 146, 34, white, 'center', 307, false, 1, 3)
-  txt(f.org + '  /  ' + f.role, 701, 181, 22, col, 'center', 297)
-  shadow(777, 438, 81)
+  lines(534, 110, 332, 8, '#a6e4ff2b')
+  txt(f.name, 701, 139, 33, white, 'center', 307, false, 1, 3)
+  txt(f.org + '  /  ' + f.role, 701, 170, 21, col, 'center', 297)
+  shadow(777, 360, 74)
   const stanceX = id === 5 ? 634 : 620
-  shadow(stanceX + 3, 452, 84)
+  shadow(stanceX + 3, 368, 76)
   drawSummon(
     c,
     id,
     774,
-    435 + Math.round(Math.sin(t / 14) * 4),
-    id === 9 ? 211 : 236,
+    361 + Math.round(Math.sin(t / 14) * 4),
+    169,
     -1,
     perform > 0 && skill === 4 ? 'cast' : 'idle',
     t,
@@ -106,8 +106,8 @@ function preview(s: Selection, t: number) {
     c,
     id,
     stanceX,
-    455,
-    224,
+    370,
+    181,
     1,
     move?.pose ?? (perform > 0 ? 'cast' : 'idle'),
     t,
@@ -116,12 +116,13 @@ function preview(s: Selection, t: number) {
     move ? { attack: move, skill: move, moveAge: age } : undefined,
   )
 
-  box(545, 465, 311, 58, ink + 'dd', 4)
+  box(542, 379, 317, 53, ink + 'dd', 4)
   const cap = touchLayout.matches ? 80 : Math.max(...[0, 1, 2, 3, 4].map((i) => keySpan(skillHint(i), 54)))
-  key(skillHint(4), 555, 494, cap, yellow)
-  txt('满槽召唤 ' + a.name, 565 + cap, 482, 22, a.color, 'left', 279 - cap, false, 1)
+  key(skillHint(4), 554, 405, cap, yellow)
+  txt('满槽召唤 ' + a.name, 565 + cap, 393, 21, a.color, 'left', 279 - cap, false, 1)
   const auto = partnerSkills[id]
-  txt('生命 ' + partnerHP[id] + ' · ' + auto.name, 565 + cap, 508, 19, white, 'left', 279 - cap)
+  txt('生命 ' + partnerHP[id] + ' · ' + auto.name, 565 + cap, 417, 19, white, 'left', 279 - cap)
+  passiveHint(id, 542, 438, 317)
   // Show both the entry effect and the companion's recurring skill.
   for (let i = 0; i < 5; i++) {
     const on = skill === i,

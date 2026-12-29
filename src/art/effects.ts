@@ -1100,12 +1100,118 @@ function impact(c: Ctx, e: Effect) {
   }
 }
 
-const hasCaption = (e: Effect) => e.kind === 'label' || (e.kind === 'perfect' && !!e.text)
+// Passive icons use the owner's palette and the same clock as the reward.
+// Draw inside a small side banner, never on the ground's warning layer.
+function passiveIcon(c: Ctx, id: number, age: number, color: string) {
+  const pulse = sin(age * PI / 14)
+  switch (id) {
+    case 0: // A funding chart breaks upward.
+      for (let i = 0; i < 3; i++) {
+        const h = 6 + i * 6 + 4 * clamp((age - i * 3) / 6)
+        rect(c, -10 + 8 * i, 10 - h, 6, h, i === 2 ? WHITE : color)
+      }
+      break
+    case 1: // A check lands inside the guard.
+      poly(c, color, -10, -8, 0, -12, 10, -8, 8, 4, 0, 12, -8, 4)
+      line(c, INK, 3, -5, -2, -1, 2, 6, -5)
+      break
+    case 2: // Two stones, one exchanged for initiative.
+      ring(c, -4, -4, 7, 7, WHITE)
+      ring(c, 4, 4, 7, 7, INK)
+      ring(c, 4, 4, 7, 7, color, 2)
+      rect(c, 0, 0, 4, 2, WHITE)
+      break
+    case 3: // A breaching whale and its tail.
+      ring(c, -3, 0, 9, 7, color)
+      rect(c, -8, -2, 2, 2, WHITE)
+      poly(c, color, 0, 6, 8, 0, 6, -10 + pulse * 2, 12, -6, 12, 0, 8, 6)
+      rect(c, -6, 4, 8, 2, WHITE)
+      break
+    case 4: // A page of text under a moon.
+      ring(c, -2, 0, 10, 10, color)
+      ring(c, 2, -4, 8, 8, INK)
+      for (let i = 0; i < 3; i++) rect(c, 0, -6 + i * 4, i === 2 ? 6 : 12, 2, WHITE)
+      break
+    case 5: // Knowledge graph.
+      line(c, color, 2, -8, 6, 0, -8, 8, 6, -8, 6)
+      rect(c, -12, 2, 8, 8, color)
+      rect(c, 4, 2, 8, 8, color)
+      rect(c, -4, -12, 8, 8, WHITE)
+      break
+    case 6: // Five channels of a live mixer.
+      for (let i = -2; i <= 2; i++) {
+        const h = 3 + 7 * abs(sin(age * 0.19 + i))
+        rect(c, 5 * i - 1, -h, 2, 2 * h, i ? color : WHITE)
+      }
+      break
+    case 7: // Retry.
+      ring(c, 0, 0, 9, 9, color, 4, -PI, PI * 0.8)
+      poly(c, WHITE, -12, -6, 0, -2, -10, 4)
+      break
+    case 8: // Regenerative braking.
+      poly(c, color, -2, -12, 10, -12, 2, -2, 10, -2, -8, 12, -2, 2, -10, 2)
+      break
+    case 9: // Play through to the end.
+      poly(c, color, -8, -10, 8, 0, -8, 10)
+      rect(c, 8, -10, 4, 20, WHITE)
+      break
+  }
+}
+
+type CaptionSlot = { x: number; y: number; w: number }
+function passiveLabel(c: Ctx, b: Battle, e: Effect, roster: Player[], used: CaptionSlot[]) {
+  const p = actor(b, e)
+  if (!e.text || !p.hp || p.fallen) return
+  const color = tone[p.id]
+  const lift = clamp(e.age / 9)
+  c.save()
+  c.font = '20px Pixel, monospace'
+  const w = 24 + Math.ceil(min(168, c.measureText(e.text).width) / 4) * 2
+  const y0 = screenY(e) - height(b, p) - 16 - 12 * lift
+  // Prefer the trailing shoulder. Keep the space between opponents clear.
+  const clear = (a: Player, x: number, y: number) =>
+    !a.hp || abs(a.x - x) >= w + height(b, a) * 0.33 ||
+    y < screenY(a) - height(b, a) - 18 || y > screenY(a) + 24
+  const side = p.dir * (w + 64)
+  const edge = max(w + 8, min(1272 - w, e.x))
+  for (const anchor of [e.x - side, e.x + side, edge]) {
+    const x = pixel(anchor)
+    if (x < w + 8 || x > 1272 - w) continue
+    const top = clearTop(b, x, w) + 20
+    const free = (y: number) =>
+      !used.some((s) => abs(s.x - x) < w + s.w && abs(s.y - y) < 38) &&
+      roster.every((a) => clear(a, x, y) && (!a.ally || clear(a.ally, x, y)))
+    let y = pixel(max(top, y0))
+    while (y >= top - 1 && !free(y)) y -= 38
+    // A packed corner can leave a single open lane below a teammate's tag.
+    if (y < top - 1) {
+      y = pixel(max(top, y0)) + 38
+      if (y > screenY(p) - 100 || !free(y)) continue
+    }
+    used.push({ x, y, w })
+    c.globalAlpha = fade(e, 11)
+    c.translate(x, y)
+    poly(c, INK, -w, -16, w, -16, w, 10, w - 6, 16, -w, 16)
+    rect(c, -w, -16, 4, 32, color)
+    rect(c, -w + 4, -16, (2 * w - 4) * lift, 2, color)
+    c.fillStyle = WHITE
+    c.textBaseline = 'middle'
+    c.textAlign = 'center'
+    c.fillText(e.text, 14, 0, 2 * w - 44)
+    c.translate(20 - w, 0)
+    passiveIcon(c, p.id, e.age, color)
+    glint(c, 10, -10, 8 * sin(PI * clamp(e.age / 16)), color)
+    break
+  }
+  c.restore()
+}
+
+const hasCaption = (e: Effect) => e.kind === 'label' || e.kind === 'passive' || (e.kind === 'perfect' && !!e.text)
 
 function labels(c: Ctx, b: Battle, roster: Player[]) {
   // The latest call has priority. Older calls rise to the next free line.
   // If there is no room over a jumping fighter, move the call alongside.
-  const used: { x: number; y: number; w: number }[] = []
+  const used: CaptionSlot[] = []
   for (const p of roster) {
     if (p.fallen || !p.hp) continue
     const tag = screenY(p) - height(b, p) - pilotOffset
@@ -1117,7 +1223,7 @@ function labels(c: Ctx, b: Battle, roster: Player[]) {
   }
   for (let i = b.effects.length - 1; i >= 0; i--) {
     const e = b.effects[i]
-    if (!hasCaption(e) || !e.text) continue
+    if (!hasCaption(e) || e.kind === 'passive' || !e.text) continue
     const msg = e.text
     const tint = msg.includes('%') || msg.includes('GUARD') || msg === 'ACT' ? CYAN : GOLD
     const rise = msg === 'THINK' ? 38 : msg === 'ACTION!' ? 46 : msg.length > 19 ? 64 : 0
@@ -1143,6 +1249,8 @@ function labels(c: Ctx, b: Battle, roster: Player[]) {
       break
     }
   }
+  // Resolve ordinary combat callouts first, even when both fire on one frame.
+  for (const e of b.effects) if (e.kind === 'passive') passiveLabel(c, b, e, roster, used)
 }
 
 function hasStatus(p: Player) {
@@ -1375,7 +1483,7 @@ export function drawEffects(c: Ctx, b: Battle, front: boolean) {
     }
   }
   for (const e of b.effects) {
-    if (e.kind === 'label' || e.kind === 'warning' || !onLayer(e, b, front)) continue
+    if (e.kind === 'label' || e.kind === 'passive' || e.kind === 'warning' || !onLayer(e, b, front)) continue
     ink.save()
     ink.translate(pixel(e.x), pixel(screenY(e)))
     ink.scale(e.dir, 1)

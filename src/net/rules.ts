@@ -3,7 +3,7 @@ import { fighters } from '../data/fighters'
 import { seats } from './seating'
 
 // Room compatibility is separate from the permanent public game URL.
-export const rulesVersion = 19
+export const rulesVersion = 20
 export const hostedGame = 'https://kpae.ai/agi-fighter/'
 export const roomEndpoint = './api/room'
 export function inviteUrl(kind: 'room' | 'team', code: string) {
@@ -50,6 +50,14 @@ export function checksum(b: Battle) {
     p.thinking,
     p.controlGuard,
     p.resolveBuff,
+    p.passiveCooldown,
+    p.passiveActive,
+    p.passiveCount,
+    p.passiveWindow,
+    p.passiveMemory,
+    p.passiveTarget,
+    p.passiveFlash,
+    p.passiveSpent,
     p.directional?.direction,
     p.buffer.map((press) => [press.key, press.direction, press.until]),
     p.runningBlow,

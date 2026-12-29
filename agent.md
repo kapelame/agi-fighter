@@ -19,6 +19,7 @@
 | 任务 | 从这里开始 | 重点检查 |
 | --- | --- | --- |
 | 调整拳脚、蓄力和状态 | [角色数据](src/data/fighters.ts)、[战斗判定](src/engine/battle.ts)、[方向组合](src/engine/directions.ts)、[专属机制](src/engine/signatures.ts) | 左右换边后判定一致。检查纵深、蓄力中断、受控保护和对手能否走出攻击范围 |
+| 调整格斗家被动 | [数据](src/data/passives.ts)、[判定](src/engine/passives.ts)、[战斗提示](src/ui/fight-hud.ts)、[联机校验](src/net/rules.ts) | 检查触发时机、冷却和小局重置。核对图鉴和出招表的描述。2V2 选择同一角色，确认进度各自独立，伙伴命中不会冒领奖励 |
 | 调整召唤物 | [伙伴数据](src/data/summons.ts)、[行动](src/engine/partner.ts)、[自动技能](src/engine/partner-skills.ts) | 满算力时默认单按 O 召唤。伙伴有独立血量，能自主施法。击倒伙伴后确认持续效果按设计结束 |
 | 调整单挑斩杀 | [时间轴](src/engine/finish.ts)、[动作和台词](src/data/finishers.ts)、[追击](src/art/finish-actions.ts)、[命中特效](src/art/finish-strikes.ts)、[镜头与字幕](src/art/finish.ts)、[测试](tests/finish.test.ts) | 用 `Battle.finisher` 和 `Battle.age` 驱动 300 帧演出，普通 KO 仍为 125 帧。预览后在联机单挑换边检查慢放、字幕、音效和下一局。绘制时不播放音效或改动伤害 |
 | 调整胜利特写 | [前九人图集](assets/atlases/victory.webp)、[梁汝波与豆包](assets/atlases/pair9.webp)、[结算数据](src/ui/victory-data.ts)、[画面](src/ui/victory.ts)、[测试](tests/victory.test.ts) | 核对图鉴十人、左右换边、镜像与 2v2 同角色。局间由 `roundVictory` 在 KO 尾段和下局开场前 30 帧展示，不改变联机计时。整场结果显示满 60 帧再启用结算选项。核对训练 AI 击倒后复位且不计分、手动预览不改变战况、窄屏投票和重选 |
@@ -37,6 +38,8 @@
 ## 验证与交付
 
 先跑相关用例。例如，修复连续受控后无法脱身的问题时，运行 `npx tsx --test tests/escape.test.ts`。改梁汝波或豆包时，运行 `npx tsx --test tests/feed.test.ts tests/partner-skills.test.ts`，检查分镜斩定点后能否走出取景框、击倒豆包后光雨是否停止、同传能否解除减速和封能。调整角色强度时，可用 `npx tsx scripts/balance.ts` 比较改动前后的电脑对测结果，再实际换边试玩。
+
+调整被动时，运行 `npx tsx --test tests/passives.test.ts tests/passive-sync.test.ts`。用[触发测试](tests/passives.test.ts)验证格挡、命中与计时边界，再用[同步测试](tests/passive-sync.test.ts)确认回滚重算不会重复回血、回算力或缩短冷却。实战中按 **C** 核对出招表，留意血条旁的被动提示。训练场保留被动冷却。
 
 提交前依次执行以下检查。任一步失败，先处理失败原因，再重新验证。
 

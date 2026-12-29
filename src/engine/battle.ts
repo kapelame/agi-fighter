@@ -12,6 +12,9 @@ import {
 import { inZone, doubaoZone, packetRain } from './zones.ts'
 import { CPU } from './ai.ts'
 import { occupied, signature } from './signatures.ts'
+import {
+  afterDamage, afterSpend, onBlock, onEscape, onFastMove, passiveDamage, tickPassive, type PassiveHooks,
+} from './passives.ts'
 
 // Two allied Claudes split their coverage while both are on the field.
 // Derive the radius from the live roster so a KO or rollback restores it immediately.
@@ -56,6 +59,8 @@ export type Strike = {
   bypass?: boolean
   heavy?: boolean
   basic?: boolean
+  // Captured on release so a trade or a delayed projectile retains its original input.
+  input?: Action
   status?: 'fracture' | 'slow' | 'jam'
   partner?: boolean
   root?: number
@@ -156,6 +161,14 @@ export class Player {
   dir: Direction
   hp: number
   meter = 25
+  passiveCooldown = 0
+  passiveSpent = false
+  passiveFlash = 0
+  passiveActive = 0
+  passiveCount = 0
+  passiveWindow = 0
+  passiveMemory = 0
+  passiveTarget = -1
   pose = 'idle'
   frame = 0
   phase = 0
@@ -558,6 +571,21 @@ export class Battle {
   private warn(p: Player, x: number, z: number, rx: number, rz: number, delay: number) {
     return this.fx(p, 'warning', x, GROUND, delay + 1, { z, rx, rz })
   }
+  private readonly passive: PassiveHooks = {
+    add: (p, n) => this.add(p, n),
+    cue: (p, text) => {
+      // Replace the priming icon if the benefit is consumed immediately.
+      for (const e of this.effects)
+        if (e.kind === 'passive' && e.owner === p.index && e.mate === p.mate) e.life = 0
+      const marker = this.fx(p, 'passive', p.x, p.y, 54, { text })
+      marker.update = (e, actor) => {
+        e.x = actor.x
+        e.y = actor.y
+        e.z = actor.z
+        e.dir = actor.dir
+      }
+    },
+  }
   private label(p: Player, text: string) {
     this.fx(p, 'label', clamp(p.x, 166, 1114), Math.max(190, p.y - 285), 54, { text })
   }
@@ -702,7 +730,10 @@ export class Battle {
       this.input(two, keys)
     }
     // Resolve both defenders' escape requests before either new attack.
-    for (const p of this.living) this.resolvePressure(p)
+    for (const p of this.living) {
+      tickPassive(p)
+      this.resolvePressure(p)
+    }
     for (const p of this.living) this.advance(p)
     for (const p of this.living) {
       this.act(p)
@@ -847,6 +878,7 @@ export class Battle {
     }
     p.clearPressure()
     p.escapes++
+    onEscape(p, this.passive)
     p.stun = p.guardstun = p.root = p.throwAge = p.flash = p.cast = 0
     p.dashRequest = p.landing = 0
     p.taps = [-999, -999]
@@ -1096,6 +1128,7 @@ export class Battle {
       p.hits = p.contacts = p.recordedBeats = 0
       p.sequence++
       if (special && isSpecial(k)) {
+        afterSpend(p, this.passive)
         p.lastSpecial = slot[k]
         if (this.mode !== 'training' || (p.index === 1 && this.dummy === 2))
           p.cooldowns[p.lastSpecial] = special.cooldown ?? skillCooldowns[p.lastSpecial]
@@ -1183,8 +1216,10 @@ export class Battle {
       if (p.dash) {
         p.dash--
         p.heading = p.dashDir > 0 ? 1 : -1
+        const x0 = p.x, z0 = p.z
         p.x += p.dashDir * p.speed * 2.6 * (z ? 0.84 : 1)
         p.z = clamp(p.z + z * p.speed * 0.95, -88, 88)
+        if (x0 !== clamp(p.x) || z0 !== p.z) onFastMove(p, this.passive)
         p.anim('dash')
         return
       }
@@ -1206,6 +1241,7 @@ export class Battle {
       const distance = Math.hypot(p.x - x0, (p.z - z0) / 0.62)
       if (distance > 0) {
         p.stride = (p.stride + distance) % 144
+        if (running) onFastMove(p, this.passive)
         p.sprinting = running
         p.anim('walk')
       } else p.anim('idle')
@@ -1329,9 +1365,12 @@ export class Battle {
       q.guardstun = q.controlGuard ? 0 : Math.round((perfect ? 5 : 11) * resolve)
       q.anim(q.crouch ? 'lowguard' : 'guard')
       if (!q.controlGuard) q.vx = dir * a.push * (perfect ? 0.09 : 0.48)
+      onBlock(p, q, a, perfect, this.passive)
       if (!perfect && !a.basic) {
+        const before = q.hp
         q.hp = Math.max(1, q.hp - Math.ceil(a.damage * 0.075))
         q.recovery = 120
+        afterDamage(q, before, this.passive)
       }
       this.add(q, perfect ? 19 : 5)
       if (a.basic) this.add(p, 5 * p.data.gain)
@@ -1360,7 +1399,9 @@ export class Battle {
       q[a.status] = Math.max(q[a.status], Math.round(duration * resolve))
     }
     q.lastAttacker = p.index + (p.mate ? 2 : 0)
-    q.hp = Math.max(0, q.hp - base)
+    const before = q.hp
+    q.hp = Math.max(0, before - passiveDamage(p, q, a, base, this.passive))
+    afterDamage(q, before, this.passive)
     // Damage breaks concentration even during control immunity. Consume the
     // original cost and cooldown once, with no delayed cast left behind.
     if (q.charging) {
@@ -1639,6 +1680,7 @@ export class Battle {
       stun: m.stun,
       launch: m.launch,
       basic,
+      input: p.move ?? undefined,
       status: p.move === 'a' ? 'fracture' : p.move === 'b' ? 'slow' : p.move === 'd' ? 'jam' : undefined,
       pull: basic && p.grounded && m.pull,
       bypass: p.boosted,
@@ -2150,7 +2192,7 @@ export class Battle {
             } else {
               const foe = this.opponent(p, s.x, s.z)
               if (this.melee(p, s.x, s.y, s.dir, event.hitbox, s.z, foe, event.depth))
-                this.strike(p, { ...event.attack, dir: s.dir, basic: false }, foe)
+                this.strike(p, { ...event.attack, dir: s.dir, basic: false, input: undefined }, foe)
             }
           }
         }

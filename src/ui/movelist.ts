@@ -30,6 +30,7 @@ import { tool } from './menus'
 import { drawFace } from '../art/fighters'
 import { drawSummonFace } from '../art/summons'
 import { summons } from '../data/summons'
+import { passives } from '../data/passives'
 import type { Special } from '../data/fighters'
 import { partnerHP, skillCooldowns, type Battle, type Player } from '../engine/battle'
 import { activePair } from './active-pair'
@@ -41,6 +42,33 @@ import { activeMode, labelFor, moveLabels } from '../engine/bindings'
 const modelTint = '#cfafff'
 const labels = ['专属必杀', '模型技能', '召唤伙伴']
 const tints = [ice, modelTint, yellow]
+
+// The same non-interactive card stays visible while previewing any skill.
+export function passiveHint(id: number, x: number, y: number, width: number, owner?: Player) {
+  const { name, desc, cooldown } = passives[id]
+  const narrow = width < 400
+  const tint = '#79f6bd'
+  const remaining = owner?.passiveCooldown ?? 0
+  let timer = cooldown ? '冷却 ' + cooldown / 60 + ' 秒' : '每局一次'
+  if (owner?.passiveSpent) timer = '本局已用'
+  else if (remaining) timer = '冷却剩余 ' + Math.ceil(remaining / 6) / 10 + ' 秒'
+  const line = y + (narrow ? 19 : 15)
+  box(x, y, width, narrow ? 88 : 54, grad(y, 54, '#163e4c', '#112339'), 4)
+  box(x + 10, line - 11, 53, 23, tint, 3)
+  txt('被动', x + 36, line, 19, ink, 'center', 49, false, 1)
+  txt(name, x + 74, line, 21, tint, 'left', 132, false, 1)
+  if (owner?.passiveActive)
+    txt('生效中 ' + Math.ceil(owner.passiveActive / 6) / 10 + ' 秒', x + 375, line, 18, tint, 'right', 150)
+  txt(timer, x + width - 12, line, 18, remaining || owner?.passiveSpent ? yellow : tint, 'right', narrow ? 99 : 145)
+  if (narrow) {
+    const split = desc.indexOf('，')
+    if (split < 0) para(desc, x + 12, y + 46, width - 24, 23, 19, '#ecfff8', 2)
+    else {
+      txt(desc.slice(0, split), x + 12, y + 46, 20, '#ecfff8', 'left', width - 24)
+      txt(desc.slice(split + 1), x + 12, y + 69, 20, '#ecfff8', 'left', width - 24)
+    }
+  } else txt(desc, x + 12, y + 40, 20, '#ecfff8', 'left', width - 24)
+}
 
 // The third skill has its own effect. Movement-only skills cannot inflict a status.
 const statuses = [
@@ -61,10 +89,10 @@ export function statusHint(move: Special | undefined, i: number, x: number, y: n
 }
 
 // Hit areas share the same game-space geometry as the visible rows.
-const moveHeights = [78, 78, 58, 78, 124]
+const moveHeights = [72, 72, 52, 72, 112]
 export const moveRect = (i: number): [number, number, number, number] => [
   76,
-  181 + moveHeights.slice(0, i).reduce((sum, h) => sum + h + 4, 0),
+  223 + moveHeights.slice(0, i).reduce((sum, h) => sum + h + 4, 0),
   548,
   moveHeights[i],
 ]
@@ -198,25 +226,26 @@ function skills(b: Battle, hover: string, seat?: number) {
       interactive = training && side === 0
     const who =
       training && side ? '陪练' : p.fallen ? 'KO' : p.pilot !== undefined ? p.pilot + 1 + 'P' : 'CPU'
-    box(x, 105, 548, 70, grad(105, 70, side ? '#753b5c' : '#215781', '#181f48'))
-    lines(x + 355, 106, 190, 67, '#cedfff16')
+    box(x, 105, 548, 56, grad(105, 56, side ? '#753b5c' : '#215781', '#181f48'))
+    lines(x + 355, 106, 190, 53, '#cedfff16')
     rect(x + 5, 104, 538, 3, accent)
     c.save()
     c.beginPath()
-    c.rect(x + 4, 107, 540, 68)
+    c.rect(x + 4, 107, 540, 54)
     c.clip()
-    drawFace(c, p.id, x + 4, 105, 72, 1)
-    drawSummonFace(c, p.id, x + 465, 103, 80, -1)
+    drawFace(c, p.id, x + 8, 105, 61, 1)
+    drawSummonFace(c, p.id, x + 478, 103, 65, -1)
     c.restore()
-    box(x + 88, 115, 62, 25, accent, 3)
-    txt(who, x + 119, 128, 21, ink, 'center', 58, false, 1)
-    txt(f.name, x + 164, 127, 26, white, 'left', 295, false, 1, 2)
+    box(x + 80, 110, 61, 23, accent, 3)
+    txt(who, x + 110, 122, 20, ink, 'center', 58, false, 1)
+    txt(f.name, x + 154, 122, 24, white, 'left', 315, false, 1, 2)
     const health = p.ally?.hp ?? 0
     const detail =
       health > 0
         ? '作战中  ' + Math.ceil(health) + '/' + partnerHP[p.id]
         : '独立生命 ' + partnerHP[p.id] + ' · 自动作战'
-    txt(a.name + ' · ' + detail, x + 88, 157, 20, health > 0 ? yellow : '#deebff', 'left', 370)
+    txt(a.name + ' · ' + detail, x + 80, 147, 19, health > 0 ? yellow : '#deebff', 'left', 388)
+    passiveHint(p.id, x, 165, 548, p)
     for (let i = 0; i < 5; i++) {
       const [, y, w, h] = moveRect(i)
       const m = f.specials[i]
@@ -228,8 +257,8 @@ function skills(b: Battle, hover: string, seat?: number) {
       rect(x, y + 5, 4, h - 10, tint)
       const hint = skillHint(i, p.dir)
       const cap = touchLayout.matches ? 80 : keySpan(hint, 56)
-      key(hint, x + 17, y + 17, cap, tint)
-      txt(m?.name ?? a.title, x + 30 + cap, y + 18, 23, i === 4 ? yellow : white, 'left', (m ? 278 : 395) - cap, false, 1)
+      key(hint, x + 17, y + 16, cap, tint)
+      txt(m?.name ?? a.title, x + 30 + cap, y + 16, 22, i === 4 ? yellow : white, 'left', (m ? 278 : 395) - cap, false, 1)
       if (m) {
         const remaining = p.cooldowns[i]
         const cooling = remaining > 0
@@ -239,33 +268,33 @@ function skills(b: Battle, hover: string, seat?: number) {
             seconds +
             ' 秒',
           x + 414,
-          y + 19,
+          y + 16,
           18,
           cooling ? yellow : '#b9ccec',
           'right',
           100,
         )
       }
-      en((m?.cost ?? 100) + '%', x + (interactive ? 500 : 528), y + 19, 15, tint, 'right', 70)
-      if (interactive) arrow(x + 517, y + 19, 1, 3, lit ? white : tint)
+      en((m?.cost ?? 100) + '%', x + (interactive ? 500 : 528), y + 16, 15, tint, 'right', 70)
+      if (interactive) arrow(x + 517, y + 16, 1, 3, lit ? white : tint)
       if (m) {
-        const compact = h < 74 && !!m.charge
-        txt(m.desc, x + 18, y + 41, 20, '#dae6ff', 'left', compact ? 370 : 514)
-        statusHint(m, i, x + 18, y + 63, m.charge ? 370 : 514)
+        const compact = h < 72 && !!m.charge
+        txt(m.desc, x + 18, y + 38, 19, '#dae6ff', 'left', compact ? 370 : 514)
+        statusHint(m, i, x + 18, y + 60, m.charge ? 370 : 514)
         if (m.charge) {
-          const row = y + (compact ? 41 : 63)
+          const row = y + (compact ? 38 : 60)
           box(x + 402, row - 10, 130, 21, '#473523', 3)
           txt(chargeHint(m), x + 467, row, 18, yellow, 'center', 123)
         }
       } else {
-        para(a.desc, x + 18, y + 43, 514, 23, 20, '#e8e7ff', 2)
+        para(a.desc, x + 18, y + 39, 514, 21, 19, '#e8e7ff', 2)
         const active = partnerSkills[p.id]
-        box(x + 12, y + 85, 524, 32, '#171a37', 3)
-        box(x + 14, y + 87, 55, 28, yellow, 3)
-        txt('自动', x + 41, y + 101, 19, ink, 'center', 49, false, 1)
-        txt(active.name, x + 78, y + 101, 20, yellow, 'left', 96, false, 1)
-        txt(active.desc, x + 175, y + 101, 19, white, 'left', 243)
-        txt(partnerTimer(p), x + 526, y + 101, 18, ice, 'right', 102)
+        box(x + 12, y + 75, 524, 32, '#171a37', 3)
+        box(x + 14, y + 77, 55, 28, yellow, 3)
+        txt('自动', x + 41, y + 91, 19, ink, 'center', 49, false, 1)
+        txt(active.name, x + 78, y + 91, 20, yellow, 'left', 96, false, 1)
+        txt(active.desc, x + 175, y + 91, 19, white, 'left', 243)
+        txt(partnerTimer(p), x + 526, y + 91, 18, ice, 'right', 102)
       }
     }
   })

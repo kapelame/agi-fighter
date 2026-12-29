@@ -1,7 +1,8 @@
-import { c, rect, poly, en, txt, panel, ice, rose, yellow, white, ink, grad, key, keyFace, keySpan, keyboardSkill, box, star } from './draw'
+import { c, rect, poly, en, txt, panel, ice, rose, yellow, white, ink, grad, key, keyFace, keySpan, keyboardSkill, box, star, actionNames } from './draw'
 import { drawFace } from '../art/fighters'
 import { drawSummonFace } from '../art/summons'
 import { summons } from '../data/summons'
+import { passives, passiveWindowFrames } from '../data/passives'
 import type { Special } from '../data/fighters'
 import { controlLimit, immunityDuration, skillCooldowns, type Battle, type Player } from '../engine/battle'
 import { activeMode, comboLabel, defaults, labelFor } from '../engine/bindings'
@@ -566,6 +567,62 @@ function controlBar(p: Player, x: number, y: number, width: number) {
   rect(left, y, fill, 2, immune ? '#fffbb4' : '#ffbb90')
 }
 
+// Keep the passive in a fixed slot even while attacks, escape cues and
+// status timers compete for space. All countdowns use the simulation clock.
+const seconds = (ticks: number) => (Math.ceil(ticks / 6) / 10).toFixed(1) + 's'
+
+function passiveBadge(p: Player, right: boolean, y: number, compact = false) {
+  if (p.hp <= 0) return
+  const { name, cooldown, goal } = passives[p.id]
+  const active = p.passiveActive > 0
+  const flash = p.passiveFlash > 0
+  const cooling = p.passiveCooldown > 0
+  const lit = active || flash
+  const muted = !lit && (cooling || p.passiveSpent)
+  const tint = lit ? yellow : muted ? '#adb5d7' : p.passiveWindow ? '#ffbf76' : '#80f2e0'
+  let status = '被动'
+  let value = '就绪'
+  let fill = 1
+  if (active) {
+    status = '生效'
+    value = seconds(p.passiveActive)
+  } else if (flash) value = '触发'
+  else if (p.passiveSpent) {
+    value = '已用'
+    fill = 0
+  } else if (cooling && cooldown) {
+    status = '冷却'
+    value = seconds(p.passiveCooldown)
+    fill = 1 - p.passiveCooldown / cooldown
+  } else if (p.passiveWindow) {
+    // Tang remembers one bit in the same order as the four attack buttons.
+    // Yan remembers the last family instead, so prompt the other family.
+    status = seconds(p.passiveWindow)
+    fill = p.passiveWindow / passiveWindowFrames(p.id)
+    if (p.id === 5) value = actionNames[Math.log2(p.passiveMemory)]
+    else if (p.id === 6) value = p.passiveMemory === 1 ? '接腿' : '接拳'
+    else value = p.passiveCount + '/' + goal
+  } else if (goal) {
+    fill = p.passiveCount / goal
+    value = goal > 9 ? Math.floor(fill * 100) + '%' : p.passiveCount + '/' + goal
+  }
+  const w = compact ? 116 : 157
+  const x = compact ? 227 : 282
+  const left = right ? 1280 - x - w : x
+  const start = compact ? 3 : 38
+  const font = compact ? 16 : 18
+  const h = compact ? 22 : 26
+  box(left, y - h / 2, w, h, lit ? '#52340c' : '#151e42', 4)
+  if (!compact) {
+    box(left, y - h / 2, 34, h, tint, 4)
+    txt(status, left + 17, y, 16, ink, 'center', 31)
+  }
+  txt(name, left + start, y, font, muted ? '#b5bad1' : white, 'left', w - start - 43)
+  box(left + w - 40, y - 9, 37, 18, flash ? white : lit ? yellow : ink, 3)
+  txt(value, left + w - 22, y, font, lit ? ink : tint, 'center', 34)
+  if (fill > 0) rect(left + start, y + h / 2 - 2, (w - start - 5) * Math.min(1, fill), 2, tint)
+}
+
 function teamLife(b: Battle, p: Player, lane: number, row: number, seat?: number) {
   const right = !!lane
   const x = (offset: number) => (right ? 1280 - offset : offset)
@@ -626,28 +683,37 @@ function teamLife(b: Battle, p: Player, lane: number, row: number, seat?: number
   if (b.state === 'fight') controlBar(p, face + 5, y + 48, 50)
   if (dead) en('OUT', face + 30, y + 31, 14, white, 'center', 49, 2)
   en(dead ? 'KO' : pilotLabel(p), x(108), y + 14, 12, ink, 'center', 41)
-  txt(p.data.short, x(148), y + 15, 21, dead ? '#9a9cb4' : white, forward, 86, false, 1)
-  en(
-    Math.ceil(Math.max(0, p.hp)) + '/' + p.maxHp,
-    x(end - 6),
-    y + 15,
-    11,
-    dead ? '#9a9cb4' : white,
-    back,
-    104,
-  )
+  txt(p.data.short, x(146), y + 15, 21, dead ? '#9a9cb4' : white, forward, 76, false, 1)
+  passiveBadge(p, right, y + 14, true)
+  // Overlay the number on the gauge so the row above retains its full
+  // status budget even when a model's portrait occupies the far end.
+  const hpText = Math.ceil(Math.max(0, p.hp)) + '/' + p.maxHp
+  if (dead) en(hpText, x(end - 6), y + 15, 11, '#9a9cb4', back, 104)
+  else {
+    const cx = Math.round(x((end + 70) / 2))
+    c.save()
+    c.font = '11px Arcade, sans-serif'
+    c.textBaseline = 'middle'
+    c.textAlign = 'center'
+    c.lineWidth = 4
+    c.strokeStyle = ink
+    c.strokeText(hpText, cx, y + 42, 104)
+    en(hpText, cx, y + 41, 11, white, 'center', 104)
+    c.restore()
+  }
   const pilot = p.pilot !== undefined && (seat === undefined || p.pilot === seat)
   if (!dead && b.state === 'fight') {
-    const available = end - 350
+    const statusStart = 349
+    const available = end - statusStart - 1
     if (pilot && p.canEscape) {
-      txt('后退或跳跃脱身', x(239), y + 15, 17, yellow, forward, available)
+      txt('后退或跳跃脱身', x(statusStart), y + 15, 17, yellow, forward, available)
     } else {
       const statuses = p.statuses
-      let cursor = 239
+      let cursor = statusStart
       for (const st of statuses) {
         const ticks = duration(b, p, st)
         const w = st.length * 15 + (ticks ? 41 : 0)
-        if (cursor + w > 239 + available) break
+        if (cursor + w > statusStart + available) break
         const left = right ? x(cursor + w) : x(cursor)
         txt(st, left, y + 15, 16, statusColor(st), 'left', st.length * 15)
         if (ticks) en((Math.ceil(ticks / 6) / 10).toFixed(1) + 's', left + w, y + 15, 10, white, 'right', 38)
@@ -749,8 +815,9 @@ export function hud(b: Battle, t: number, stage: number, seat?: number) {
       panel(portrait, 17, 90, 90, col, grad(17, 90, f.color, '#172050'), 7)
       drawFace(c, p.id, portrait + 3, 18, 84, i ? -1 : 1)
       en(sideName(b, i), i ? 1134 : 146, 30, 13, ink, 'center', 46)
-      txt(f.short, i ? 1083 : 197, 28, 26, white, front, 160, false, 1, 2)
-      en(Math.ceil(p.hp) + '/' + f.hp, i ? 727 : 553, 31, 13, white, i ? 'left' : 'right', 141, 2)
+      txt(f.short, i ? 1089 : 191, 28, 24, white, front, 85, false, 1, 2)
+      passiveBadge(p, !!i, 28)
+      en(Math.ceil(p.hp) + '/' + f.hp, i ? 727 : 553, 31, 12, white, i ? 'left' : 'right', 108, 2)
 
       const pilot = seat !== undefined ? i === seat : !i || b.mode === 'vs'
       const live = b.state === 'fight' || b.state === 'intro'
