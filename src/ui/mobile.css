@@ -381,3 +381,12 @@ body {
 #pad button {
   transition: opacity 0.12s;
 }
+
+#pad .basic.directional span {
+  bottom: 8%;
+  border-radius: 8px;
+  background: #0a1035e6;
+  color: #fff296;
+  font-size: calc(12 * var(--u));
+  line-height: 1.25;
+}

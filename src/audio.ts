@@ -245,6 +245,8 @@ const cooldown: Record<string, number> = {
 
 const movementCues = new Set(['swing', 'jab', 'cross', 'lowkick', 'highkick', 'air', 'land'])
 
+const sfxPreference = 'agi-fighter:sfx'
+
 export class ArcadeAudio {
   private context?: AudioContext
   private bus?: GainNode
@@ -253,12 +255,25 @@ export class ArcadeAudio {
   private recent = new Map<string, number>()
   private on = true
 
+  constructor() {
+    try {
+      this.on = localStorage.getItem(sfxPreference) !== 'off'
+    } catch {
+      // Storage may be blocked in an embedded or offline session.
+    }
+  }
+
   get enabled() {
     return this.on
   }
   set enabled(enabled: boolean) {
     if (this.on === enabled) return
     this.on = enabled
+    try {
+      localStorage.setItem(sfxPreference, enabled ? 'on' : 'off')
+    } catch {
+      // Keep the current session's setting even when storage is unavailable.
+    }
     if (!enabled && this.context) {
       const t = this.context.currentTime
       this.bus?.gain.setTargetAtTime(0, t, 0.003)

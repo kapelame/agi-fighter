@@ -76,6 +76,12 @@ function button(id: string, dst: Area, padded = true) {
   else place(el, dst)
 }
 function tools() {
+  if (view === 'home') {
+    button('help', [20, 1190, 192, 84])
+    button('sound', [431, 1190, 179, 84])
+    button('full', [622, 1190, 78, 84])
+    return
+  }
   button('help', [40, 1190, 240, 84])
   button('sound', [502, 1190, 84, 84])
   button('full', [600, 1190, 84, 84])
@@ -123,7 +129,9 @@ export function layoutTall(scene: string, manual: boolean, paused: boolean, game
       }
     }
   } else if (view === 'list') {
-    part([63, 34, 340, 68], [9, 8, 380, 73])
+    part([66, 35, 143, 64], [10, 10, 156, 74])
+    button('list0', [180, 10, 195, 77])
+    button('list1', [387, 10, 202, 77])
     button('close', [608, 10, 79, 78])
     part([71, 100, 560, 520], [18, 96, 684, 567])
     part([650, 100, 560, 520], [18, 672, 684, 567])
@@ -276,11 +284,11 @@ function guide() {
     label(a, 380, y, i === 1 ? 26 : 27, cyan, i !== 1, 199)
     label(b, 572, y, 32, red)
   })
-  label('联机玩家各用自己的键盘或触屏。', 360, 897, 28, '#ced6ff')
+  label('方向 ＋ J K N M，可用 16 种组合招。', 360, 897, 28, '#ced6ff')
   rect(42, 954, 636, 3, '#697ac8')
   label('双击左或右冲刺，按住后退格挡。', 360, 1022, 32, white)
-  label('重脚和跳攻站防，轻脚按后退＋下蹲。', 360, 1082, 32, white)
-  label('满槽可召唤拥有独立血条的模型助战。', 360, 1142, 32, gold)
+  label('上段站防，下段按后退＋下蹲。', 360, 1082, 32, white)
+  label('满槽召唤模型，模型会自动施放专技。', 360, 1142, 32, gold)
   label('挨打时按住后退或跳跃，第二击后脱身。', 360, 1202, 31, cyan)
   label('ESC 返回   C 出招表   V 音效   H 帮助', 360, 1260, 28, '#ced6ff')
 }

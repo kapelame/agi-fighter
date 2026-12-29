@@ -1,5 +1,6 @@
 import { Battle, type Player } from '../engine/battle'
 import type { Link } from './link'
+import { checksum, rulesVersion } from './rules'
 
 // The only game actions received from the network are controller masks.
 // Both machines run the same 60 Hz game, ordered by seat, never by arrival time.
@@ -22,8 +23,6 @@ const keys = [
 ]
 const mask = (s: Set<string>) => keys.reduce((v, k, i) => (s.has(k) ? v | (1 << i) : v), 0)
 const decode = (v: number) => new Set(keys.filter((k, i) => (v & (1 << i)) !== 0))
-// Match rules must agree before either peer starts simulating.
-const rulesVersion = 7
 // Bound divergence even if a tab is suspended. At 60 Hz this bridges a
 // short relay outage without letting either machine run a private match.
 const MAX_PREDICTION = 36
@@ -32,7 +31,6 @@ type Prediction = {
   remote: number
   restore: () => void
   check?: string
-  captions?: string[]
   ended: boolean
 }
 type Packet = {
@@ -112,44 +110,6 @@ function initial(pick: number, stage: number, game = 0, fast = false, team = fal
   }
 }
 const partner = (p: Packet) => (p.mate < 0 || p.mate === p.pick ? (p.pick + 1) % 9 : p.mate)
-function checksum(b: Battle) {
-  const actor = (p: Player) => [
-    p.id,
-    p.pilot,
-    p.fallen,
-    p.hp,
-    Math.round(p.x * 10),
-    Math.round(p.y * 10),
-    Math.round(p.z * 10),
-    Math.round(p.meter * 10),
-    p.stun,
-    p.attackRest,
-    p.root,
-    p.protection,
-    p.escapes,
-    p.pressureAge,
-    p.pressureHits,
-    p.assist,
-    p.partnerAge,
-    p.partnerWait,
-    p.slow,
-    p.fracture,
-    p.jam,
-    ...p.cooldowns,
-  ]
-  // Keep the wire check fixed-size even when every fighter has an active summon.
-  const state = JSON.stringify([
-    b.state,
-    b.round,
-    b.time,
-    ...b.wins,
-    b.winner,
-    ...b.roster.map((p) => [actor(p), p.ally && actor(p.ally)]),
-  ])
-  let sum = 2166136261
-  for (let i = 0; i < state.length; i++) sum = Math.imul(sum ^ state.charCodeAt(i), 16777619)
-  return (sum >>> 0).toString(36)
-}
 export class Duel {
   me: Packet
   other?: Packet
@@ -301,13 +261,7 @@ export class Duel {
       this.barrier = n
       return
     }
-    let captions: string[] | undefined
     for (const cue of this.sounds) {
-      if (cue.startsWith('caption:')) {
-        captions ??= []
-        if (!captions.includes(cue)) captions.push(cue)
-        continue
-      }
       // A resimulation can cross the same punch or landing several times.
       // Play newly discovered cues, never repeat ones we already heard.
       if ((this.heard.get(cue) ?? -10) + 2 >= n) continue
@@ -315,16 +269,13 @@ export class Duel {
       this.hooks.play(cue)
     }
     const ended = b.state === 'end'
-    const check = (n + 1) % 90 === 0 || ended ? checksum(b) : undefined
-    return { restore, remote, check, ended, captions }
+    const check = (n + 1) % 90 === 0 || ended ? checksum(b).toString(36) : undefined
+    return { restore, remote, check, ended }
   }
   private commit(frame: Omit<Prediction, 'restore'>) {
     const m = this.me
     m.played++
     this.lastMask = frame.remote
-    // Guessed branches can disappear or shift by many frames on replay.
-    // Dialogue plays once, and only on the final confirmed timeline.
-    if (frame.captions) for (const cue of frame.captions) this.hooks.play(cue)
     if (frame.check !== undefined) {
       m.checks.push([m.played, frame.check])
       if (m.checks.length > 4) m.checks.shift()
@@ -442,7 +393,6 @@ export class Duel {
         restore: frame.restore,
         check: frame.check,
         ended: frame.ended,
-        captions: frame.captions,
       })
     }
     this.smoothOpponent(replayed, remote, oldX, oldY, oldZ)

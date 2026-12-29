@@ -1,9 +1,10 @@
 import { Link } from './link'
+import { hostedGame, inviteUrl } from './rules'
+
 const root = document.createElement('dialog')
 root.id = 'arena'
 root.setAttribute('aria-label', '联机对战')
 document.body.append(root)
-const hosted = 'https://agi-fighter-arcade.kape.chatgpt.site/'
 const byId = (id: string) => document.getElementById(id)!
 const codePattern = /^[A-HJ-NP-Z2-9]{8}$/
 const readCode = (s: string) => s.trim().toUpperCase().split(/#(?:ROOM|TEAM)=/).pop()!.replace(/[\s-]/g, '')
@@ -69,7 +70,7 @@ export class Lobby {
         '联机对战',
         'ONLINE',
         '<p>联机房间需要通过游戏网页打开。单机模式仍可离线使用。</p><a class="go" href="' +
-          hosted +
+          hostedGame +
           '">打开联机版</a><button class="plain" id="offline">返回标题</button>',
         back,
       )
@@ -171,7 +172,7 @@ export class Lobby {
     )
     byId('room-code').textContent = link.code
     const field = byId('room-url') as HTMLInputElement
-    field.value = location.origin + location.pathname + '?v=9#room=' + link.code
+    field.value = inviteUrl('room', link.code)
     const copied = byId('copy-msg')
     byId('copy-link').onclick = async () => {
       try {

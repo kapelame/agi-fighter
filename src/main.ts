@@ -2,11 +2,10 @@ import { initMobile, layoutMobile, drawMobile } from './ui/mobile'
 import { showStarCard } from './ui/star'
 import { Lobby } from './net/lobby'
 import { Duel } from './net/duel'
-import { moveList, moveRect } from './ui/movelist'
+import { moveList, moveRect, moveTabRect, comboRect, comboLabel } from './ui/movelist'
 import { initTall, layoutTall, drawTall } from './ui/tall'
 import { ArcadeAudio } from './audio'
 import { Squad } from './net/squad'
-import { BattleCaptions } from './captions'
 import { Battle } from './engine/battle'
 import { Controls } from './engine/control'
 import { title, rowY, menus, modeIds } from './ui/title'
@@ -31,17 +30,12 @@ let scene: Scene = 'home',
   toast = '',
   toastTime = 0
 let listing = false,
+  directional = false,
   menu = 0,
   opponent = 8,
   returnToGallery = false
-const captions = new BattleCaptions()
 const unlock = () => sound.unlock()
-const play = (name: string) => {
-  if (name.startsWith('caption:')) {
-    const [, actor, line, side] = name.split(':')
-    captions.say(Number(actor), Number(line), Number(side))
-  } else sound.play(name)
-}
+const play = (name: string) => sound.play(name)
 const show = (s: string) => {
   toast = s
   toastTime = 115
@@ -61,7 +55,6 @@ function onlineHome() {
   home()
 }
 function onlineRun(battle: Battle, stage: number) {
-  captions.clear()
   b = battle
   select.stage = stage
   select.mode = 4
@@ -86,12 +79,11 @@ const localSeat = () => duel?.link.side ?? (squad.active ? squad.seat : undefine
 const lobby = new Lobby({
   play,
   home: onlineHome,
-  squad: (invite) => invite ? squad.entry('', invite) : squad.create(),
+  squad: (invite) => (invite ? squad.entry('', invite) : squad.create()),
   connected(link) {
     const resetPick = (id: number, stage: number) => {
       manual = paused = listing = false
       controls.clear()
-      captions.clear()
       Object.assign(select, { mode: 4, id, first: id, step: link.side, stage, skill: 4, perform: 0 })
       scene = 'choose'
       wire()
@@ -130,7 +122,6 @@ function start() {
   cursor = 0
   manual = paused = false
   scene = 'play'
-  captions.clear()
   b = new Battle([select.first, opponent], select.mode === 2 ? 'training' : 'ai', select.level, play)
   wire()
 }
@@ -139,7 +130,6 @@ function chooseMode(i: number, reset = true) {
     lobby.entry()
     return
   }
-  captions.clear()
   scene = 'choose'
   manual = paused = false
   if (reset) {
@@ -191,7 +181,6 @@ function confirmFighter() {
   }
 }
 function home() {
-  captions.clear()
   scene = 'home'
   cursor = menu
   paused = manual = false
@@ -219,9 +208,30 @@ function toggleHelp() {
 }
 function toggleList() {
   listing = !listing
+  if (listing) directional = false
   controls.clear()
   play(listing ? 'confirm' : 'back')
   wire()
+}
+function listPage(combos: boolean) {
+  if (directional === combos) return
+  directional = combos
+  play('select')
+  wire()
+}
+function tryDirection(i: number) {
+  // Start in striking range. Simulate the same two press edges as the pad.
+  b.resetTraining()
+  const [p, q] = b.players
+  p.x = 565
+  q.x = 715
+  toggleList()
+  const axis = [p.dir === 1 ? 'KeyD' : 'KeyA', p.dir === 1 ? 'KeyA' : 'KeyD', 'KeyW', 'KeyS'][i >> 2]
+  const attack = ['KeyJ', 'KeyK', 'KeyN', 'KeyM'][i % 4]
+  for (const code of [axis, attack]) {
+    controls.set(code, true)
+    controls.set(code, false)
+  }
 }
 function tryMove(i: number) {
   const p = b.players[0]
@@ -231,6 +241,7 @@ function tryMove(i: number) {
     p.root ||
     p.meal ||
     p.silence ||
+    p.banned ||
     p.cast ||
     p.move ||
     p.attackRest ||
@@ -325,7 +336,6 @@ function dummy() {
   play('select')
 }
 function reset() {
-  captions.clear()
   controls.clear()
   b.resetTraining()
   play('confirm')
@@ -339,6 +349,7 @@ function full() {
 function mute() {
   sound.enabled = !sound.enabled
   if (sound.enabled) play('confirm')
+  show(sound.enabled ? '音效已开启' : '音效已关闭')
   wire()
 }
 function enter() {
@@ -356,7 +367,6 @@ function events(e: KeyboardEvent) {
   unlock()
   if (k === 'KeyV') {
     mute()
-    show(sound.enabled ? '音效已开启' : '音效已关闭')
     return
   }
   if (k === 'Escape') {
@@ -369,8 +379,9 @@ function events(e: KeyboardEvent) {
     return
   }
   if (listing) {
+    if (['KeyQ', 'KeyE', 'ArrowRight', 'ArrowLeft'].includes(k)) return listPage(!directional)
     const i = ['KeyU', 'KeyI', 'KeyY', 'KeyL', 'KeyO'].indexOf(k)
-    if (i >= 0 && b.mode === 'training') tryMove(i)
+    if (!directional && i >= 0 && b.mode === 'training') tryMove(i)
     else if (k === 'Enter' || k === 'Space') toggleList()
     return
   }
@@ -460,9 +471,7 @@ function buttons() {
         ? '按键说明'
         : paused
           ? '已暂停'
-          : { home: 'AGI 格斗', choose: '选择角色', play: '对战中', result: '比赛结果' }[
-              scene
-            ],
+          : { home: 'AGI 格斗', choose: '选择角色', play: '对战中', result: '比赛结果' }[scene],
   )
   const button = (
     id: string,
@@ -477,6 +486,9 @@ function buttons() {
     const el = document.createElement('button')
     el.id = id
     el.setAttribute('aria-label', label)
+    if (id === 'sound') el.setAttribute('aria-pressed', String(sound.enabled))
+    if (id === 'list0' || id === 'list1')
+      el.setAttribute('aria-pressed', String(directional === (id === 'list1')))
     if (['full', 'sound', 'pause'].includes(id)) el.title = label
     el.style.cssText =
       'left:' + x / 12.8 + '%;top:' + y / 7.2 + '%;width:' + w / 12.8 + '%;height:' + h / 7.2 + '%'
@@ -504,7 +516,12 @@ function buttons() {
   }
   if (listing) {
     button('close', '关闭出招表', 1160, 46, 46, 44, toggleList)
-    if (b.mode === 'training')
+    button('list0', '角色技能', ...moveTabRect(0), () => listPage(false))
+    button('list1', '方向组合', ...moveTabRect(1), () => listPage(true))
+    if (b.mode === 'training' && directional) {
+      for (let i = 0; i < 16; i++)
+        button('combo' + i, '试招 ' + comboLabel(i), ...comboRect(i), () => tryDirection(i))
+    } else if (b.mode === 'training')
       for (let i = 0; i < 5; i++)
         button('move' + i, '试招 ' + (b.players[0].data.specials[i]?.name || '召唤'), ...moveRect(i), () =>
           tryMove(i),
@@ -636,7 +653,15 @@ function buttons() {
   }
   const x = scene === 'home' ? 24 : 982
   button('help', '按键说明', x, 19, 146, 44, toggleHelp)
-  button('sound', sound.enabled ? '关闭音效' : '开启音效', 1145, 19, 46, 44, mute)
+  button(
+    'sound',
+    sound.enabled ? '关闭音效' : '开启音效',
+    scene === 'home' ? 1040 : 1145,
+    19,
+    scene === 'home' ? 151 : 46,
+    44,
+    mute,
+  )
   button('full', '切换全屏', 1207, 19, 46, 44, full)
 }
 function draw() {
@@ -680,11 +705,9 @@ function draw() {
       tool(online() ? 'back' : 'pause', 617, 652, hover === 'pause')
       tool(sound.enabled ? 'volume' : 'mute', 680, 652, hover === 'sound')
     } else drawMobile(b, seat)
-    captions.draw(c)
     if (paused) options(cursor, true, tick)
   } else {
     victory(b, select.stage, tick)
-    captions.draw(c)
     options(cursor, false, tick)
     if (squad.active && squad.voteText) {
       box(721, 406, 438, 43, ink + 'ee', 5)
@@ -703,10 +726,19 @@ function draw() {
   }
   if (scene !== 'play') {
     tool('pad', scene === 'home' ? 24 : 982, 19, hover === 'help', 146, '按键说明')
-    tool(sound.enabled ? 'volume' : 'mute', 1145, 19, hover === 'sound')
+    if (scene === 'home')
+      tool(
+        sound.enabled ? 'volume' : 'mute',
+        1040,
+        19,
+        hover === 'sound',
+        151,
+        sound.enabled ? '音效 开' : '音效 关',
+      )
+    else tool(sound.enabled ? 'volume' : 'mute', 1145, 19, hover === 'sound')
     tool('full', 1207, 19, hover === 'full')
   }
-  if (listing) moveList(b, hover, localSeat())
+  if (listing) moveList(b, hover, localSeat(), directional)
   if (manual) help(hover, localSeat())
   if (toastTime > 0) {
     box(431, 12, 418, 39, ink)
@@ -721,7 +753,9 @@ function step() {
   if (online() && scene === 'play') {
     const match = duel ?? squad
     match.step(() =>
-      lobby.open || squad.open || manual || listing ? [new Set<string>(), new Set<string>()] : controls.frame(),
+      lobby.open || squad.open || manual || listing
+        ? [new Set<string>(), new Set<string>()]
+        : controls.frame(),
     )
     return
   }

@@ -147,7 +147,7 @@ test('All 36 specials have meter gates, a HUD timer and a usable active window',
       assert.equal(p.meter, 0)
       assert.equal(p.lastSpecial, idx)
       assert.equal(p.specialTimer, 100)
-      assert(m.meme.length > 0 && m.desc.length > 0)
+      assert(!('meme' in m) && m.name.length > 0 && m.desc.length > 0)
       if (id === 1 && idx === 0) step('', 'lp')
       ticks(90)
       if (id === 3 && idx === 0) assert(p.x > q.x)
@@ -164,6 +164,7 @@ test('Sora strikes six times and drains four 15-point meter pulses', () => {
   const { p, q, ticks, summon } = duel(0)
   q.meter = 80
   summon()
+  p.ally!.cooldowns[0] = 250 // isolate entry pulses from GPT's recurring drain
   ticks(65)
   assert.equal(p.combo, 6)
   assert(p.drain > 0)
@@ -173,19 +174,16 @@ test('Sora strikes six times and drains four 15-point meter pulses', () => {
   assert(q.meter < 80)
 })
 
-test('Claude interrupts an attack, silences for 180 ticks and breaks guard', () => {
+test('Claude interrupts and breaks guard without global silence', () => {
   const { p, q, step, ticks, summon } = duel(1)
   step('', 'hp')
   assert.equal(q.move, 'hp')
   summon()
   assert.equal(q.move, null)
-  assert.equal(q.silence, 180)
+  assert.equal(q.silence, 0)
   ticks(65, '', 'right down')
   assert(q.hp < q.data.hp)
-  q.meter = 100
-  step('', 'summon')
-  assert.equal(q.meter, 100)
-  ticks(114)
+  ticks(115)
   assert.equal(q.silence, 0)
   assert.equal(p.assist, 0)
 })

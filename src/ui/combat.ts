@@ -19,7 +19,9 @@ import {
 } from './draw'
 import { styleNames } from '../art/choreography'
 import { drawFighter } from '../art/fighters'
-import { drawModelFighter } from '../art/model-fighter'
+import { drawModelFighter, tones } from '../art/model-fighter'
+import { drawBanFields, drawPartnerFx } from '../art/partner-fx'
+import { partnerCharge, partnerSkills } from '../engine/partner-skills'
 import { hud } from './fight-hud'
 import { drawSummonFace, drawSummon } from '../art/summons'
 import { drawStage } from '../art/stages'
@@ -45,7 +47,9 @@ function project(b: Battle, seat?: number, offsets?: Offsets): Actor[] {
     // Duels send a single correction for the remote pilot.
     const correction =
       offsets && 'x' in offsets
-        ? seat !== undefined && fighter.pilot === 1 - seat ? offsets : undefined
+        ? seat !== undefined && fighter.pilot === 1 - seat
+          ? offsets
+          : undefined
         : offsets?.[slot]
     for (const p of fighter.ally ? [fighter, fighter.ally] : [fighter]) {
       const delta = p.model ? undefined : correction
@@ -89,7 +93,7 @@ function footprint({ p, x, y, ground, h, local }: Actor) {
 
 // Give pilot arrows priority. When two partners cross or a gauge would cover
 // a face, place the second gauge at its actor's feet instead.
-function markers(actors: Actor[], showPilots: boolean) {
+function markers(actors: Actor[], b: Battle, showPilots: boolean) {
   const occupied = actors.map(({ x, y, h }) => ({ x, y: y - h + 52, w: 49, h: 54 }))
   const free = (x: number, y: number, w: number, h: number) =>
     !occupied.some((r) => Math.abs(r.x - x) < r.w + w && Math.abs(r.y - y) < r.h + h)
@@ -114,18 +118,39 @@ function markers(actors: Actor[], showPilots: boolean) {
   for (const { p, x, y, h } of actors) {
     if (!p.model || !p.hp) continue
     const col = p.index ? rose : ice
-    const left = Math.max(8, Math.min(1180, x - 46))
-    const top = [y - h - 24, y - h - 42, Math.min(604, y + 1), Math.min(586, y - 17)].find(
-      (t) => t >= 146 && free(left + 46, t + 7, 46, 9),
+    const skill = partnerSkills[p.id]
+    const ready = p.cooldowns[0]
+      ? 1 - p.cooldowns[0] / skill.cooldown
+      : Math.min(1, p.partnerAge / partnerCharge(p.id))
+    const casting = b.effects.some(
+      (e) =>
+        (e.kind === 'partnerCast' || e.kind === 'partnerBlast') && e.owner === p.index && e.mate === p.mate,
     )
+    const center = Math.max(62, Math.min(1218, x))
+    const left = center - 46
+    // Treat the nameplate and both gauges as one object when avoiding faces.
+    // Drop the title first in a crowded 2v2 scrum.
+    const place = (height: number) =>
+      [y - h - height - 10, y - h - height - 40, Math.min(622 - height, y + 4), y - height - 9].find(
+        (t) => t >= (b.mode === 'training' ? 178 : 146) && free(center, t + height / 2, 54, height / 2 + 1),
+      )
+    const title = casting ? place(45) : undefined
+    const top = title === undefined ? place(20) : title + 25
     if (top === undefined) continue
-    occupied.push({ x: left + 46, y: top + 7, w: 46, h: 9 })
+    if (title !== undefined) {
+      box(center - 52, title, 104, 28, ink, 4)
+      txt(skill.name, center, title + 14, 21, tones[p.id][0], 'center', 94, false, 1)
+      occupied.push({ x: center, y: title + 13, w: 53, h: 14 })
+    }
+    occupied.push({ x: center, y: top + 10, w: 46, h: 11 })
     const fill = Math.round((84 * p.hp) / p.maxHp)
-    box(left, top, 92, 14, ink, 3)
+    box(left, top, 92, 20, ink, 3)
     rect(left + 4, top + 4, 84, 6, '#464064')
     rect(left + 4, top + 4, fill, 6, col)
     rect(left + 4, top + 4, fill, 2, '#fff8')
     for (let i = 1; i < 4; i++) rect(left + 3 + i * 21, top + 4, 2, 6, '#0909266c')
+    rect(left + 4, top + 13, 84, 3, '#464064')
+    rect(left + 4, top + 13, 84 * ready, 3, ready >= 1 ? white : yellow)
   }
 }
 
@@ -240,8 +265,10 @@ export function fight(
   drawStage(c, stage, b.tick, b.teamHealth(0), b.teamHealth(1), combo, !!b.mates)
   c.translate(shift, 0)
   const actors = project(b, seat, remoteOffset)
+  if (!ko) drawBanFields(c, b)
   for (const actor of actors) footprint(actor)
   drawEffects(c, b, false)
+  drawPartnerFx(c, b, false)
   const mobile = document.body.classList.contains('mobile-fight')
   const aspect = mobile
     ? Math.max(
@@ -282,7 +309,8 @@ export function fight(
     } else drawFighter(c, p.id, x, y, h, p.dir, p.pose, p.frame, p.phase, shift, p)
     c.restore()
   }
-  if (!ko) markers(actors, !!b.mates || a.id === d.id || b.tick < 160)
+  drawPartnerFx(c, b, true)
+  if (!ko) markers(actors, b, !!b.mates || a.id === d.id || b.tick < 160)
   drawEffects(c, b, true)
   c.restore()
   hud(b, t, stage, seat)
@@ -301,7 +329,7 @@ export function fight(
       const state = u < startup ? 0 : u < startup + active ? 1 : 2
       const col = [ice, yellow, '#c6b6ff'][state]
       const bind = { lp: 'J', hp: 'K', lk: 'N', hk: 'M', a: 'U', b: 'I', c: 'Y', d: 'L' }[a.move]
-      const action = a.skill?.name ?? styleNames[a.id]['JKNM'.indexOf(bind)]
+      const action = a.directional?.name ?? a.skill?.name ?? styleNames[a.id]['JKNM'.indexOf(bind)]
       box(484, 179, 312, 40, '#070922eb', 4)
       key(bind, 495, 197, 28, col)
       txt(action, 534, 197, 20, white, 'left', 160)
@@ -384,5 +412,7 @@ export function victory(b: Battle, stage: number, t: number) {
   txt(sideName(b, b.winner) + '  ' + names, 940, 262, 41, white, 'center', 521, false, 2, 4)
   en(b.wins[0] + ' - ' + b.wins[1], 940, 319, 26, b.winner ? rose : ice, 'center', 309, 3)
   box(660, 356, 560, 64, '#090929df')
-  txt('“' + f.quote + '”', 940, 388, 27, white, 'center', 540)
+  const life = squad.reduce((sum, fighter) => sum + Math.max(0, fighter.hp), 0)
+  const hp = squad.reduce((sum, fighter) => sum + fighter.maxHp, 0)
+  txt('剩余生命   ' + life + ' / ' + hp, 940, 388, 27, white, 'center', 540)
 }

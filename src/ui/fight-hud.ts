@@ -256,14 +256,14 @@ export function icon(shape: keyof typeof glyphs, slot: number) {
 function skillsBar(p: Player, alt: boolean, live: boolean, right: boolean, controlled: boolean) {
   const x0 = right ? 783 : 23
   const binds = !controlled ? '1234' : alt ? '4539' : 'UIYL'
+  const locked = p.banned || !!p.silence
   p.data.specials.forEach((move, i) => {
     const x = x0 + i * 120
     const [label, shape] = skills[move.technique]
     const [accent] = colors[i]
     const cd = p.cooldowns[i]
     const active = live && p.skill === move
-    const unavailable = !live || cd > 0 || !!p.silence || p.meter < move.cost
-    const lit = active || !unavailable
+    const lit = !locked && (active || (live && cd === 0 && p.meter >= move.cost))
     const tint = active ? white : lit ? accent : '#666e93'
     panel(x, 657, 114, 52, tint, active ? colors[i][2] : '#111633', 5, 2)
     rect(x + 6, 660, 102, 1, lit ? accent + '90' : '#485171')
@@ -272,13 +272,13 @@ function skillsBar(p: Player, alt: boolean, live: boolean, right: boolean, contr
     c.globalAlpha = cd ? 0.22 : lit ? 1 : 0.44
     c.drawImage(icon(shape, i), x + 7, 665)
     c.restore()
-    if (cd > 0) {
+    if (locked) {
+      txt('封', x + 25, 684, 19, '#ffbacb', 'center', 34, false, 1, 2)
+    } else if (cd > 0) {
       const left = Math.ceil(cd / 6) / 10
       rect(x + 7, 697, 36, 3, '#36435c')
       rect(x + 7, 697, 36 * Math.max(0, 1 - cd / skillCooldowns[i]), 3, accent)
       en(left.toFixed(1), x + 25, 683, 11, white, 'center', 36, 2)
-    } else if (p.silence) {
-      txt('封', x + 25, 684, 19, '#ffbacb', 'center', 34, false, 1, 2)
     }
     if (controlled) box(x + 49, 663, 23, 20, lit ? accent : '#737d9e', 3)
     en(binds[i], x + 60, 673, 12, controlled ? ink : '#b9c2eb', 'center', 17)
@@ -300,7 +300,8 @@ function energy(
   const mirror = !!lane
   const ally = (p.ally?.hp ?? 0) > 0
   const retiring = p.ally?.pose === 'ko'
-  const ready = live && p.meter >= 100 && !p.silence && !p.assist && !ally && !retiring
+  const locked = p.banned || !!p.silence
+  const ready = live && p.meter >= 100 && !locked && !p.assist && !ally && !retiring
   const side = mirror ? 'right' : 'left'
   const accent = p.index % 2 ? rose : ice
   const col = ready ? yellow : accent
@@ -332,8 +333,9 @@ function energy(
   const nameX = x + (mirror ? -1 : 1) * (controlled ? 36 : 0)
   if (ready) en('SUMMON READY!', nameX, 638, 13, t % 36 < 24 ? yellow : white, side, 169)
   else {
-    const hint = !p.hp ? '已退场' : retiring ? '退场中' : ally || p.assist ? '协战中' : model.name
-    txt(hint, nameX, 638, 20, ally ? model.color : white, side, 134, false, 0, 1)
+    const hint = !p.hp ? '已退场' : p.banned ? '封号中' : p.silence ? '沉默中'
+      : retiring ? '退场中' : ally || p.assist ? '协战中' : model.name
+    txt(hint, nameX, 638, 20, locked ? '#ff899b' : ally ? model.color : white, side, 134, false, 0, 1)
   }
   en(Math.floor(p.meter) + '%', mirror ? 788 : 492, 638, 16, col, mirror ? 'left' : 'right', 76, 2)
   skillsBar(p, alt, live, mirror, controlled)
@@ -409,6 +411,7 @@ const countdown: Record<string, keyof StatusPlayer> = {
   封能: 'jam',
   脱身保护: 'protection',
   沉默: 'silence',
+  法典护甲: 'ward',
   附和: 'agree',
   缓存: 'busy',
   回档: 'rewind',
@@ -437,7 +440,7 @@ function duration(b: Battle, p: StatusPlayer, st: string) {
 }
 function statusColor(st: string) {
   if (st === '后退或跳跃脱身') return yellow
-  return ['沉默', '定身', 'Z 易伤', '笑场', '破甲', '减速', '封能'].includes(st) ? '#ff899b' : '#90f7ff'
+  return ['封号中', '沉默', '定身', 'Z 易伤', '笑场', '破甲', '减速', '封能'].includes(st) ? '#ff899b' : '#90f7ff'
 }
 function status(b: Battle, p: Player, defend: boolean, ally: boolean) {
   const statuses = p.statuses
@@ -462,17 +465,18 @@ function status(b: Battle, p: Player, defend: boolean, ally: boolean) {
 }
 
 function callout(p: Player, y: number, lane = p.index) {
-  const m = p.data.specials[p.lastSpecial]
-  const x = lane ? 920 : 30
+  const name = p.lastDirectional || p.data.specials[p.lastSpecial].name
+  const ascii = name.match(/[ -~]/g)?.length ?? 0
+  const width = Math.min(306, 62 + name.length * 23 - ascii * 11)
   const col = lane ? rose : ice
   c.save()
-  c.globalAlpha = Math.min(1, p.specialTimer / 12)
-  c.translate(x + (lane ? 1 : -1) * Math.max(0, p.specialTimer - 93) * 12, y)
-  poly([6, 0, 324, 0, 308, 32, 6, 32], col)
-  txt(m.name, 18, 16, 22, ink, 'left', 286, false, 1)
-  poly([6, 32, 304, 32, 325, 63, 6, 63], '#060929e9')
-  txt('“' + m.meme + '”', 14, 47, 20, white, 'left', 297)
-  rect(5, 0, 4, 63, col)
+  c.globalAlpha = Math.min(1, p.specialTimer / 10)
+  c.translate(lane ? 1252 - width : 28, y)
+  poly([0, 3, width, 3, width - 13, 35, 0, 35], ink)
+  poly([0, 0, width, 0, width - 13, 31, 0, 31], col)
+  poly([0, 0, 29, 0, 16, 31, 0, 31], ink)
+  star(11, 14, 4, p.lastDirectional ? col : yellow)
+  txt(name, 34, 15, 21, ink, 'left', width - 54, false, 1)
   c.restore()
 }
 
@@ -599,13 +603,13 @@ function teamHud(b: Battle, mates: [Player, Player], t: number, seat?: number) {
       if (b.wins[lane] > i) rect(x - 4, y - 5, 7, 4, white)
     }
 
-    // Share one callout per side. The newest technique wins, even when
-    // both squad members cast in quick succession.
+    // One callout per side. Long specials get priority over the brief
+    // directional move names until their timer nears its end.
     const recent = pair[1].specialTimer > pair[0].specialTimer ? pair[1] : pair[0]
     const streak = pair[1].combo > pair[0].combo ? pair[1] : pair[0]
     const cast = recent.specialTimer > 0 && b.state === 'fight'
     if (cast) callout(recent, 141, lane)
-    combo(streak, lane, cast ? 234 : 175)
+    combo(streak, lane, cast ? 210 : 175)
 
     const coop = b.teamMode === 'coop'
     const active = pairBySeat[lane]
@@ -683,7 +687,7 @@ export function hud(b: Battle, t: number, stage: number, seat?: number) {
       const top = p.ally && hasStatus ? 158 : 132
       const cast = p.specialTimer > 0 && b.state === 'fight'
       if (cast) callout(p, top)
-      combo(p, i, top + (cast ? 104 : 62))
+      combo(p, i, top + (cast ? 74 : 62))
     }
   poly([556, 0, 724, 0, 694, 103, 586, 103], ink)
   poly([562, 0, 718, 0, 690, 98, 590, 98], white)

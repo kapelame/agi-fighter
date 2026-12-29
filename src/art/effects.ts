@@ -63,8 +63,8 @@ function clearTop(b: Battle, x: number, halfWidth: number) {
     const banner = b.state === 'fight' && !!(p.specialTimer || mate?.specialTimer)
     const combo = max(p.combo, mate?.combo ?? 0) > 1
     const top = mate ? 141 : p.ally && hasStatus(p) ? 158 : 132
-    if (banner) bottom = max(bottom, top + 69)
-    if (combo) bottom = max(bottom, mate ? (banner ? 270 : 211) : top + (banner ? 140 : 98))
+    if (banner) bottom = max(bottom, top + 39)
+    if (combo) bottom = max(bottom, mate ? (banner ? 246 : 211) : top + (banner ? 110 : 98))
   }
   return bottom
 }
@@ -681,7 +681,7 @@ function cage(c: Ctx, t: number) {
   }
   rect(c, -71, -23, 142, 46, '#482034')
   rect(c, -68, -20, 136, 40, '#dd4418')
-  text(c, 'REFUSED', 0, 0, WHITE, 26, '#ad350a')
+  text(c, '403', 0, 0, WHITE, 29, '#ad350a')
 }
 
 function gemini(c: Ctx, t: number, life: number) {
@@ -986,17 +986,9 @@ function assist(c: Ctx, e: Effect, b: Battle) {
     glint(c, h * (0.36 + 0.17 * cos(a)), -h * (0.49 + 0.36 * sin(a)), 13, WHITE)
   }
   if (id === 3 && caster.meal) {
-    const x = ally.x
-    const shift = (max(138, min(1142, x)) - x) * ally.dir
-    const y = max(-h - 64, clearTop(b, x, 130) + 27 - screenY(ally))
-    poly(c, INK, -12, y + 14, 8, y + 14, -12, y + 46)
-    rect(c, shift - 130, y - 19, 260, 38, INK)
-    rect(c, shift - 125, y - 24, 250, 48, INK)
-    rect(c, shift - 124, y - 15, 248, 30, WHITE)
-    rect(c, shift - 119, y - 18, 238, 36, WHITE)
-    poly(c, WHITE, -9, y + 12, 5, y + 12, -9, y + 38)
-    text(c, '<think>...</think>', shift, y, '#2d4790', 24, WHITE)
-    rect(c, shift - 113, y + 16, (226 * t) / e.life, 4, '#4a92ff')
+    // Charge at ground level so the companion's life gauge remains legible.
+    ring(c, 0, -5, 67, 17, INK, 7)
+    ring(c, 0, -5, 67, 17, CYAN, 5, -PI / 2, -PI / 2 + tau * clamp(t / e.life))
   }
 }
 
@@ -1140,6 +1132,7 @@ function hasStatus(p: Player) {
     p.pro ||
     p.mark ||
     p.silence ||
+    p.banned ||
     p.armor ||
     p.root ||
     p.nextBoost ||
@@ -1188,7 +1181,12 @@ function status(c: Ctx, b: Battle, p: Player) {
     line(c, '#005454', 5, 43, y, 49, y + 6, 59, y - 6)
   }
   if (p.laugh) {
-    text(c, 'HA!', -55, -iconHeight - 18 + sin(t * 0.22) * 6, '#ff91bb', 24)
+    const y = -iconHeight - 18 + sin(t * 0.22) * 6
+    ring(c, -55, y, 19, 19, INK)
+    ring(c, -55, y, 15, 15, '#ff91bb')
+    rect(c, -63, y - 7, 4, 5, INK)
+    rect(c, -51, y - 7, 4, 5, INK)
+    ring(c, -55, y + 2, 9, 7, INK, 0, 0, PI)
   }
   c.restore()
   if (p.caffeine) {
@@ -1200,21 +1198,23 @@ function status(c: Ctx, b: Battle, p: Player) {
     }
   }
   c.save()
-  if (crowding || (p.mark && p.silence && ceiling > -iconHeight - 70))
-    c.translate(p.x < 640 ? 100 : -100, ceiling + iconHeight + (p.mark && p.silence ? 70 : 26))
+  const locked = p.silence || p.banned
+  if (crowding || (p.mark && locked && ceiling > -iconHeight - 70))
+    c.translate(p.x < 640 ? 100 : -100, ceiling + iconHeight + (p.mark && locked ? 70 : 26))
   if (p.mark) {
     const y = -(iconHeight + 16) + sin(t * 0.12) * 4
     poly(c, INK, -20, y, 0, y - 22, 20, y, 0, y + 22)
     text(c, 'Z', 0, y, CYAN, 25)
   }
-  if (p.silence) {
-    // A little crossed-out speech bubble above the fighter's head.
+  if (locked) {
     const y = -(iconHeight + (p.mark ? 66 : 19)) + sin(t * 0.11) * 6
-    rect(c, -21, y - 15, 42, 27, INK)
-    rect(c, -17, y - 11, 34, 19, '#ffe59a')
-    rect(c, -10, y + 8, 8, 7, '#ffe59a')
-    for (let x = -10; x <= 10; x += 10) rect(c, x - 2, y - 4, 4, 4, INK)
-    line(c, '#ff412f', 5, -19, y + 17, 19, y - 20)
+    const color = p.banned ? '#ffa45a' : GOLD
+    ring(c, 0, y - 5, 11, 11, INK, 11, PI, tau)
+    ring(c, 0, y - 5, 11, 11, color, 5, PI, tau)
+    slab(c, -21, y - 9, 42, 30, INK)
+    slab(c, -17, y - 5, 34, 22, color, 4)
+    ring(c, 0, y + 3, 5, 5, INK)
+    rect(c, -2, y + 5, 5, 8, INK)
   }
   c.restore()
   if (p.root) {
@@ -1254,6 +1254,7 @@ function projectileFootprint(c: Ctx, e: Effect, b: Battle) {
 }
 
 function onLayer(e: Effect, b: Battle, front: boolean) {
+  if (e.kind === 'partnerCast' || e.kind === 'partnerBlast') return false
   if (e.kind === 'camera' || e.kind === 'decode') return true
   if (e.kind === 'assist') {
     if (front) return false
@@ -1276,7 +1277,7 @@ function onLayer(e: Effect, b: Battle, front: boolean) {
 }
 
 function hasMotion(p: Player) {
-  return !p.fallen && !p.model && ['hp', 'hk', 'lp', 'lk', 'dash', 'cast', 'upper'].includes(p.pose)
+  return !p.fallen && !p.model && !p.directional && ['hp', 'hk', 'lp', 'lk', 'dash', 'cast', 'upper'].includes(p.pose)
 }
 
 export function drawEffects(c: Ctx, b: Battle, front: boolean) {
@@ -1846,18 +1847,17 @@ function agree(c: Ctx, t: number) {
   aura(c, 0, 0, 92, '#00efac')
   streaks(c, t, teal, 180, 80, 10)
   c.translate(0, 4 * sin(t * 0.6))
-  // Chat bubble, little approval stamp and its two glints.
-  poly(c, INK, -55, 20, -74, 51, -9, 22)
-  slab(c, -84, -31, 168, 67, INK, 11)
-  slab(c, -80, -27, 160, 58, teal, 9)
-  poly(c, teal, -49, 22, -60, 40, -30, 23)
-  slab(c, -77, -24, 154, 49, '#f6ffff', 8)
-  text(c, '你说得对！', 6, 2, forest, 26, '#f6ffff')
-  ring(c, 68, -25, 21, 21, forest)
-  ring(c, 68, -25, 16, 16, teal)
-  line(c, forest, 5, 59, -26, 65, -19, 77, -33)
-  glint(c, -82, 14, 8 + (t % 8), WHITE)
-  glint(c, -40, -29, 8 + ((t + 3) % 7), GOLD)
+  // A mirrored pair of seals echoes the two strikes of the approval mark.
+  if (c.getTransform().a < 0) c.scale(-1, 1)
+  for (const x of [-21, 21]) {
+    const y = x === 21 ? -4 : 4
+    ring(c, x, y, 38, 38, INK)
+    ring(c, x, y, 33, 33, teal)
+    ring(c, x, y, 27, 27, forest)
+    line(c, WHITE, 8, x - 17, y - 1, x - 5, y + 12, x + 17, y - 13)
+  }
+  glint(c, -56, 14, 8 + (t % 8), WHITE)
+  glint(c, 47, -29, 8 + ((t + 3) % 7), GOLD)
 }
 
 function research(c: Ctx, e: Effect) {
@@ -2318,8 +2318,8 @@ function laugh(c: Ctx, e: Effect) {
   ring(c, 0, 1, 29, 29, '#571032', 0, 0, PI)
   rect(c, -23, 2, 46, 7, WHITE)
   ring(c, 0, 23, 14, 6, '#ff4970')
-  text(c, 'HA!', -75, -26, WHITE, 29, '#951049')
-  text(c, 'HA!', -52, 37, GOLD, 29, '#951049')
+  glint(c, -72, -26, 13 + t % 7, WHITE)
+  glint(c, -56, 37, 9 + t % 6, GOLD)
 }
 
 function longTake(c: Ctx, e: Effect, b: Battle) {

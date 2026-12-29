@@ -21,7 +21,7 @@ const SHOT = 34
 const LANE_EDGE = 88
 const depthSpeed = (p: Player) => p.speed * 0.62
 const supported = (p: Player) => p.assist > 0 || (p.ally?.hp ?? 0) > 0 || p.ally?.pose === 'ko'
-const canSummon = (p: Player) => p.meter >= 100 && !p.silence && !supported(p)
+const canSummon = (p: Player) => p.meter >= 100 && !p.banned && !p.silence && !supported(p)
 
 export class CPU {
   private level: (typeof LEVELS)[number]
@@ -76,7 +76,7 @@ export class CPU {
     return new Set(keys)
   }
 
-  private press(key: Button) {
+  private press(key: Button, direction?: string) {
     this.lastAttack = key
     if (key === 'summon') {
       this.saving = false
@@ -84,7 +84,7 @@ export class CPU {
     }
     // Separate attack edges even if the previous command didn't connect.
     this.hold('attack', this.level.think)
-    return new Set<string>([key])
+    return new Set<string>(direction ? [direction, key] : [key])
   }
 
   private dash(direction: string) {
@@ -96,7 +96,13 @@ export class CPU {
 
   private canSpend(p: Player, key: Technique) {
     const slot = SLOT[key]
-    if (p.silence || p.cooldowns[slot] > 0 || p.meter < p.data.specials[slot].cost || canSummon(p))
+    if (
+      p.banned ||
+      p.silence ||
+      p.cooldowns[slot] > 0 ||
+      p.meter < p.data.specials[slot].cost ||
+      canSummon(p)
+    )
       return false
     if (p.nextBoost) return key !== 'c' // keep the damage bonus for an attack, not a wall
     return (!this.saving || supported(p)) && this.spendDelay <= 0
@@ -105,7 +111,8 @@ export class CPU {
   // Weights describe the current opening, not a pre-recorded string. Defensive
   // specials are triggered in danger() so the CPU doesn't shield empty space.
   private special(p: Player, e: Player, d: number): Technique | null {
-    if (p.silence || (!p.nextBoost && (this.spendDelay > 0 || (this.saving && !supported(p))))) return null
+    if (p.banned || p.silence || (!p.nextBoost && (this.spendDelay > 0 || (this.saving && !supported(p)))))
+      return null
     const high = e.y < GROUND - 45
     const blocking = e.guard || this.guardHabit > 0.32
     const safe = d > 295 || e.stun > 12
@@ -228,7 +235,7 @@ export class CPU {
     const attack = e.attack
     const windup =
       attack &&
-      Math.abs(p.z - e.z) <= MELEE &&
+      Math.abs(p.z - e.z) <= (e.directional?.depth ?? MELEE) &&
       attack.damage > 0 &&
       e.moveAge < attack.startup + attack.active &&
       d <
@@ -246,7 +253,10 @@ export class CPU {
     }
     const low = projectile
       ? projectile.y > GROUND - 66
-      : e.y >= GROUND && (e.move === 'lk' || (attack && attack.hitbox.top < 90))
+      : e.y >= GROUND &&
+        (e.directional
+          ? e.directional.level === 'low'
+          : e.move === 'lk' || (attack && attack.hitbox.top < 90))
     if (e.skill?.technique === 'banana' && this.roll(level.block)) {
       this.hold('jump', 14, p.x < e.x ? 'right' : 'left')
       return new Set<string>(['up', ...this.held])
@@ -385,6 +395,17 @@ export class CPU {
       this.roll(level.chase)
     )
       return this.press('hp')
+    // Choose a direction and a normal through the same input path as the
+    // player. Avoid converting an existing dash into a different attack.
+    if (!p.dash && !screen && e.y >= GROUND - 142 && d <= 313) {
+      if (d < 160 && (e.dash || !e.grounded) && this.roll(level.counter))
+        return this.press(e.grounded ? 'hp' : 'hk', back)
+      if (d < 212 && e.guard && this.roll(level.chase)) return this.press(e.crouch ? 'hp' : 'hk', 'south')
+      if (d > reach('hk') && this.roll(level.chase * 0.65))
+        return this.press(e.crouch || !e.grounded ? 'hk' : this.roll(0.5) ? 'lk' : 'hp', forward)
+      if (p.banned && d <= 185 && this.roll(level.tech))
+        return this.press(p.z > 0 ? 'hp' : 'hk', p.z > 0 ? 'north' : 'south')
+    }
     if (d <= reach('hk') && e.y >= GROUND - 142) {
       // Step into jab range instead of repeatedly throwing a max-range roundhouse.
       if (!e.move && d > reach('lp') && this.roll(level.chase))

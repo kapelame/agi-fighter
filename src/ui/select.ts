@@ -29,6 +29,7 @@ import { fighters } from '../data/fighters'
 import { summons } from '../data/summons'
 import { partnerHP, skillCooldowns } from '../engine/battle'
 import { statusHint } from './movelist'
+import { partnerSkills } from '../engine/partner-skills'
 export const previewTicks = 52
 export const stages = ['硅谷算力中心', '北京五道口深夜实验室', '全球 AGI 峰会竞技场']
 export const levels = ['简单', '普通', '地狱']
@@ -102,8 +103,9 @@ function preview(s: Selection, t: number) {
   box(545, 465, 311, 58, ink + 'dd', 4)
   key('O', 561, 494, 37, yellow)
   txt('满槽召唤 ' + a.name, 610, 482, 22, a.color, 'left', 233, false, 1)
-  txt('独立生命 ' + partnerHP[id] + ' · 自动作战', 610, 508, 19, white, 'left', 233)
-  // Choose a move to inspect its cost, effect and character-specific quip.
+  const auto = partnerSkills[id]
+  txt('生命 ' + partnerHP[id] + ' · ' + auto.name, 610, 508, 19, white, 'left', 233)
+  // Show both the entry effect and the companion's recurring skill.
   const binds = ['U', 'I', 'Y', 'L', 'O']
   for (let i = 0; i < 5; i++) {
     const on = skill === i,
@@ -121,14 +123,21 @@ function preview(s: Selection, t: number) {
   const selected = f.specials[skill]
   const col2 = skill === 4 ? yellow : skill >= 2 ? '#c9abff' : ice
   rect(884, 349, 339, 2, col2)
-  txt(selected ? '“' + selected.meme + '”' : a.title, 889, 380, 24, col2, 'left', 330, false, 1)
-  para(selected?.desc ?? a.desc, 890, 415, 330, 24, 20, '#e5eeff', selected ? 2 : 3)
   if (selected) {
     const m = selected
+    txt(m.name, 889, 380, 24, col2, 'left', 330, false, 1)
+    para(m.desc, 890, 415, 330, 24, 20, '#e5eeff', 2)
     statusHint(m, skill, 890, 472, 330)
     txt('起手 ' + m.startup + ' 帧   收招 ' + m.recovery + ' 帧', 890, 506, 19, '#b0caf2', 'left', 188)
     txt('冷却 ' + skillCooldowns[skill] / 60 + ' 秒', 1217, 506, 19, col2, 'right', 124)
-  } else txt('每人同时只能召唤一名伙伴。', 890, 503, 19, '#b0caf2', 'left', 327)
+  } else {
+    txt('登场 · ' + a.title, 889, 368, 20, yellow, 'left', 330, false, 1)
+    para(a.desc, 889, 393, 330, 20, 17, '#e5eeff', 3)
+    rect(884, 448, 339, 1, '#455a91')
+    txt('自动 · ' + auto.name, 889, 465, 20, a.color, 'left', 221, false, 1)
+    txt('冷却 ' + auto.cooldown / 60 + ' 秒', 1217, 465, 17, a.color, 'right', 103)
+    para(auto.desc, 889, 490, 330, 21, 18, '#e5eeff', 2)
+  }
   c.restore()
 }
 function showStats(id: number) {

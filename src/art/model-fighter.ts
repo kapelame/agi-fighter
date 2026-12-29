@@ -9,7 +9,7 @@ const ease = (v: number) => v * v * (3 - 2 * v)
 const grid = (x: number) => round(x / 2) * 2
 
 // Light, edge and glint. These match the accessories in the assist portraits.
-const tones = [
+export const tones = [
   ['#9dfaff', '#5470e9', '#fff5ff'],
   ['#ffad48', '#db3e23', '#fff1ab'],
   ['#f98bff', '#7547ed', '#ffe88d'],
@@ -52,7 +52,7 @@ const insignia = [
   ['..####...', '.######..', '###**###.', '###*####.', '##*****#.', '****#***.', '.**##**..', '..****...'],
   ['.#....#..', '.##..##..', '.##..##..', '..####...', '.##**##..', '#*#**#*#.', '#**##**#.', '.######..'],
 ]
-function mark(c: Ctx, id: number, x: number, y: number, size: number) {
+export function mark(c: Ctx, id: number, x: number, y: number, size: number) {
   const rows = insignia[id]
   const [light, edge, glint] = tones[id]
   const left = grid(x) - 4 * size,
@@ -128,7 +128,7 @@ function sample(p: Player) {
     case 'crouch':
       return pose(4)
     case 'cast':
-      return pose(7, 2, -3)
+      return pose(4, -4)
     default: {
       if (p.landing > 2) return pose(4)
       const a = (2 * PI * f) / (stride[p.id] * 9)
@@ -295,6 +295,12 @@ function dissolve(c: Ctx, p: Player, body: HTMLCanvasElement) {
 }
 
 export function drawModelFighter(c: Ctx, p: Player, x: number, y: number, h: number, t: number) {
+  if (p.pose === 'cast' && p.cast <= 16) {
+    // Four frames of anticipation, then the model's own signature casting cel.
+    const lift = 9 * sin((16 - p.cast) * PI / 16)
+    drawSummon(c, p.id, x, y - lift, h, p.dir, 'cast', t)
+    return
+  }
   if (p.pose === 'win') {
     drawSummon(c, p.id, x, y, h, p.dir, 'win', t)
     return

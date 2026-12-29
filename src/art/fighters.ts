@@ -1,5 +1,6 @@
 import { samplePose, type Motion } from './choreography.ts'
 import { portrait, sprite, stamp } from './atlas'
+import { drawDirectionalCut, drawFootwork } from './directional-fx.ts'
 type Ctx = CanvasRenderingContext2D
 const skin = [
   ['#984839', '#d57147', '#f79c64', '#ffc68a', '#ffdda6', '#fff4d2'],
@@ -75,6 +76,28 @@ const anchor: Record<number, number[]> = {
   26: [0.5, 0.45, 0.43, 0.49, 0.48, 0.48, 0.47, 0.5, 0.56],
   27: [0.43, 0.44, 0.44, 0.44, 0.47, 0.43, 0.46, 0.43, 0.4],
 }
+
+// Match the bent knee from the low guard with the attacking limb. These
+// masks follow the trouser seam, in the same 248-unit space as the tracks.
+// The outer foot stays planted, without compressing the head or torso.
+const lowPunch = [
+  [-120, -34, -39, -40, -25, -65, 14, -69, 25, -78, 42, -78, 49, -73, 56, -64, 85, -62, 85, 0, -120, 0],
+  [-100, -240, 220, -240, 220, -59, 12, -54, -51, -46, -100, -44],
+]
+const kneeSlide = [
+  [-50, -28, -28, -56, 4, -56, 18, 0, -120, 0, -120, -28],
+  [-100, -240, 220, -240, 220, 0, 37, 0, 33, -25, 27, -39, 17, -50, 8, -56, -100, -40],
+]
+function maskedCel(c: Ctx, mask: number[], cell: HTMLCanvasElement, y: number, h: number, foot: number) {
+  c.save()
+  c.beginPath()
+  for (let i = 0; i < mask.length; i += 2) c.lineTo(mask[i], mask[i + 1])
+  c.closePath()
+  c.clip()
+  stamp(c, cell, 0, y, h, foot)
+  c.restore()
+}
+
 export function drawFighter(
   c: Ctx,
   id: number,
@@ -88,7 +111,7 @@ export function drawFighter(
   shift = 0,
   motion?: Motion,
 ) {
-  const { cel: k, dx, dy } = samplePose(id, pose, frame, phase, motion)
+  const { cel: k, dx, dy, tilt } = samplePose(id, pose, frame, phase, motion)
   const cell =
     k < 12
       ? sprite('f' + id, k)
@@ -124,7 +147,29 @@ export function drawFighter(
     c.rotate(-Math.min(0.19, frame * 0.018))
   }
   const unit = height / 248
-  stamp(c, cell, dx * unit, dy * unit, h, foot)
+  if (motion?.directional && motion.attack?.pose === pose) {
+    c.scale(unit, unit)
+    drawFootwork(c, id, motion.directional, motion.moveAge)
+    c.save()
+    // Rock onto the leading foot on a downward punch. Kicks rotate
+    // around the support leg, independent of which way the fighter faces.
+    const { direction, key, lowProfile } = motion.directional
+    const slide = k === 6 && (direction === 'forward' || (direction === 'south' && key === 'hk'))
+    const mask = lowProfile && k === 4 ? lowPunch : slide ? kneeSlide : undefined
+    if (mask) {
+      c.translate(dx, dy)
+      c.rotate(tilt)
+      maskedCel(c, mask[0], sprite('f' + id, 8), 0, 248 * postures[8] * scales[id], pivot[8])
+      maskedCel(c, mask[1], cell, k === 4 ? 57 : 54, h / unit, foot)
+    } else {
+      const leg = k === 5 || k === 22 ? 74 : 0
+      c.translate(dx + leg, dy)
+      c.rotate(tilt)
+      stamp(c, cell, -leg, 0, h / unit, foot)
+    }
+    c.restore()
+    drawDirectionalCut(c, id, motion.directional, motion.moveAge, dy)
+  } else stamp(c, cell, dx * unit, dy * unit, h, foot)
   c.restore()
 }
 export function drawFace(c: Ctx, id: number, x: number, y: number, size: number, dir = 1) {

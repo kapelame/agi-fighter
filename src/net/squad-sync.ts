@@ -1,4 +1,5 @@
 import { Battle, type Player } from '../engine/battle'
+import { rulesVersion, checksum } from './rules'
 
 // 0 and 2 are blue, 1 and 3 are red. Only occupied seats exchange inputs.
 // CPU decisions (including a human taking over a surviving CPU) run in Battle.
@@ -28,7 +29,6 @@ type Position = { p: Player; x: number; y: number; z: number }
 type Frame = {
   masks: number[]
   restore?: () => void
-  captions: string[]
   check?: number
   ended: boolean
 }
@@ -86,48 +86,6 @@ function read(raw: string): Packet | undefined {
   }
 }
 
-function checksum(b: Battle) {
-  const actor = (p: Player) => [
-    p.id,
-    p.pilot,
-    p.fallen,
-    p.hp,
-    Math.round(p.meter * 10),
-    Math.round(p.x * 10),
-    Math.round(p.y * 10),
-    Math.round(p.z * 10),
-    p.move,
-    p.moveAge,
-    p.attackRest,
-    p.stun,
-    p.root,
-    p.protection,
-    p.escapes,
-    p.assist,
-    p.partnerAge,
-    p.partnerWait,
-    p.slow,
-    p.fracture,
-    p.jam,
-    ...p.cooldowns,
-  ]
-  const state = JSON.stringify([
-    b.round,
-    ...b.wins,
-    b.tick,
-    b.state,
-    b.age,
-    b.time,
-    b.winner,
-    b.hitstop,
-    ...b.roster.map((p) => [actor(p), p.ally && actor(p.ally)]),
-    b.effects.map((e) => [e.owner, e.mate, e.kind, e.age, Math.round(e.x), Math.round(e.z)]),
-  ])
-  let sum = 2166136261
-  for (let i = 0; i < state.length; i++) sum = Math.imul(sum ^ state.charCodeAt(i), 16777619)
-  return sum >>> 0
-}
-
 export class SquadSync {
   readonly battle: Battle
   readonly seat: number
@@ -153,7 +111,7 @@ export class SquadSync {
     this.seat = seat
     if (!humans[seat] || humans.length !== 4 || ids.length !== 4 || humans.filter(Boolean).length < 2)
       throw new Error('A squad requires a local player, at least one peer and four fighter slots')
-    const rules = 's1/' + stage + '/' + ids.join('') + '/' + humans.map(Number).join('')
+    const rules = 's' + rulesVersion + '/' + stage + '/' + ids.join('') + '/' + humans.map(Number).join('')
     this.streams = humans.map((human) =>
       human ? { game, rules, start: 0, keys: [], played: 0, checks: [] } : undefined,
     )
@@ -244,24 +202,19 @@ export class SquadSync {
       this.barrier = n
       return
     }
-    const captions: string[] = []
     for (const cue of this.cues) {
-      if (cue.startsWith('caption:')) {
-        if (!captions.includes(cue)) captions.push(cue)
-      } else if ((this.heard.get(cue) ?? -10) + 2 < n) {
-        this.heard.set(cue, n)
-        this.hooks.play(cue)
-      }
+      if ((this.heard.get(cue) ?? -10) + 2 >= n) continue
+      this.heard.set(cue, n)
+      this.hooks.play(cue)
     }
     const ended = b.state === 'end'
     const check = ended || (n + 1) % 90 === 0 ? checksum(b) : undefined
-    return { masks, restore, captions, check, ended }
+    return { masks, restore, check, ended }
   }
 
   private commit(frame: Frame) {
     this.local.played++
     this.last = frame.masks
-    for (const cue of frame.captions) this.hooks.play(cue)
     if (frame.check !== undefined) {
       this.local.checks.push([this.played, frame.check])
       if (this.local.checks.length > 4) this.local.checks.shift()

@@ -1,6 +1,7 @@
 import { drawFace } from '../art/fighters'
 import { fighters } from '../data/fighters'
 import { stages } from '../ui/select'
+import { hostedGame, inviteUrl } from './rules'
 
 type Hooks = {
   create: () => void
@@ -76,7 +77,7 @@ export class SquadUI {
     if (location.protocol === 'file:') {
       this.screen('team-entry', '联机组队', `
         <p>离线包支持人机对战和训练。和朋友联网约战，请打开网页版。</p>
-        <a class="team-go" href="https://agi-fighter-arcade.kape.chatgpt.site/?v=9">打开联机版</a>`)
+        <a class="team-go" href="${hostedGame}">打开联机版</a>`)
       return
     }
     this.screen('team-entry', '联机组队', `
@@ -156,7 +157,7 @@ export class SquadUI {
     const ticket = id('ticket')
     ticket.textContent = code
     const field = this.root.querySelector<HTMLInputElement>('#team-url')!
-    field.value = location.origin + location.pathname + '?v=9#team=' + code
+    field.value = inviteUrl('team', code)
     const copy = id('copy')
     copy.onclick = async () => {
       try {

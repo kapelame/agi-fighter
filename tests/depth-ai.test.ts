@@ -132,3 +132,23 @@ test('Only a dash in the target lane converts to a running launcher', () => {
     if (lane !== 0) assert(keys.has('south'))
   }
 })
+
+test('CPU uses directional attacks at range and chooses the opposite guard level without meter', () => {
+  const { p, q } = setup()
+  const decide = () => new CPU(2, () => 0.22).act(p, q, [])
+  q.x = p.x + 306
+  assert.deepEqual(decide(), new Set(['right', 'lk']))
+  q.x = p.x + 140
+  q.guard = true
+  assert.deepEqual(decide(), new Set(['south', 'hk']))
+  q.crouch = true
+  assert.deepEqual(decide(), new Set(['south', 'hp']))
+  q.guard = q.crouch = false
+  q.dash = 3
+  assert.deepEqual(decide(), new Set(['left', 'hp']))
+  q.dash = 0
+  p.banned = true
+  p.meter = 100
+  p.z = 10
+  assert.deepEqual(decide(), new Set(['north', 'hp']))
+})

@@ -1,7 +1,9 @@
 import type { Move, Special, Normal } from '../data/fighters.ts'
+import type { CommandDirection, DirectionMove } from '../engine/directions.ts'
 
 export type Motion = {
   attack?: Move
+  directional?: DirectionMove
   skill?: Special
   moveAge: number
   grounded?: boolean
@@ -17,8 +19,15 @@ export type Motion = {
   sequence?: number
 }
 type Technique = Special['technique']
-type Track = [windup: number, launch: number, contact: number, follow: number, recover: number, travel: number]
-const body = (cel: number, dx = 0, dy = 0, stroke = -1) => ({ cel, dx, dy, stroke })
+type Track = [
+  windup: number,
+  launch: number,
+  contact: number,
+  follow: number,
+  recover: number,
+  travel: number,
+]
+const body = (cel: number, dx = 0, dy = 0, stroke = -1, tilt = 0) => ({ cel, dx, dy, stroke, tilt })
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
 const ease = (t: number) => t * t * (3 - 2 * t)
 
@@ -76,6 +85,82 @@ export const styleNames = [
 ]
 const lowKicks = [6, 25, 25, 25, 6, 25, 6, 6, 6]
 const highKicks = [25, 7, 7, 7, 25, 7, 25, 25, 25]
+
+// Each command has a separate anticipation, launch, strike, follow-through
+// and reset. The last two values describe weight on the lead foot and lean
+// at extension. Travel across the floor belongs entirely to stepDirection.
+type CommandTrack = [...Track, lean: number]
+const commands: Record<CommandDirection, Record<Normal, CommandTrack>> = {
+  forward: {
+    lp: [19, 21, 4, 21, 17, 18, 0],
+    hp: [19, 3, 22, 21, 23, 17, 0.06],
+    lk: [3, 14, 6, 14, 8, 16, 0],
+    hk: [19, 24, 7, 24, 14, 9, 0.22],
+  },
+  back: {
+    lp: [13, 20, 5, 20, 13, -7, 0],
+    hp: [18, 20, 22, 4, 13, 13, -0.06],
+    lk: [17, 24, 6, 24, 18, 20, 0.06],
+    hk: [14, 24, 7, 2, 14, 11, -0.19],
+  },
+  north: {
+    lp: [17, 23, 10, 23, 18, 18, 0],
+    hp: [20, 14, 4, 2, 14, 22, -0.28],
+    lk: [18, 19, 24, 17, 23, 30, 0.07],
+    hk: [18, 2, 7, 6, 17, 14, 0],
+  },
+  south: {
+    lp: [8, 14, 4, 14, 23, 7, 0],
+    hp: [20, 2, 5, 14, 8, -10, 0.22],
+    lk: [17, 14, 6, 8, 18, -2, 0.36],
+    hk: [20, 8, 6, 14, 23, 19, 0.29],
+  },
+}
+function directionPose(id: number, m: DirectionMove, age: number) {
+  const { direction, key, startup, active, recovery, arc } = m
+  const [wind, launch, hit, carry, reset, weight, lean] = commands[direction][key]
+  const beat = age - startup
+  const diving = direction === 'south' && key === 'hp'
+  const rising = m.pose === 'upper'
+  const sweeping = !!m.lowProfile && key !== 'lp'
+  // The dive lands on its active frames. Launchers keep climbing past
+  // contact and use the first part of recovery to get back to the floor.
+  const start = startup * (diving ? 0.64 : rising ? 0.21 : 0.43)
+  const end = diving ? 0.65 * active : active + 0.23 * recovery
+  const flight = clamp((beat + start) / (start + end))
+  const y = -arc * 4 * flight * (1 - flight)
+  if (beat < 0) {
+    const u = age / startup
+    const plant = diving ? 0.36 : rising ? 0.61 : direction === 'back' ? 0.46 : 0.52
+    const windup = ease(clamp(u / plant))
+    const drive = ease(clamp((u - plant) / (1 - plant)))
+    const shift = (direction === 'back' ? -10 : -6) * windup * (1 - drive)
+    return body(u < plant ? wind : launch, shift + weight * drive * 0.55, y)
+  }
+  if (beat < active) {
+    const t = beat / active
+    let cel = hit
+    let tilt = lean
+    if (sweeping && key === 'hk') {
+      cel = lowKicks[id]
+      tilt = cel === 25 ? (id === 2 || id === 5 ? 0.03 : 0.15) : -lean * (1 - t)
+    } else if (rising && id === 0) {
+      cel = 27
+      tilt = 0
+    } else if (direction === 'forward' && key === 'hp' && id === 5) {
+      cel = 27
+    } else if (direction === 'north' && key === 'hk') {
+      cel = highKicks[id]
+      tilt = 0.25 * (t - 0.5) - (id === 8 ? 0.11 : 0)
+    } else if (diving) tilt = 0.1 + t * 0.25
+    else if (direction === 'back' && key === 'hk') tilt *= 0.35 + t
+    const follow = m.pull ? -17 * ease(t) : (sweeping ? 7 : 4) * Math.sin(t * Math.PI)
+    return body(cel, weight + follow, y, -1, tilt)
+  }
+  const u = clamp((beat - active) / recovery)
+  const cel = u < 0.25 ? carry : u < 0.6 ? reset : u < 0.8 ? 23 : 16
+  return body(cel, (m.pull ? -4 : weight) * (1 - ease(clamp(u * 2.1))), y)
+}
 // Keep close to the ground when sweeping. Heavy kick never reuses
 // the low strike in its anticipation, so the guard cue stays readable.
 function normal(id: number, key: Normal, air: boolean, sequence = 1): Track {
@@ -113,6 +198,7 @@ const series: Partial<Record<Technique, number[]>> = {
 }
 function attackPose(id: number, motion: Motion) {
   const { skill, moveAge: age } = motion
+  if (motion.directional) return directionPose(id, motion.directional, age)
   const m = motion.attack!
   const tech = skill?.technique
   const air = motion.grounded === false && !tech

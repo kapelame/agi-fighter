@@ -186,6 +186,7 @@ test('Stale matches are ignored and contradictory, impossible or invalid masks a
     { keys: [4] },
     { keys: new Array(40).fill(0) },
     { rules: 'wrong' },
+    { rules: 's1/2/0841/1111' },
     { played: 10 },
     { start: 1, played: 1 },
   ]) {
@@ -231,12 +232,11 @@ test('Input windows converge after packet loss, reordering, staggered joins and 
     assert.deepEqual(errors, [])
     const first = clients[0]
     assert.ok(first.played > 1200)
-    const captions = (i: number) => cues[i].filter((s) => s.startsWith('caption:'))
-    assert.ok(captions(0).length > 0)
     for (const c of clients) {
       assert.equal(c.played, first.played)
       assert.equal(c.battle.tick, first.battle.tick)
-      assert.deepEqual(captions(c.seat), captions(0))
+      assert.ok(cues[c.seat].includes('special'))
+      assert.ok(!cues[c.seat].some((s) => /^(voice|caption):/.test(s)))
       assert.deepEqual(
         c.battle.roster.map((p) => [p.hp, p.x, p.z]),
         first.battle.roster.map((p) => [p.hp, p.x, p.z]),
@@ -252,4 +252,52 @@ test('A different confirmed world terminates the match on every connected device
   for (let tick = 0; tick < 110; tick++) cycle()
   assert.equal(errors.length, 4)
   assert.ok(errors.every((e) => e.includes('不同步')))
+})
+
+test('Late 2v2 input restores Claude’s field and sidestepping out re-enables skills on all seats', () => {
+  const { clients, sync, errors, out } = room(seats, [0, 0, 1, 2])
+  for (const c of clients) {
+    c.battle.state = 'fight'
+    const [blue, red, dario, rival] = c.battle.roster
+    Object.assign(blue, { x: 450, z: 35 })
+    Object.assign(red, { x: 580, z: 32, meter: 100 })
+    Object.assign(dario, { x: 672, z: -40, meter: 100 })
+    Object.assign(rival, { x: 827, z: -44 })
+  }
+  for (let t = 0; t < 95; t++) {
+    for (const c of clients) {
+      const keys = new Set<string>()
+      if (c.seat === 2 && t === 0) keys.add('summon')
+      if (c.seat === 1) {
+        if (t === 73 || t === 87) keys.add('a')
+        if (t >= 75 && t < 86) keys.add('south')
+      }
+      c.step(() => [keys, new Set()])
+    }
+    // Drop snapshots for the summon, then again around the escape.
+    if ((t >= 10 && t < 75) || t >= 89) sync()
+    if (t === 88) {
+      // The other clients still predict the fighter is standing inside.
+      assert.deepEqual(clients.map((c) => c.battle.roster[1].banned), [true, false, true, true])
+    }
+    if (t === 74) {
+      for (const c of clients) {
+        const roster = c.battle.roster
+        assert.equal(roster[2].ally?.id, 1)
+        assert.deepEqual(roster.map((p) => p.banned), [false, true, false, false])
+        assert.equal(roster[1].meter, 100)
+        assert.equal(roster[1].cooldowns[0], 0)
+      }
+    }
+  }
+  assert.deepEqual(errors, [])
+  for (const c of clients) {
+    const red = c.battle.roster[1]
+    assert.equal(red.banned, false)
+    assert.ok(red.cooldowns[0] > 0)
+    assert.equal(red.move, 'a')
+    const checks = JSON.parse(out[c.seat]).checks
+    assert.equal(checks[0][0], 90)
+    assert.deepEqual(checks, JSON.parse(out[0]).checks)
+  }
 })

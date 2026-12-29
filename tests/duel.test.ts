@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Duel } from '../src/net/duel.ts'
 import { Player } from '../src/engine/battle.ts'
+import { directionMoves } from '../src/engine/directions.ts'
 import type { Link } from '../src/net/link.ts'
 
 function pair() {
@@ -190,7 +191,7 @@ test('Malformed peer data and inconsistent results stop the game cleanly', () =>
 })
 
 test('Rooms with older attack timing or network rules cannot start a mixed-version match', () => {
-  for (const v of [1, 2, 3, 4, 5, 6]) {
+  for (const v of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
     const { players, errors } = pair()
     players[0].pick(0, 0, true)
     players[0].receive(JSON.stringify({ ...players[1].me, ready: true, v }))
@@ -522,6 +523,14 @@ test('Confirmed checks detect divergence in depth, cooldowns, status effects, pi
     (p: Player) => (p.pilot = 1),
     (p: Player) => p.ally!.hp--,
     (p: Player) => p.ally!.z++,
+    (p: Player) => p.ally!.cast++,
+    (p: Player) => p.ally!.cooldowns[0]++,
+    (p: Player) => (p.banned = true),
+    (p: Player) => (p.ward = 90),
+    (p: Player) => (p.reflect = 90),
+    (p: Player) => (p.mark = 90),
+    (p: Player) => (p.directional = directionMoves.north.hp),
+    (p: Player) => p.buffer.push({ key: 'hp', direction: 'back', until: 21 }),
   ]) {
     const { players, sync, errors } = pair()
     players.forEach((d, i) => d.pick(i, 0, true))
@@ -562,26 +571,33 @@ test('Full teams with four summons fit the mailbox and detect a changed AI teamm
   assert.match(errors[0], /战况不一致/)
 })
 
-test('A corrected prediction discards its caption and confirms each actual line once', () => {
+test('Delayed inputs replay a summon and its automatic ward with one summon sound and no dialogue', () => {
   const { players, sync, sounds, errors } = pair()
-  players.forEach((d, i) => d.pick(i, 0, true))
+  players[0].pick(1, 0, true)
+  players[1].pick(0, 0, true)
   sync()
   for (const d of players) {
     const b = d.battle!
-    b.step = ([a, bKeys]) => {
-      if (a.has('lp')) b.sound(bKeys.has('south') ? 'caption:1:correct:0' : 'caption:1:discard:0')
-    }
+    b.state = 'fight'
+    b.players[0].meter = 100
   }
-  for (let t = 0; t < 18; t++) {
-    players[0].step(() => [new Set(t === 0 ? ['lp'] : []), new Set()])
-    players[1].step(() => [new Set(t === 0 ? ['south'] : []), new Set()])
-    if (t < 9) assert.ok(sounds.every((group) => group.every((c) => !c.startsWith('caption:'))))
-    if (t >= 8) sync()
+  for (let t = 0; t < 280; t++) {
+    players[0].step(() => [new Set(t === 0 ? ['summon'] : []), new Set()])
+    // The second player initially predicts a sidestep, then receives
+    // the cut-in. Keep correcting the target while Claude charges.
+    players[1].step(() => [new Set(t % 46 < 23 ? ['south'] : ['north']), new Set()])
+    if (t % 13 === 12 || t >= 265) sync()
   }
-  for (const group of sounds)
-    assert.deepEqual(
-      group.filter((c) => c.startsWith('caption:')),
-      ['caption:1:correct:0'],
-    )
   assert.deepEqual(errors, [])
+  for (const [side, duel] of players.entries()) {
+    const owner = duel.battle!.players[0]
+    assert.equal(owner.ally?.id, 1)
+    assert.ok(owner.ward > 0)
+    assert.equal(sounds[side].filter((s) => s === 'summon').length, 1)
+    assert.ok(sounds[side].includes('special'))
+    assert.ok(sounds[side].includes('perfect'))
+    assert.ok(!sounds[side].some((s) => /^(voice|caption):/.test(s)))
+  }
+  assert.deepEqual(players[0].me.checks, players[1].me.checks)
+  assert.equal(players[0].battle!.players[0].ward, players[1].battle!.players[0].ward)
 })

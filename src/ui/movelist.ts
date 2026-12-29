@@ -1,11 +1,30 @@
-import { c, rect, grad, en, txt, para, box, key, panel, arrow, lines, white, ice, yellow, ink } from './draw'
+import {
+  c,
+  bevel,
+  rect,
+  grad,
+  en,
+  txt,
+  para,
+  box,
+  key,
+  panel,
+  arrow,
+  lines,
+  white,
+  ice,
+  yellow,
+  ink,
+} from './draw'
 import { tool } from './menus'
 import { drawFace } from '../art/fighters'
 import { drawSummonFace } from '../art/summons'
 import { summons } from '../data/summons'
 import type { Special } from '../data/fighters'
-import { partnerHP, skillCooldowns, type Battle } from '../engine/battle'
+import { partnerHP, skillCooldowns, type Battle, type Player } from '../engine/battle'
 import { activePair } from './active-pair'
+import { partnerCharge, partnerSkills } from '../engine/partner-skills'
+import { directions, directionKeys, directionMoves } from '../engine/directions'
 
 const binds = ['U', 'I', 'Y', 'L', 'O']
 const modelTint = '#cfafff'
@@ -17,7 +36,7 @@ const statuses = [
   { label: '破甲', effect: '对手受到的伤害 +12%', seconds: 1.5, color: '#ffa181' },
   { label: '减速', effect: '对手移速 -25%', seconds: 1.25, color: ice },
   undefined,
-  { label: '封能', effect: '自然和受击回能减半', seconds: 1.5, color: modelTint },
+  { label: '封能', effect: '对手获得的算力减半', seconds: 1.5, color: modelTint },
 ]
 export function statusHint(move: Special | undefined, i: number, x: number, y: number, width: number) {
   const status = move?.damage ? statuses[i] : undefined
@@ -29,28 +48,118 @@ export function statusHint(move: Special | undefined, i: number, x: number, y: n
 }
 
 // Hit areas share the same game-space geometry as the visible rows.
-const moveHeights = [84, 84, 64, 84, 96]
+const moveHeights = [78, 78, 58, 78, 124]
 export const moveRect = (i: number): [number, number, number, number] => [
   76,
-  184 + moveHeights.slice(0, i).reduce((sum, h) => sum + h + 5, 0),
+  181 + moveHeights.slice(0, i).reduce((sum, h) => sum + h + 4, 0),
   548,
   moveHeights[i],
 ]
 
-export function moveList(b: Battle, hover: string, seat?: number) {
+type Area = [number, number, number, number]
+export const moveTabRect = (i: number): Area => [338 + i * 208, 42, 196, 49]
+
+// Keep two self-contained halves for the portrait compositor, which stacks
+// the kick columns below the punch columns, including their touch targets.
+const actionNames = ['轻拳', '重拳', '轻脚', '重脚']
+const actionKeys = ['J', 'K', 'N', 'M']
+const directionNames = ['前', '后', '上', '下']
+const rowColors = [ice, '#ffac8a', '#dfbaff', '#a7f9a3']
+const combo = (i: number) => directionMoves[directions[i >> 2]][directionKeys[i % 4]]
+export const comboLabel = (i: number) =>
+  directionNames[i >> 2] + ' + ' + actionKeys[i % 4] + ' · ' + combo(i).name
+export const comboRect = (i: number): Area => [
+  76 + (i % 4 >= 2 ? 580 : 0) + (i % 2) * 278,
+  176 + (i >> 2) * 112,
+  270,
+  104,
+]
+
+function comboList(b: Battle, hover: string, seat?: number) {
+  const training = b.mode === 'training'
+  const right = activePair(b, seat)[(seat ?? 0) % 2].dir > 0
+  const arrows = right ? ['→', '←', '↑', '↓'] : ['←', '→', '↑', '↓']
+  for (let i = 0; i < 4; i++) {
+    const [x, , w] = comboRect(i)
+    const color = i < 2 ? ice : '#ffb595'
+    box(x, 105, w, 63, grad(105, 63, i < 2 ? '#215781' : '#793857', '#181f48'))
+    lines(x + w - 70, 111, 63, 50, '#cedfff17')
+    rect(x + 5, 104, w - 10, 3, color)
+    panel(x + 61, 116, 49, 40, color, '#131739', 4, 2)
+    en(actionKeys[i], x + 86, 136, 21, color, 'center')
+    txt(actionNames[i], x + 126, 137, 28, white, 'left', 112, false, 1, 2)
+  }
+  for (let i = 0; i < 16; i++) {
+    const [x, y, w, h] = comboRect(i)
+    const action = combo(i)
+    const row = i >> 2
+    const hot = training && hover === 'combo' + i
+    const color = hot ? yellow : rowColors[row]
+    if (hot) box(x - 2, y - 2, w + 4, h + 4, color, 6)
+    box(x, y, w, h, hot ? '#344679' : row % 2 ? '#161e40' : '#1e2b53')
+    rect(x, y + 5, 4, h - 10, color)
+    box(x + 13, y + 12, 81, 37, color, 4)
+    txt(arrows[row] + ' + ' + actionKeys[i % 4], x + 53, y + 30, 24, ink, 'center', 71, false, 1)
+    txt(action.name, x + 107, y + 31, 25, white, 'left', 136, false, 1, 2)
+    if (training) arrow(x + 246, y + 31, 1, 3, color)
+    txt(action.desc, x + 15, y + 75, 21, '#dce6ff', 'left', w - 28)
+  }
+}
+
+export function moveList(b: Battle, hover: string, seat?: number, directional = false) {
   const training = b.mode === 'training'
   rect(0, 0, 1280, 720, '#000117d9')
   panel(48, 25, 1184, 670, '#9fbdff', grad(25, 670, '#1b2053', '#0c1135', '#070b24'), 11, 4)
   txt('出招表', 79, 68, 36, white, 'left', 140, false, 1, 3)
-  en('MOVE LIST', 211, 70, 18, ice)
-  labels.forEach((label, i) => {
-    const x = 696 + i * 145
-    rect(x, 58, 8, 20, tints[i])
-    txt(label, x + 17, 68, 21, tints[i])
+  key('Q', 210, 68, 32)
+  key('E', 248, 68, 32)
+  txt('切换', 287, 67, 18, '#b5c7f1')
+  const titles = ['角色技能', '方向组合']
+  titles.forEach((title, i) => {
+    const [x, y, w, h] = moveTabRect(i)
+    const on = i === Number(directional)
+    bevel(x, y, w, h, on, hover === 'list' + i)
+    txt(title, x + w / 2, y + 24, 26, on ? ink : ice, 'center', w - 25, false, 1)
   })
+  if (directional) {
+    txt('方向键 / WASD / 摇杆 + 拳脚', 949, 68, 23, ice, 'center', 366, false, 1)
+    comboList(b, hover, seat)
+  } else {
+    labels.forEach((label, i) => {
+      const x = 773 + i * 124
+      rect(x, 58, 7, 20, tints[i])
+      txt(label, x + 15, 68, 21, tints[i])
+    })
+    skills(b, hover, seat)
+  }
   tool('close', 1160, 46, hover === 'close')
   rect(638, 105, 3, 511, '#454d85')
+  rect(76, 630, 1128, 2, '#464f87')
+  const note = directional
+    ? (training ? '点任意一格试招。' : seat !== undefined ? '联机对战继续。' : '') +
+      '按住方向再按拳脚。转身后左右互换，斜向按前后判定。'
+    : training
+      ? '点左侧技能试招。召唤后，伙伴会自动施放专属技能。'
+      : seat !== undefined
+        ? '联机对战继续。技能造成伤害才会附加状态，韧性可缩短持续时间。'
+        : '技能造成伤害才会附加状态。召唤后伙伴会自动施放专属技能。'
+  txt(note, 80, 661, 22, training ? yellow : '#c6d5fd', 'left', 768, false, training ? 1 : 0)
+  key('C', 960, 662, 33)
+  txt('或', 1005, 661, 20, '#a6b5e7')
+  key('ESC', 1037, 662, 58)
+  txt('关闭', 1110, 661, 22)
+}
 
+function partnerTimer(p: Player) {
+  const ally = p.ally
+  if (!ally || ally.hp <= 0) return '冷却 ' + partnerSkills[p.id].cooldown / 60 + ' 秒'
+  if (ally.cast) return '蓄力中'
+  const remaining = ally.cooldowns[0] || partnerCharge(p.id) - ally.partnerAge
+  return remaining > 0 ? '剩 ' + Math.ceil(remaining / 6) / 10 + ' 秒' : '已就绪'
+}
+
+function skills(b: Battle, hover: string, seat?: number) {
+  const training = b.mode === 'training'
   // Follow active inputs after a knockout.
   const pair = activePair(b, seat)
   pair.forEach((p, side) => {
@@ -59,7 +168,8 @@ export function moveList(b: Battle, hover: string, seat?: number) {
     const f = p.data,
       a = summons[p.id],
       interactive = training && side === 0
-    const who = training && side ? '陪练' : p.fallen ? 'KO' : p.pilot !== undefined ? p.pilot + 1 + 'P' : 'CPU'
+    const who =
+      training && side ? '陪练' : p.fallen ? 'KO' : p.pilot !== undefined ? p.pilot + 1 + 'P' : 'CPU'
     box(x, 105, 548, 70, grad(105, 70, side ? '#753b5c' : '#215781', '#181f48'))
     lines(x + 355, 106, 190, 67, '#cedfff16')
     rect(x + 5, 104, 538, 3, accent)
@@ -88,14 +198,16 @@ export function moveList(b: Battle, hover: string, seat?: number) {
       const bg = lit ? '#273e6c' : i === 4 ? '#33263e' : i % 2 ? '#141933' : '#1e264b'
       box(x, y, w, h, bg)
       rect(x, y + 5, 4, h - 10, tint)
-      key(binds[i], x + 17, y + 19, 35, tint)
+      key(binds[i], x + 17, y + 17, 35, tint)
       txt(m?.name ?? a.title, x + 65, y + 18, 23, i === 4 ? yellow : white, 'left', m ? 243 : 360, false, 1)
       if (m) {
         const remaining = p.cooldowns[i]
         const cooling = remaining > 0
         const seconds = cooling ? Math.ceil(remaining / 6) / 10 : skillCooldowns[i] / 60
         txt(
-          (cooling ? '剩余 ' : training && (side === 0 || b.dummy !== 2) ? '实战 ' : '冷却 ') + seconds + ' 秒',
+          (cooling ? '剩余 ' : training && (side === 0 || b.dummy !== 2) ? '实战 ' : '冷却 ') +
+            seconds +
+            ' 秒',
           x + 414,
           y + 19,
           18,
@@ -107,40 +219,18 @@ export function moveList(b: Battle, hover: string, seat?: number) {
       en((m?.cost ?? 100) + '%', x + (interactive ? 500 : 528), y + 19, 15, tint, 'right', 70)
       if (interactive) arrow(x + 517, y + 19, 1, 3, lit ? white : tint)
       if (m) {
-        txt(m.desc, x + 18, y + 44, 20, '#dae6ff', 'left', 514)
-        statusHint(m, i, x + 18, y + 68, 514)
-      } else para(a.desc, x + 18, y + 48, 514, 25, 20, '#e8e7ff', 2)
+        txt(m.desc, x + 18, y + 41, 20, '#dae6ff', 'left', 514)
+        statusHint(m, i, x + 18, y + 63, 514)
+      } else {
+        para(a.desc, x + 18, y + 43, 514, 23, 20, '#e8e7ff', 2)
+        const active = partnerSkills[p.id]
+        box(x + 12, y + 85, 524, 32, '#171a37', 3)
+        box(x + 14, y + 87, 55, 28, yellow, 3)
+        txt('自动', x + 41, y + 101, 19, ink, 'center', 49, false, 1)
+        txt(active.name, x + 78, y + 101, 20, yellow, 'left', 96, false, 1)
+        txt(active.desc, x + 175, y + 101, 19, white, 'left', 243)
+        txt(partnerTimer(p), x + 526, y + 101, 18, ice, 'right', 102)
+      }
     }
   })
-  rect(76, 630, 1128, 2, '#464f87')
-  if (training) {
-    arrow(83, 661, 1, 3, yellow)
-    txt(
-      '点左栏试招，1P 技能无需冷却。命中并造成伤害才会附加状态。',
-      111,
-      661,
-      22,
-      yellow,
-      'left',
-      806,
-      false,
-      1,
-    )
-  } else {
-    txt(
-      seat !== undefined
-        ? '联机对局继续。技能造成伤害才会附加状态，韧性可缩短持续时间。'
-        : '技能造成伤害才会附加状态。对手韧性越高，状态持续时间越短。',
-      79,
-      661,
-      22,
-      '#c6d5fd',
-      'left',
-      840,
-    )
-  }
-  key('C', 960, 662, 33)
-  txt('或', 1005, 661, 20, '#a6b5e7')
-  key('ESC', 1037, 662, 58)
-  txt('关闭', 1110, 661, 22)
 }

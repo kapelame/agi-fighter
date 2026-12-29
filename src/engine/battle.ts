@@ -1,8 +1,28 @@
 import { fighters, type Move, type Special } from '../data/fighters.ts'
 import { summons } from '../data/summons.ts'
 import { partnerStep } from './partner.ts'
+import {
+  readDirection,
+  getDirectionMove,
+  stepDirection,
+  type CommandDirection,
+  type DirectionMove,
+} from './directions.ts'
 import { CPU } from './ai.ts'
 import { occupied, signature } from './signatures.ts'
+
+// A moving ellipse on the stage floor, shared by simulation and renderer.
+export const banRange = 194
+export const banDepth = 59
+export function inBanField(claude: Player, target: Player) {
+  return (
+    claude.model &&
+    claude.id === 1 &&
+    claude.hp > 0 &&
+    claude.index !== target.index &&
+    ((claude.x - target.x) / banRange) ** 2 + ((claude.z - target.z) / banDepth) ** 2 <= 1
+  )
+}
 
 // All durations are simulation frames. The renderer and the AI see the same world.
 const slot = { a: 0, b: 1, c: 2, d: 3 } as const
@@ -44,7 +64,9 @@ type Snapshot = {
   pose: string
   phase: number
   events: Array<
-    { attack: Strike; hitbox: Move['hitbox'] } | { scroll: number; attack: Strike } | { shot: Shot }
+    | { attack: Strike; hitbox: Move['hitbox']; depth?: number }
+    | { scroll: number; attack: Strike }
+    | { shot: Shot }
   >
 }
 export type Effect = {
@@ -98,9 +120,12 @@ export class Player {
   fallen = false
   lastAttacker = -1
   ally?: Player
+  partnerRetry = false
   partnerAge = 0
   partnerWait = 0
   cooldowns = [0, 0, 0, 0]
+  directional: DirectionMove | undefined = undefined
+  lastDirectional = ''
   runningBlow = false
   get maxHp() {
     return this.model ? partnerHP[this.id] : this.data.hp
@@ -176,6 +201,8 @@ export class Player {
   haste = 0
   pro = 0
   armor = 0
+  ward = 0
+  banned = false
   shield = 0
   reward = 0
   reflect = 0
@@ -197,7 +224,7 @@ export class Player {
   trace: Snapshot[] = []
   recorded: Snapshot['events'] = []
   held = new Set<string>()
-  buffer: { key: Button; until: number }[] = []
+  buffer: { key: Button; until: number; direction?: CommandDirection }[] = []
   dashUntil = 0
   taps = [-999, -999]
   dashRequest = 0
@@ -216,6 +243,7 @@ export class Player {
   }
   get attack(): Move | undefined {
     if (!this.move) return undefined
+    if (this.directional) return this.directional
     return isSpecial(this.move) ? this.skill : this.data.basics[this.move]
   }
   get releaseFrame() {
@@ -242,6 +270,8 @@ export class Player {
   }
   get statuses(): string[] {
     const b: string[] = []
+    if (this.banned) b.push('封号中')
+    if (this.ward) b.push('法典护甲')
     if (this.protection) b.push('脱身保护')
 
     if (this.fracture) b.push('破甲')
@@ -279,6 +309,7 @@ export class Player {
     this.phase = clamp(phase, 0, 1)
   }
   stopAttack() {
+    this.directional = undefined
     this.move = null
     this.runningBlow = false
     this.moveAge = this.stepProgress = 0
@@ -451,8 +482,12 @@ export class Battle {
     const distance = (f: Player) => Math.hypot(x - f.x, (z - f.z) * 2.5) + (Math.abs(z - f.z) > 34 ? 85 : 0)
     return distance(r) < distance(q) ? r : q
   }
-  private caption(p: Player, line: number) {
-    this.sound('caption:' + (p.id + (p.model ? 9 : 0)) + ':' + line + ':' + p.index)
+  // Recompute before commands and after movement / KOs. No lingering silence
+  // when stepping out of the circle, and allied Claudes never lock teammates.
+  private refreshFields() {
+    const roster = this.roster
+    for (const p of roster)
+      p.banned = p.hp > 0 && roster.some((o) => o.hp > 0 && !o.fallen && o.ally && inBanField(o.ally, p))
   }
   private fx(p: Player, kind: string, x: number, y: number, life: number, extra: Partial<Effect> = {}) {
     const e: Effect = { owner: p.index, mate: p.mate, kind, x, y, z: p.z, dir: p.dir, age: 0, life, ...extra }
@@ -480,7 +515,11 @@ export class Battle {
       // A second jab tapped as soon as its key is released must survive
       // through the new repeat window. Keep other early whiffs short.
       const keep = key === 'lp' && p.move === 'lp' ? 12 : 10
-      p.buffer.push({ key, until: this.clock + Math.max(keep, p.cast) })
+      const direction =
+        p.grounded && key !== 'up' && key !== 'summon' && !isSpecial(key)
+          ? readDirection(keys, p.dir)
+          : undefined
+      p.buffer.push({ key, until: this.clock + Math.max(keep, p.cast), ...(direction ? { direction } : {}) })
     }
     for (const [i, key] of ['left', 'right'].entries()) {
       if (keys.has(key) && !p.held.has(key)) {
@@ -543,6 +582,7 @@ export class Battle {
         this.state = 'fight'
         this.age = 0
         this.castAssist(this.caster)
+        this.refreshFields()
       }
       return
     }
@@ -555,6 +595,7 @@ export class Battle {
     this.tick++
     this.age++
     this.clock++
+    this.refreshFields()
     if (this.mates) {
       this.roster.forEach((p, i) => {
         if (!p.fallen && p.pilot === undefined)
@@ -567,7 +608,7 @@ export class Battle {
       if (this.dummy === 1) {
         keys.add(two.back)
         if (
-          (one.move === 'lk' && one.grounded) ||
+          ((one.directional ? one.directional.level === 'low' : one.move === 'lk') && one.grounded) ||
           this.effects.some(
             (e) =>
               e.kind === 'car' ||
@@ -615,11 +656,13 @@ export class Battle {
     const order = active
       .slice()
       .sort(
-        (p, q) => Number(q.skill?.technique === 'constitution') - Number(p.skill?.technique === 'constitution'),
+        (p, q) =>
+          Number(q.skill?.technique === 'constitution') - Number(p.skill?.technique === 'constitution'),
       )
     for (const p of order) if (p.move && p.hp > 0) this.execute(p, normals)
     for (const [p, a, q] of normals) this.land(p, a, q)
     for (const p of active) if (p.ally) this.partnerHit(p, p.ally)
+    this.refreshFields()
     this.effects = this.effects.filter((e) => e.age < e.life)
     for (const p of this.living) {
       if (p.meal && --p.meal === 0) {
@@ -680,8 +723,6 @@ export class Battle {
     this.age = 0
     this.shake = 15
     this.sound('ko')
-    const victor = this.living.find((p) => p.index === this.winner)
-    if (victor) this.caption(victor, 3)
     this.effects = this.effects.filter((e) => ['hit', 'heavy', 'blast', 'dust'].includes(e.kind))
     for (const p of this.living) {
       p.stopAttack()
@@ -744,6 +785,7 @@ export class Battle {
     for (const key of [
       'flash',
       'attackRest',
+      'ward',
       'fracture',
       'slow',
       'jam',
@@ -832,7 +874,7 @@ export class Battle {
     // A confirmed hit can still link to a stronger move. Leave three extra
     // frames of follow-through before the next strike, four for repeat jabs.
     for (let i = 0; i < p.buffer.length; i++) {
-      const { key: k } = p.buffer[i]
+      const { key: k, direction } = p.buffer[i]
       if (k === 'up' && !p.grounded) continue
       if (p.move) {
         const m = p.move,
@@ -860,6 +902,13 @@ export class Battle {
         this.sound('jump')
         this.fx(p, 'dust', p.x, GROUND, 16)
         break
+      }
+      if (p.banned && (isSpecial(k) || k === 'summon')) {
+        if (!p.mistake) {
+          this.label(p, '封号中 · 离开橙圈')
+          p.mistake = 32
+        }
+        continue
       }
       const special = isSpecial(k) ? p.data.specials[slot[k]] : undefined
       if (isSpecial(k) && p.cooldowns[slot[k]] > 0) {
@@ -924,19 +973,23 @@ export class Battle {
         }
         p.anim('cast', 0.45)
         this.sound('summon')
-        this.caption(p, 2)
         return
       }
       p.move = k
+      if (direction && !isSpecial(k) && p.grounded && !runningBlow) {
+        p.directional = getDirectionMove(direction, k, p.data.basics[k])
+        p.lastDirectional = p.directional.name
+        p.specialTimer = 46
+      }
       p.hits = p.contacts = 0
       p.sequence++
       if (special && isSpecial(k)) {
         p.lastSpecial = slot[k]
         if (this.mode !== 'training' || (p.index === 1 && this.dummy === 2))
           p.cooldowns[p.lastSpecial] = skillCooldowns[p.lastSpecial]
+        p.lastDirectional = ''
         p.specialTimer = 100
         this.sound('special')
-        this.caption(p, p.lastSpecial % 2)
         p.boosted = p.nextBoost && special.damage > 0
         if (p.boosted) p.nextBoost = false
         const spec = special
@@ -978,7 +1031,8 @@ export class Battle {
         this.steerAir(p, x)
       } else {
         p.crouch = !!m.lowProfile && t < m.active
-        if (m.step && p.stepProgress < 1) {
+        if (p.directional) stepDirection(p, q, p.directional)
+        else if (m.step && p.stepProgress < 1) {
           // Integrate the step by pose progress so haste and slowdown
           // change timing, never total distance. Stop at close quarters.
           const u = Math.min(1, (p.moveAge + 1) / m.startup)
@@ -1088,7 +1142,7 @@ export class Battle {
       q.inv = 20
       const helper = this.effects.find((e) => e.owner === q.index && e.mate === q.mate && e.kind === 'assist')
       if (helper) helper.life = 0
-      this.label(q, '打扰干饭！')
+      this.label(q, '进食中断')
       this.fx(q, 'whale', p.x, GROUND - 110, 54)
       this.strike(q, { damage: 330, stun: 35, push: 24, launch: 17, bypass: true, heavy: true }, p)
       return false
@@ -1112,7 +1166,8 @@ export class Battle {
       !q.stun &&
       q.held.has(back) &&
       (q.guard || dir === q.dir)
-    const blocked = guard && !a.bypass && (a.level === 'low' ? q.crouch : a.level === 'high' ? !q.crouch : true)
+    const blocked =
+      guard && !a.bypass && (a.level === 'low' ? q.crouch : a.level === 'high' ? !q.crouch : true)
     if (blocked) {
       p.combo = p.comboClock = 0
       const perfect = this.clock - q.taps[dir > 0 ? 1 : 0] <= 6
@@ -1135,6 +1190,12 @@ export class Battle {
     if (guard && a.bypass) {
       this.sound('break')
       this.label(q, '破防！')
+    }
+    if (q.ward && !a.bypass && a.damage > 0) {
+      q.ward = 0
+      a = { ...a, damage: a.damage * 0.5 }
+      this.fx(q, 'perfect', impactX, impactY, 18)
+      this.label(q, '法典减伤')
     }
     const heavy = a.heavy || a.damage >= 75
     const defense = a.basic ? (1 + p.data.power / 100) * (1 - q.data.defense / 100) : 1
@@ -1265,7 +1326,11 @@ export class Battle {
       }
       f.x += f.vx!
       f.y += f.vy!
-      if (kind === 'vacuum' && !f.returning && ((f.x - target.x) * f.dir >= 145 || f.x <= 28 || f.x >= 1252)) {
+      if (
+        kind === 'vacuum' &&
+        !f.returning &&
+        ((f.x - target.x) * f.dir >= 145 || f.x <= 28 || f.x >= 1252)
+      ) {
         f.dir *= -1
         f.vx = -f.vx!
         f.returning = true
@@ -1399,7 +1464,8 @@ export class Battle {
       status: p.move === 'a' ? 'fracture' : p.move === 'b' ? 'slow' : p.move === 'd' ? 'jam' : undefined,
       pull: basic && p.grounded && m.pull,
       bypass: p.boosted,
-      level: !p.grounded || p.move === 'hk' ? 'high' : p.move === 'lk' ? 'low' : 'mid',
+      level:
+        p.directional?.level ?? (!p.grounded || p.move === 'hk' ? 'high' : p.move === 'lk' ? 'low' : 'mid'),
     }
     if (skill) {
       // The first active frame instantiates each single-shot skill once.
@@ -1543,7 +1609,7 @@ export class Battle {
       !target.inv &&
       !target.fallen &&
       target.hp > 0 &&
-      this.melee(p, p.x, p.y, p.dir, m.hitbox, p.z, target, skill ? 39 : 32)
+      this.melee(p, p.x, p.y, p.dir, m.hitbox, p.z, target, p.directional?.depth ?? (skill ? 39 : 32))
     // A nearby opponent behind us must not steal a swing from an enemy in front.
     const touching = collides(q)
       ? q
@@ -1551,12 +1617,17 @@ export class Battle {
     // Record one strike per active window, including a whiff. The replay
     // performs a new collision check against the opponent's current position.
     if (p.recordsAttacks && (!skill ? t === 0 : skill.spacing && t % skill.spacing === 0))
-      p.recorded.push({ attack: a, hitbox: m.hitbox })
+      p.recorded.push({ attack: a, hitbox: m.hitbox, depth: p.directional?.depth })
     let caught = false
     for (const foe of this.mates ? this.living : [q]) {
       if (foe.index === p.index) continue
       const buddy = foe.ally
-      if (!buddy || buddy.hp <= 0 || buddy.inv || !this.melee(p, p.x, p.y, p.dir, m.hitbox, p.z, buddy, 34))
+      if (
+        !buddy ||
+        buddy.hp <= 0 ||
+        buddy.inv ||
+        !this.melee(p, p.x, p.y, p.dir, m.hitbox, p.z, buddy, p.directional?.depth ?? 34)
+      )
         continue
       this.hurtPartner(p, buddy, a.damage, a.level)
       caught = true
@@ -1601,7 +1672,14 @@ export class Battle {
       if (a.guardstun) a.guardstun--
       return
     }
-    partnerStep(a, owner, this.opponent(a), this.tick)
+    partnerStep(a, owner, this.opponent(a), this.tick, {
+      teammate: this.mates && (owner.mate ? this.players : this.mates)[owner.index],
+      label: (target, text) => this.label(target, text),
+      fx: (kind, x, y, life, extra) => this.fx(owner, kind, x, y, life, extra),
+      hit: (target, attack) => this.strike(owner, attack, target),
+      sound: this.sound,
+      add: (target, n) => this.add(target, n),
+    })
   }
   private partnerHit(owner: Player, a: Player) {
     const m = a.attack
@@ -1646,7 +1724,6 @@ export class Battle {
         },
         t,
       )
-    if (a.boosted || a.sequence % 3 === 1) this.caption(a, a.boosted ? 2 : 1)
   }
   private hurtPartner(p: Player, a: Player, damage: number, level?: Level) {
     if (a.hp <= 0 || a.inv) return
@@ -1654,6 +1731,8 @@ export class Battle {
     const loss = Math.max(1, Math.round(damage * (1 - a.data.defense / 100) * (guard ? 0.2 : 1)))
     a.hp = Math.max(0, a.hp - loss)
     a.stopAttack()
+    if (a.cast) a.partnerRetry = true
+    a.cast = 0
     a.inv = guard ? 5 : 8
     a.flash = guard ? 0 : 4
     a.vx = (p.x < a.x ? 1 : -1) * (guard ? 3 : 9)
@@ -1666,7 +1745,6 @@ export class Battle {
     this.sound(kind)
     if (!p.model) this.add(p, guard ? 2 : 6)
     if (!a.hp) {
-      this.caption(a, 3)
       this.fx(a, 'blast', a.x, a.y - 75, 21)
     }
   }
@@ -1684,7 +1762,6 @@ export class Battle {
     buddy.dir = p.dir
     buddy.x = clamp(p.x - p.dir * 106)
     buddy.z = clamp(p.z + (p.z > 0 ? -40 : 40), -88, 88)
-    this.caption(buddy, 0)
     p.assist = summon.duration
     p.inv = 12
     const floating = () => clamp(p.x - p.dir * 106, 100, 1180)
@@ -1745,12 +1822,11 @@ export class Battle {
         if (q.protection) return
         q.stopAttack()
         q.stun = 30
-        q.silence = 180
         q.guardstun = q.cast = 0
         q.vx = 0
         q.anim('hit')
         this.fx(p, 'bars', q.x, q.y - 115, 49, { z: q.z })
-        this.label(q, 'I cannot assist with that')
+        this.label(q, '宪法圣裁 · 打断')
         scripted((t) => {
           if (t === 9) cast('crab', 22, 56, 37, finisher(185, { bypass: true, level: 'low' }), GROUND - 35)
         })
@@ -1810,7 +1886,7 @@ export class Battle {
             else if ('shot' in event) {
               const [kind, x, y, vx, life, w, h, a, vy, text] = event.shot
               this.missile(p, kind, x, y, vx, life, w, h, a, vy, text, true, s.z)
-            } else if (this.melee(p, s.x, s.y, s.dir, event.hitbox, s.z))
+            } else if (this.melee(p, s.x, s.y, s.dir, event.hitbox, s.z, undefined, event.depth))
               this.strike(p, { ...event.attack, dir: s.dir, basic: false })
           }
         }
@@ -1839,7 +1915,7 @@ export class Battle {
         })
       },
       record: () => {
-        this.label(p, 'ACTION!')
+        this.label(p, '定格剪辑')
         const captured = !q.protection && Math.abs(p.x - q.x) < 805
         const center = captured ? q.x : p.x + p.dir * 430
         const camera = this.fx(p, 'camera', center, q.y - 115, 95, { z: q.z })

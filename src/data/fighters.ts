@@ -63,51 +63,11 @@ const techniques = {
   decode: { spacing: 5 },
 }
 type Technique = keyof typeof techniques
-// Original banter for the move list and in-match speech bubbles.
-const quips: Record<Technique, string> = {
-  funding: '先定个七万亿的小目标',
-  uppercut: '董事会已被移出群聊',
-  agree: '你这问题问得太好了！',
-  research: '已查阅 404 个来源',
-  constitution: '这拳不符合宪法',
-  beam: '前文提到你会输',
-  rewind: '谁让你重构整个项目的？',
-  compact: '好的，我把需求忘了',
-  go: '胜率只剩 0.01%',
-  fold: '你这结构不太稳定',
-  banana: '只换背景，脸别动！',
-  veo: '首尾帧一致，中间随缘',
-  blink: '价格已经打下来了',
-  moe: '只激活一只拳头',
-  busy: '请稍后再试',
-  reason: '等等，让我再想想…',
-  rhythm: '月之暗面，安可！',
-  scroll: '两百万字，重点在最后',
-  needle: '第十万行，抓到你了',
-  slides: '老板，初稿已出！',
-  chain: '我们之间有条边',
-  shoulder: '这就是算力底座',
-  delivery: '帮我点杯冰美式',
-  cursor: '我只让你点一下！',
-  shadows: 'A 面还是 B 面？',
-  sonic: '猜猜哪句是我说的',
-  laugh: '读得再有感情一点',
-  longtake: '预算只够拍一条',
-  react: '想一下，动一下',
-  tree: '小孩子才做选择',
-  mesh: '一句话，给我建个模',
-  packet: '恭喜！你领到了暴击',
-  reward: '奖励函数写对了！',
-  car: '最后再公布价格',
-  vacuum: '在呢！谁要被扫地出门？',
-  decode: '下一拳，不服跑个分！',
-}
 export type Special = Move & {
   name: string
   desc: string
   cost: number
   technique: Technique
-  meme: string
   inv?: number
   armor?: number
   retreat?: number
@@ -125,7 +85,6 @@ type Profile = {
   org: string
   role: string
   color: string
-  quote: string
   hp: number
   speed: number
   gain: number
@@ -154,7 +113,7 @@ function move(
 }
 
 function special(technique: Technique, name: string, desc: string, attack: Move, cost = 25): Special {
-  return { technique, name, desc, cost, meme: quips[technique], ...attack, ...techniques[technique] }
+  return { technique, name, desc, cost, ...attack, ...techniques[technique] }
 }
 
 function basic(
@@ -195,7 +154,6 @@ const profiles: Profile[] = [
     power: 0,
     defense: 0,
     tenacity: 0,
-    quote: '下一轮融资，就从这记升龙开始！',
     hurtbox: { width: 94, height: 223 },
     basics: {
       ...normals(0, 0, 0),
@@ -216,7 +174,7 @@ const profiles: Profile[] = [
       ),
       special(
         'agree',
-        '4o 你说得对！',
+        '4o 附和回声',
         '附和弹标记 3 秒，下一击追加半伤回声。',
         move('cast', [7, 3, 13], 64, [1200, 155, 69], [15, 3, 0]),
         20,
@@ -244,7 +202,6 @@ const profiles: Profile[] = [
     power: 2,
     defense: 12,
     tenacity: 6,
-    quote: '护栏运行正常。刚才那拳合规。',
     hurtbox: { width: 99, height: 226 },
     basics: {
       ...normals(1, 4, 4),
@@ -293,7 +250,6 @@ const profiles: Profile[] = [
     power: 4,
     defense: 5,
     tenacity: 8,
-    quote: '这一手，从开局就算到了。',
     hurtbox: { width: 95, height: 220 },
     basics: {
       ...normals(0, 2, 1),
@@ -342,7 +298,6 @@ const profiles: Profile[] = [
     power: 12,
     defense: 2,
     tenacity: 3,
-    quote: '这场胜利的成本，还能再降。',
     hurtbox: { width: 95, height: 222 },
     basics: {
       ...normals(0, 1, 0),
@@ -392,7 +347,6 @@ const profiles: Profile[] = [
     power: 6,
     defense: 1,
     tenacity: 9,
-    quote: '听见鼓点了吗？下一段是返场！',
     hurtbox: { width: 91, height: 225 },
     basics: {
       ...normals(-1, -2, -3),
@@ -441,7 +395,6 @@ const profiles: Profile[] = [
     power: 1,
     defense: 8,
     tenacity: 12,
-    quote: '刚才在看论文。谁赢了？',
     hurtbox: { width: 99, height: 223 },
     basics: {
       ...normals(1, 5, 5),
@@ -490,7 +443,6 @@ const profiles: Profile[] = [
     power: 5,
     defense: 6,
     tenacity: 5,
-    quote: '这段不用剪，直接上头条！',
     hurtbox: { width: 98, height: 219 },
     basics: {
       ...normals(0, 1, 1),
@@ -505,14 +457,14 @@ const profiles: Profile[] = [
       ),
       special(
         'sonic',
-        '语音克隆震荡波',
+        '音色克隆震荡波',
         '推出粉橙环形声波，击退对手打乱节奏。',
         move('cast', [8, 5, 17], 110, [87, 172, 36], [20, 15, 5]),
       ),
       special(
         'laugh',
-        '情绪朗读·笑场',
-        '笑声命中后，对手 2 秒内出招慢 25%。',
+        '情绪渲染·笑场',
+        '表情弹命中后，对手 2 秒内出招慢 25%。',
         move('cast', [8, 3, 15], 76, [1180, 161, 56], [15, 5, 0]),
         20,
       ),
@@ -539,7 +491,6 @@ const profiles: Profile[] = [
     power: 7,
     defense: 3,
     tenacity: 7,
-    quote: '想好了，再动手。刚好快你一步。',
     hurtbox: { width: 92, height: 224 },
     basics: {
       ...normals(0, 0, -1),
@@ -588,7 +539,6 @@ const profiles: Profile[] = [
     power: 0,
     defense: 0,
     tenacity: 10,
-    quote: '奖励到账，再快 10%！',
     hurtbox: { width: 88, height: 219 },
     basics: {
       ...normals(-1, -5, -4),

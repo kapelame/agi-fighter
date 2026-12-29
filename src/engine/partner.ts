@@ -1,5 +1,6 @@
 import type { Player } from './battle.ts'
 import type { Normal } from '../data/fighters.ts'
+import { partnerSkillStep, type PartnerHooks } from './partner-skills.ts'
 
 type Style = {
   speed: number
@@ -43,12 +44,19 @@ function limit(n: number, lo: number, hi: number) {
 
 // The owner is a human or AI fighter. The companion has its own Player state
 // so rewind, hitstop and a late packet all use the same simulation clock.
-export function partnerStep(a: Player, owner: Player, enemy: Player, tick: number): void {
+export function partnerStep(
+  a: Player,
+  owner: Player,
+  enemy: Player,
+  tick: number,
+  hooks: PartnerHooks,
+): void {
   const style = styles[a.id]
   const age = ++a.partnerAge
   a.frame++
   a.guard = a.crouch = false
   if (a.partnerWait) a.partnerWait--
+  if (a.cooldowns[0]) a.cooldowns[0]--
   if (age <= 18) {
     a.guard = true
     a.anim('guard')
@@ -71,6 +79,8 @@ export function partnerStep(a: Player, owner: Player, enemy: Player, tick: numbe
     }
     a.stopAttack()
   }
+
+  if (partnerSkillStep(a, owner, enemy, hooks)) return
 
   const target = targetOf(a, owner, enemy, style)
   const dx = target.x - a.x,
@@ -137,7 +147,8 @@ export function partnerStep(a: Player, owner: Player, enemy: Player, tick: numbe
   if (pinned) {
     // Use the front of the lane when possible. At the edge of the stage
     // the only space for a third fighter may be between the other two.
-    spacing = offset >= 116 ? limit(offset / 2, 60, style.gap) : Math.min(normal.hitbox.reach + 24, offset + 94)
+    spacing =
+      offset >= 116 ? limit(offset / 2, 60, style.gap) : Math.min(normal.hitbox.reach + 24, offset + 94)
     if (a.partnerWait > 12) spacing = offset + 96
   }
   const goal = limit(target.x + side * spacing, 62, 1218)

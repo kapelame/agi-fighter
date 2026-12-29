@@ -26,7 +26,7 @@ test('Team seats steer individual fighters and see the correct personal abilitie
   assert.deepEqual(b.roster.map((p) => p.move), ['lp', 'hp', 'lk', 'hk'])
 })
 
-test('A human teammate can summon independently with text cues and game effects', () => {
+test('A human teammate can summon independently with sound effects only', () => {
   const { b, step, cues } = room()
   const redMate = b.roster[3]
   redMate.meter = 100
@@ -35,10 +35,8 @@ test('A human teammate can summon independently with text cues and game effects'
   for (let i = 0; i < 72; i++) step()
   assert.equal(redMate.ally?.id, redMate.id)
   assert(b.roster.slice(0, 3).every((p) => !p.ally))
-  assert(cues.includes('summon'))
-  assert(cues.includes('caption:3:2:1'))
-  assert(cues.includes('caption:12:0:1'))
-  assert(!cues.some((cue) => cue.startsWith('voice:')))
+  assert.equal(cues.filter((cue) => cue === 'summon').length, 1)
+  assert(!cues.some((cue) => /^(voice|caption):/.test(cue)))
 })
 
 test('All four human seats can be eliminated without taking over a living human teammate', () => {

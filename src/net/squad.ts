@@ -1,5 +1,6 @@
 import type { Battle } from '../engine/battle'
 import { SquadMesh } from './squad-mesh'
+import { rulesVersion } from './rules'
 import { SquadSync } from './squad-sync'
 import { SquadUI } from './squad-ui'
 
@@ -16,7 +17,7 @@ type Reply = {
   seats: ({ id: string; seq: number; data: string } | null)[]
 }
 type Packet = {
-  v: 9
+  v: typeof rulesVersion
   game: number
   pick: number
   ready: boolean
@@ -36,7 +37,7 @@ function read(data: string): Packet | undefined {
   try {
     const p = JSON.parse(data)
     if (
-      p?.v === 9 && valid(p.game, 1e7) && valid(p.pick, 8) && valid(p.stage, 2) &&
+      p?.v === rulesVersion && valid(p.game, 1e7) && valid(p.pick, 8) && valid(p.stage, 2) &&
       typeof p.ready === 'boolean' && roster(p.cpu) && (!p.lineup || roster(p.lineup)) &&
       typeof p.input === 'string' && p.input.length <= 2048 && valid(p.vote, 2)
     ) return p
@@ -108,7 +109,7 @@ class Session {
     this.target = id.side
     this.ids[id.side] = 'self'
     const cpu = [0, 1, 3, 8]
-    this.me = { v: 9, game: 1, pick: cpu[id.side], ready: false, stage: 0, cpu, input: '', vote: 0 }
+    this.me = { v: rulesVersion, game: 1, pick: cpu[id.side], ready: false, stage: 0, cpu, input: '', vote: 0 }
     this.mesh = new SquadMesh(id.side, (seat, raw) => {
       if (!this.sync || this.closed || this.running !== this.me.game) return
       try {

@@ -1,5 +1,6 @@
 import { icon, skills, badge } from './fight-hud'
 import type { Battle, Player } from '../engine/battle'
+import { directionMoves, directionKeys, readDirection } from '../engine/directions'
 import { padIcon } from './pad-icons'
 import { skillCooldowns } from '../engine/battle'
 import { activePair } from './active-pair'
@@ -115,6 +116,18 @@ function status(btn: HTMLButtonElement, name: string, amount: number, text: stri
 }
 const hotkeys = ['KeyU', 'KeyI', 'KeyY', 'KeyL']
 function specials(p: Player) {
+  const axis = p.grounded && readDirection(p.held, p.dir)
+  directionKeys.forEach((key, i) => {
+    const [code, normal] = layout[i]
+    const btn = arenaKeys.get(code)!
+    const label = axis ? directionMoves[axis][key].name : normal
+    if (btn.title !== label) {
+      btn.title = label
+      btn.setAttribute('aria-label', label)
+      btn.classList.toggle('directional', !!axis)
+      setText(btn.querySelector('span')!, label)
+    }
+  })
   p.data.specials.forEach((move, i) => {
     const button = arenaKeys.get(hotkeys[i])!
     const [name, shape] = skills[move.technique]
@@ -128,20 +141,20 @@ function specials(p: Player) {
       button,
       name,
       cd ? 1 - cd / skillCooldowns[i] : 1,
-      cd ? (Math.ceil(cd / 6) / 10).toFixed(1) : p.silence ? '封' : '',
-      p.meter < move.cost || !!cd || !!p.silence,
+      p.banned || p.silence ? '封' : cd ? (Math.ceil(cd / 6) / 10).toFixed(1) : '',
+      p.meter < move.cost || !!cd || !!p.silence || p.banned,
     )
   })
   const summon = arenaKeys.get('KeyO')!
   face(summon, 'model' + p.id, () => badge(p.id))
   const ally = p.ally
-  const ready = !ally && p.meter >= 100 && !p.silence && !p.assist
+  const ready = !ally && p.meter >= 100 && !p.silence && !p.banned && !p.assist
   summon.classList.toggle('ready', ready)
   status(
     summon,
     ally ? '协战中' : ready ? '召唤' : Math.floor(p.meter) + '%',
     ally ? ally.hp / ally.maxHp : p.meter / 100,
-    '',
+    !ally && (p.banned || p.silence) ? '封' : '',
     !!ally || !ready,
   )
 }
