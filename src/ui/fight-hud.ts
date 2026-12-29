@@ -3,7 +3,7 @@ import { drawFace } from '../art/fighters'
 import { drawSummonFace } from '../art/summons'
 import { summons } from '../data/summons'
 import type { Special } from '../data/fighters'
-import { skillCooldowns, type Battle, type Player } from '../engine/battle'
+import { controlLimit, immunityDuration, skillCooldowns, type Battle, type Player } from '../engine/battle'
 import { activeMode, comboLabel, defaults, labelFor } from '../engine/bindings'
 import { activePair } from './active-pair'
 import { chargeLabel } from './charge'
@@ -533,6 +533,20 @@ function pilotLabel(p: Player) {
   return p.pilot === undefined ? 'CPU' : p.pilot + 1 + 'P'
 }
 
+// Keep this on the portrait, clear of the team's HP and energy meters.
+// Orange fills toward a break, then gold drains during control immunity.
+function controlBar(p: Player, x: number, y: number, width: number) {
+  if (p.hp <= 0 || (!p.pressureAge && !p.controlGuard)) return
+  const immune = p.controlGuard > 0
+  const fraction = immune ? p.controlGuard / immunityDuration : p.pressureAge / controlLimit
+  const fill = Math.max(1, Math.round(width * Math.min(1, fraction)))
+  const left = p.index ? x + width - fill : x
+  rect(x - 2, y - 2, width + 4, 10, ink)
+  rect(x, y, width, 6, '#453452')
+  rect(left, y, fill, 6, immune ? '#ffbf21' : '#ff6342')
+  rect(left, y, fill, 2, immune ? '#fffbb4' : '#ffbb90')
+}
+
 function teamLife(b: Battle, p: Player, lane: number, row: number, seat?: number) {
   const right = !!lane
   const x = (offset: number) => (right ? 1280 - offset : offset)
@@ -590,6 +604,7 @@ function teamLife(b: Battle, p: Player, lane: number, row: number, seat?: number
   if (dead) c.globalAlpha = 0.24
   drawFace(c, p.id, face + 2, y + 1, 56, right ? -1 : 1)
   c.restore()
+  if (b.state === 'fight') controlBar(p, face + 5, y + 48, 50)
   if (dead) en('OUT', face + 30, y + 31, 14, white, 'center', 49, 2)
   en(dead ? 'KO' : pilotLabel(p), x(108), y + 14, 12, ink, 'center', 41)
   txt(p.data.short, x(148), y + 15, 21, dead ? '#9a9cb4' : white, forward, 86, false, 1)
@@ -721,6 +736,7 @@ export function hud(b: Battle, t: number, stage: number, seat?: number) {
       const pilot = seat !== undefined ? i === seat : !i || b.mode === 'vs'
       const live = b.state === 'fight' || b.state === 'intro'
       if (p.ally) allyGauge(p.ally)
+      if (b.state === 'fight') controlBar(p, portrait + (i ? 30 : 5), 95, 55)
       const hasStatus = status(b, p, p.canEscape && pilot && b.state === 'fight', !!p.ally)
       energy(p, t, b.mode === 'vs' && seat === undefined && i === 1, live, pilot)
       const top = p.ally && hasStatus ? 158 : 132

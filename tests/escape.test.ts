@@ -153,3 +153,65 @@ test('A jab into the charged chain leaves room to counter or sidestep on either 
     }
   }
 })
+
+test('42 controlled ticks trigger once across short gaps, excluding hitstop, and roll back exactly', () => {
+  const { b, q, step, frames } = setup()
+  q.stun = 20
+  frames(20)
+  assert.equal(q.pressureAge, 20)
+  frames(9)
+  assert.deepEqual([q.pressureAge, q.freeTicks], [20, 9])
+  q.guardstun = 21
+  frames(21)
+  q.root = 48
+  q.throwAge = 10
+  q.slow = 65
+  q.jam = q.fracture = 80
+  b.hitstop = 7
+  frames(7)
+  assert.deepEqual([q.pressureAge, q.controlGuard], [41, 0])
+  const restore = b.checkpoint()
+  for (let pass = 0; pass < 2; pass++) {
+    if (pass) restore()
+    step()
+    assert.deepEqual([q.escapes, q.locked, q.slow, q.pressureAge, q.controlGuard], [1, false, 0, 0, 90])
+    assert.ok(q.jam && q.fracture && q.statuses.includes('免控'))
+    assert.equal(b.effects.filter((e) => e.text?.includes('解控')).length, 1)
+    b.hitstop = 6
+    frames(6)
+    assert.equal(q.controlGuard, 90)
+    frames(89)
+    assert.equal(q.controlGuard, 1)
+    step()
+    assert.equal(q.controlGuard, 0)
+    assert.equal(q.escapes, 1)
+  }
+})
+
+test('A genuine free window resets the count and non-control debuffs do not charge it', () => {
+  const { q, frames } = setup()
+  q.root = 41
+  frames(41)
+  assert.equal(q.pressureAge, 41)
+  q.silence = q.slow = q.fracture = q.jam = 100
+  frames(10)
+  assert.equal(q.pressureAge, 0)
+  frames(50)
+  q.stun = 5
+  frames(5)
+  assert.deepEqual([q.pressureAge, q.controlGuard, q.escapes], [5, 0, 0])
+})
+
+test('A multi-hit summon can deal its remaining damage without extending the hold', () => {
+  const { p, q, b, step } = setup()
+  p.meter = 100
+  step('summon')
+  while (b.state === 'cutin') step()
+  p.ally!.cooldowns[0] = 250
+  for (let i = 0; i < 120 && !q.controlGuard; i++) step()
+  assert.deepEqual([q.controlGuard, q.locked, q.inv], [90, false, 0])
+  const hp = q.hp
+  for (let i = 0; i < 30 && q.hp === hp; i++) step()
+  assert.ok(q.hp < hp)
+  assert.ok(!q.locked && q.controlGuard > 0)
+})

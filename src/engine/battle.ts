@@ -109,6 +109,10 @@ export type Effect = {
   // Optional per-effect script, called only on simulation ticks.
   update?: (effect: Effect, p: Player, target: Player) => void
 }
+// Count actual loss of control on the combat clock, regardless of the
+// attacker's identity. Hitstop, cinematics and actionable gaps add no time.
+export const controlLimit = 42
+export const immunityDuration = 90
 export const skillCooldowns = [90, 120, 150, 240]
 // Claude can silence both enemies and inherits 12% defense. Make punching out the field viable.
 export const partnerHP = [540, 420, 360, 580, 400, 600, 530, 590, 420]
@@ -799,13 +803,20 @@ export class Battle {
     const back = p.x < attacker.x ? 'left' : 'right'
     const jump = p.held.has('up') || p.buffer.some((b) => b.key === 'up' && b.until >= this.clock)
     const manual = p.canEscape && (jump || p.held.has(back) || p.retreatUntil >= this.clock)
-    // A fixed multi-hit move counts as one action. An unopposed assist can
-    // finish its scripted beats, but layering attacks removes that allowance.
-    const solo = p.pressureMoves <= 1
-    const recording = solo && attacker.id === 6 && attacker.assist > 0
-    const scripted = solo && (attacker.assist > 0 || p.pressureHits >= 4)
-    const limit = recording ? 96 : scripted ? 58 : solo && p.root ? 48 : 42
-    if (!manual && p.consecutiveJabs < 3 && p.pressureMoves < 4 && p.pressureAge < limit) return
+    // A scripted attack is still one move, but it cannot override the time
+    // limit. Repeated jabs and chained moves may trip the safeguard earlier.
+    const repeat = p.consecutiveJabs >= 3 || p.pressureMoves >= 4
+    const automatic = p.pressureAge >= controlLimit || repeat
+    if (!manual && !automatic) return
+    // Preserve the short escape window for manual breaks and stacked attacks.
+    // A single sustained skill loses control but can still hit its original area.
+    const breakCombo = manual || repeat || p.pressureMoves > 1
+    if (automatic) {
+      p.slow = 0
+      // Unlike the short escape invulnerability, this stays on when the
+      // player attacks. advance() consumes the first tick immediately.
+      p.controlGuard = Math.max(p.controlGuard, immunityDuration + 1)
+    }
     p.clearPressure()
     p.escapes++
     p.stun = p.guardstun = p.root = p.throwAge = p.flash = p.cast = 0
@@ -814,22 +825,25 @@ export class Battle {
     // No stored attack or stale double-tap should spend the escape window.
     p.buffer.length = 0
     if (jump && p.grounded) p.buffer.push({ key: 'up', until: this.clock + 1 })
-    p.protection = 25 // decremented once below, then 24 playable ticks
-    p.inv = Math.max(p.inv, p.protection)
+    p.vx = 0
     p.vy = p.grounded ? 0 : Math.max(0, p.vy)
     p.airDir = 0
     p.dir = p.x < attacker.x ? 1 : -1
-    p.vx = -p.dir * 5
-    attacker.combo = attacker.comboClock = 0
-    attacker.connected = false
-    if (Math.abs(attacker.x - p.x) < 265 && Math.abs(attacker.z - p.z) < 55) {
-      // The attacker takes the larger share of pushback near a wall.
-      const room = p.dir === 1 ? p.x - 62 : 1218 - p.x
-      attacker.vx = p.dir * (room < 55 ? 21 : 15)
+    if (breakCombo) {
+      p.protection = 25 // decremented once below, then 24 playable ticks
+      p.inv = Math.max(p.inv, p.protection)
+      p.vx = -p.dir * 5
+      attacker.combo = attacker.comboClock = 0
+      attacker.connected = false
+      if (!attacker.controlGuard && Math.abs(attacker.x - p.x) < 265 && Math.abs(attacker.z - p.z) < 55) {
+        // The attacker takes the larger share of pushback near a wall.
+        const room = p.dir === 1 ? p.x - 62 : 1218 - p.x
+        attacker.vx = p.dir * (room < 55 ? 21 : 15)
+      }
     }
-    this.fx(p, 'perfect', p.x, p.y - 111, 19)
+    this.fx(p, automatic ? 'breakout' : 'perfect', p.x, p.y - 111, 19)
     this.fx(p, 'dust', p.x, p.y, 12)
-    this.label(p, manual ? '脱身！' : '连段保护')
+    this.label(p, automatic ? '解控！免控 ' + immunityDuration / 60 + 's' : '脱身！')
     this.sound('perfect')
   }
   private advance(p: Player) {
@@ -1980,7 +1994,7 @@ export class Battle {
           const foe = occupant()
           if (!foe || foe.inv || foe.protection || foe.throwAge || !foe.grounded) return
           this.fx(p, 'bars', aimX, GROUND - 115, 34, { z: aimZ })
-          if (this.strike(p, quick(25, { push: 0, stun: 18, dir: facing }), foe))
+          if (this.strike(p, quick(25, { push: 0, stun: 18, dir: facing }), foe) && !foe.controlGuard)
             this.label(foe, '宪法圣裁 · 打断')
           // The low follow-up can break a guard, but only travels across
           // the original lane and never turns around to chase a sidestep.

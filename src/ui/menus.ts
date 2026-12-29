@@ -55,20 +55,22 @@ export function help(hover: string, seat?: number) {
     if (single) txt('单按', 703, y, 18, yellow)
     txt(skillTypes[i], 770, y, 23, tint)
   }
-  star(222, 502, 4, ice)
+  star(222, 493, 4, ice)
   txt(touch ? '点彩色图标直接出招，长按稀疏拳蓄力。算力满后点金色头像召唤。'
     : arcade ? '必杀一　' + motionExample() + '。松开快跑键，中间同时按住两个方向。'
     : '方向加拳脚可打出 16 种组合。连挨两击，按住后退或跳跃脱身。',
-    244, 502, 22, white, 'left', 813)
+    244, 493, 22, white, 'left', 813)
   if (touch) {
-    star(222, 542, 4, ice)
-    txt('推着摇杆点拳脚可出方向招。连挨两击，按住后退或跳跃脱身。', 244, 542, 22, white, 'left', 813)
+    star(222, 524, 4, ice)
+    txt('推着摇杆点拳脚可出方向招。连挨两击，按住后退或跳跃脱身。', 244, 524, 22, white, 'left', 813)
   } else {
     const note = arcade ? '换边后左右对调，实战提示会跟着变。' : labelFor('up') + ' 只用于跳跃。'
-    txt('满槽后单按 ' + labelFor('summon') + ' 召唤伙伴。' + note, 244, 542, 22, yellow, 'left', 813)
-    star(222, 542, 4, yellow)
+    txt('满槽后单按 ' + labelFor('summon') + ' 召唤伙伴。' + note, 244, 524, 22, yellow, 'left', 813)
+    star(222, 524, 4, yellow)
   }
-  rect(209, 573, 858, 2, '#394978')
+  star(222, 555, 4, '#ff976d')
+  txt('受控 0.7 秒自动脱身，免控 1.5 秒。反击时仍然免控。', 244, 555, 22, '#ffdc89', 'left', 813)
+  rect(209, 577, 858, 2, '#394978')
   if (touch) {
     txt('点「出招表」查看招式和冷却时间。', 218, 622, 23, ice)
     txt(seat !== undefined ? '联机对局不会暂停' : '训练场可以点招式试用', 1061, 622, 21, yellow, 'right')

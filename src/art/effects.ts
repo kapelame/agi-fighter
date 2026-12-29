@@ -1055,6 +1055,19 @@ function impact(c: Ctx, e: Effect) {
       }
       break
     }
+    case 'breakout': {
+      // Keep the centre clear so the first counter-attack is visible.
+      const wave = 1 - (1 - p) ** 3
+      const rx = 55 + 52 * wave, ry = 86 + 52 * wave
+      for (let i = 0; i < 8; i++) {
+        const angle = i * PI / 4 + p * 0.3
+        const span = 0.33 - p * 0.24
+        ring(c, 0, 0, rx, ry, '#fd8528', 7, angle - span, angle + span)
+        ring(c, 0, 0, rx, ry, GOLD, 4, angle - span, angle + span)
+        glint(c, cos(angle) * rx, sin(angle) * ry, (i % 2 ? 10 : 18) * (1 - p), WHITE)
+      }
+      break
+    }
     case 'perfect':
     case 'block': {
       const perfect = e.kind === 'perfect'
@@ -1268,7 +1281,7 @@ const backLayer = new Set([
   'longtake',
   'decode',
 ])
-const impacts = new Set(['hit', 'heavy', 'block', 'perfect', 'dust', 'blast'])
+const impacts = new Set(['hit', 'heavy', 'block', 'perfect', 'breakout', 'dust', 'blast'])
 let surface: Ctx | undefined
 
 function projectileFootprint(c: Ctx, e: Effect, b: Battle) {

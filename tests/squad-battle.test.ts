@@ -79,3 +79,43 @@ test('Any human seat can inherit the CPU after KO, rewind, and regain its own fi
     }
   }
 })
+
+test('Corner pressure from two attackers breaks at 42 ticks and a counter keeps control immunity', () => {
+  const b = new Battle([0, 1], 'vs', 1, () => {}, [8, 3], 'rival', [true, true, true, true])
+  b.state = 'fight'
+  const [sam, defender, luo, teammate] = b.roster
+  for (const [i, p] of b.roster.entries()) {
+    p.x = [1098, 1218, 1098, 220][i]
+    p.z = [-24, 0, 24, -76][i]
+  }
+  // Input frames include hitstop. Alternate heavy punches, counter with a jab,
+  // then time the SU7 and funding shot to land on the same frame.
+  let frame = 0
+  function through(last: number) {
+    for (; frame <= last; frame++) {
+      const keys = [
+        frame === 0 ? 'hp' : frame === 93 ? 'a' : '',
+        frame === 66 ? 'lp' : '',
+        frame === 30 ? 'hp' : frame === 89 ? 'b' : '',
+        '',
+      ]
+      b.step(keys.map((key) => new Set(key ? [key] : [])))
+    }
+  }
+  through(9)
+  assert.equal(defender.lastAttacker, sam.pilot)
+  through(64)
+  assert.equal(defender.lastAttacker, luo.pilot)
+  assert.deepEqual([defender.pressureAge, defender.controlGuard], [41, 0])
+  through(65)
+  assert.deepEqual([defender.locked, defender.controlGuard, defender.inv, teammate.controlGuard], [false, 90, 24, 0])
+  through(66)
+  assert.deepEqual([defender.move, defender.inv, defender.controlGuard], ['lp', 0, 89])
+  through(71)
+  assert.ok(sam.hp < sam.maxHp)
+  through(103)
+  const hp = defender.hp
+  through(104)
+  assert.equal(hp - defender.hp, luo.data.specials[1].damage + sam.data.specials[0].damage)
+  assert.deepEqual([defender.locked, defender.controlGuard, defender.escapes], [false, 55, 1])
+})

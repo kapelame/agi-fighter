@@ -286,8 +286,9 @@ function guide() {
   rect(42, 878, 636, 3, '#697ac8')
   label(arcade ? '必杀一　' + motionExample() : '方向加拳脚可打出 16 种组合。', 360, 948, 32, gold)
   label(arcade ? '中间同时按住两个方向，换边后左右对调。' : '连挨两击，按住后退或跳跃脱身。', 360, 1012, 32, white)
-  label(labelFor('moves') + ' 出招表     ' + labelFor('help') + ' 开关说明', 360, 1088, 32, cyan)
-  label(labelFor('mute') + ' 音效     ' + labelFor('full') + ' 全屏', 360, 1156, 32, white)
+  label('受控 0.7 秒自动脱身，免控 1.5 秒。', 360, 1071, 29, gold)
+  label(labelFor('moves') + ' 出招表     ' + labelFor('help') + ' 开关说明', 360, 1130, 32, cyan)
+  label(labelFor('mute') + ' 音效     ' + labelFor('full') + ' 全屏', 360, 1185, 32, white)
   label('右上角「键位设置」可调整按键。', 360, 1238, 29, '#ced6ff')
 }
 export function drawTall(tick: number, cursor: number) {
