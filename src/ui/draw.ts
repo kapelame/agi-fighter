@@ -1,4 +1,5 @@
-import { skillLabels } from '../engine/bindings'
+import { skillLabels, actionLabels, labelFor } from '../engine/bindings'
+import type { CommandDirection } from '../engine/directions'
 
 // Match the actual touch controls, including a phone rotated into landscape.
 export const touchLayout = matchMedia('(pointer:coarse),(max-width:740px)')
@@ -7,6 +8,12 @@ export const skillTypes = ['专属必杀一', '专属必杀二', '模型技能�
 export { actionLabels as actionKeys } from '../engine/bindings'
 const padSkills = ['技+轻拳', '技+重拳', '技+轻脚', '技+重脚', '技+召唤']
 export const skillHint = (i: number) => (touchLayout.matches ? padSkills : skillLabels)[i]
+export function directionHint(direction: CommandDirection, key: number, faceRight: boolean) {
+  const axis = direction === 'forward' || direction === 'back'
+    ? (direction === 'forward') === faceRight ? 'right' : 'left'
+    : direction
+  return labelFor(axis) + '+' + actionLabels[key]
+}
 
 // All user interface coordinates are in 1280 × 720 game space.
 export const canvas = document.querySelector('canvas')!
@@ -157,12 +164,22 @@ export function star(x: number, y: number, size: number, col: string) {
 export function arrow(x: number, y: number, dir = 1, n = 5, col = yellow) {
   for (let k = 0; k < n; k++) rect(x + dir * k * 4, y - (n - k) * 4 + 2, 4, (n - k) * 8 - 4, col)
 }
+// Keycaps also take punctuation, arrows and mixed labels like Shift+空格.
+// The condensed font keeps long names legible in a fixed-width HUD slot.
+export function keyFace(s: string, x: number, y: number, w: number, color: string, size = 12) {
+  if (/^[a-zA-Z0-9+]+$/.test(s) && s.length * size <= w + 2)
+    en(s, x, y, size, color, 'center', w)
+  else txt(s, x, y - 1, size + 8, color, 'center', w)
+}
+export function keySpan(label: string, min = 36, max = 90) {
+  const ideal = /^[a-zA-Z0-9+]+$/.test(label) ? label.length * 12 : label.replace(/[^ -~]/g, 'xx').length * 10
+  return Math.min(max, Math.max(min, ideal + 12))
+}
 export function key(s: string, x: number, y: number, w: number, color = '#d5e2ff') {
   box(x, y - 13, w, 27, '#7080ac', 3)
   box(x, y - 13, w, 24, color, 3)
   box(x + 2, y - 11, w - 4, 20, '#131739', 2)
-  if (/^[a-zA-Z0-9+]+$/.test(s)) en(s, x + w / 2, y, 12, color, 'center', w - 6)
-  else txt(s, x + w / 2, y - 1, 20, color, 'center', w - 5)
+  keyFace(s, x + w / 2, y, w - 6, color)
 }
 export function lines(x: number, y: number, w: number, h: number, color: string) {
   c.save()

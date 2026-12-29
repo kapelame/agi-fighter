@@ -10,69 +10,159 @@ function tap(c: Controls, key: string) {
   c.set(key, false)
 }
 
-test('Five F shortcuts, the compact pad and alternate keys send identical network actions', () => {
-  const c = new Controls()
-  assert.deepEqual(skillLabels, ['F+J', 'F+K', 'F+N', 'F+M', 'F+L'])
-  for (const [i, action] of ['a', 'b', 'c', 'd', 'summon'].entries()) {
-    const code = 'Key' + 'JKNML'[i]
-    const digit = '45396'[i]
-    c.set('KeyF', true)
-    assert.equal(c.shortcut(code), i)
-    assert.equal(c.shortcut('Digit' + digit), i)
-    assert.equal(c.skillMode, true)
-    tap(c, code)
-    c.set('KeyF', false)
-    assert.equal(c.shortcut(code), -1)
-    const shortcut = c.frame()[0]
-    assert.deepEqual(shortcut, new Set([action]))
-    assert.deepEqual(decode(mask(shortcut)), shortcut)
-    assert.equal(c.frame()[0].size, 0)
+function frame(c: Controls) {
+  const [primary, alternate] = c.frame()
+  return new Set([...primary, ...alternate])
+}
+
+const chords = [
+  ['JK', '12', 'a'],
+  ['UI', '78', 'b'],
+  ['JI', '18', 'c'],
+  ['KU', '27', 'd'],
+]
+
+test('Both orders of all four paired strikes work across the 0–2 frame chord window', () => {
+  assert.deepEqual(skillLabels, ['J+K', 'U+I', 'J+I', 'K+U', 'O'])
+  for (const [letters, digits, skill] of chords) {
+    for (const prefix of ['Key', 'Digit', 'Numpad']) {
+      const pair = prefix === 'Key' ? letters : digits
+      for (const [first, second] of [pair, pair[1] + pair[0]]) {
+        for (const delay of [0, 1, 2]) {
+          const c = new Controls()
+          c.set(prefix + first, true)
+          for (let i = 0; i < delay; i++) assert.equal(frame(c).size, 0)
+          c.set(prefix + second, true)
+          const action = frame(c)
+          assert.deepEqual(action, new Set([skill]), prefix + pair + ' delay=' + delay)
+          assert.deepEqual(decode(mask(action)), action)
+          c.set(prefix + first, false)
+          for (let i = 0; i < 5; i++) assert.equal(frame(c).size, 0)
+          c.set(prefix + second, false)
+          assert.equal(frame(c).size, 0)
+        }
+      }
+    }
+  }
+})
+
+test('Short chords survive keyup before sampling and encode the same input as the touch skill', () => {
+  for (const [i, [letters, , skill]] of chords.entries()) {
+    const c = new Controls()
+    for (const key of letters) c.set('Key' + key, true)
+    for (const key of letters) c.set('Key' + key, false)
+    const action = frame(c)
+    assert.deepEqual(action, new Set([skill]))
+    assert.equal(frame(c).size, 0)
     tap(c, 'Skill' + i)
-    tap(c, 'Numpad' + digit)
-    assert.deepEqual(c.frame(), [shortcut, shortcut])
-    c.clear()
+    assert.deepEqual(frame(c), action)
+    assert.equal(frame(c).size, 0)
   }
 })
 
-test('An unmodified action starts immediately. Pressing or releasing F cannot swap a held action.', () => {
-  const c = new Controls()
-  for (const [i, basic] of ['lp', 'hp', 'lk', 'hk', 'up'].entries()) {
-    const code = 'Key' + 'JKNML'[i]
-    c.set(code, true)
-    assert.deepEqual(c.frame()[0], new Set([basic]))
-    c.set('KeyF', true)
-    c.set(code, true)
-    assert.deepEqual(c.frame()[0], new Set([basic]))
-    c.set(code, false)
-    assert.deepEqual(c.frame()[0], new Set())
-    c.set(code, true)
-    const held = new Set([['a', 'b', 'c', 'd', 'summon'][i]])
-    assert.deepEqual(c.frame()[0], held)
-    c.set('KeyF', false)
-    assert.deepEqual(c.frame()[0], held)
-    c.set(code, false)
-    assert.equal(c.frame()[0].size, 0)
+test('A normal fires on release or on its third held sample, with no single-key skill shortcuts', () => {
+  for (const [i, action] of ['lp', 'hp', 'lk', 'hk'].entries()) {
+    for (const key of ['Key' + 'JKUI'[i], 'Digit' + '1278'[i], 'Numpad' + '1278'[i]]) {
+      for (const delay of [0, 1, 2]) {
+        const c = new Controls()
+        c.set(key, true)
+        for (let n = 0; n < delay; n++) assert.equal(frame(c).size, 0)
+        c.set(key, false)
+        assert.deepEqual(frame(c), new Set([action]))
+        assert.equal(frame(c).size, 0)
+      }
+      const c = new Controls()
+      c.set(key, true)
+      assert.equal(frame(c).size, 0)
+      assert.equal(frame(c).size, 0)
+      assert.deepEqual(frame(c), new Set([action]))
+      c.set(key, false)
+      assert.equal(frame(c).size, 0)
+    }
+  }
+  for (const prefix of ['Digit', 'Numpad']) {
+    for (const digit of '4539') {
+      const c = new Controls()
+      c.set(prefix + digit, true)
+      for (let i = 0; i < 5; i++) assert.equal(frame(c).size, 0)
+      c.set(prefix + digit, false)
+      assert.equal(frame(c).size, 0)
+    }
   }
 })
 
-test('F + K maintains full MoE charge after F is released and does not punch again', () => {
-  const b = new Battle([3, 0], 'vs', 1)
-  b.state = 'fight'
-  const [p, q] = b.players
-  p.x = 568
-  q.x = 712
-  p.meter = 100
-  const c = new Controls()
-  c.set('KeyF', true)
-  c.set('KeyK', true)
-  b.step(c.frame())
-  c.set('KeyF', false)
-  for (let t = 0; t < 112; t++) b.step(c.frame())
-  c.set('KeyK', false)
-  b.step(c.frame())
-  assert.equal(q.maxHp - q.hp, 209)
-  assert.equal(p.sequence, 1)
-  assert.equal(p.held.size, 0)
+test('Jump and summon are immediate and a new press of jump works while holding summon', () => {
+  for (const [jump, summon] of [['KeyL', 'KeyO'], ['Digit0', 'Digit6'], ['Numpad0', 'Numpad6']]) {
+    for (const [key, action] of [[jump, 'up'], [summon, 'summon']]) {
+      const c = new Controls()
+      c.set(key, true)
+      assert.deepEqual(frame(c), new Set([action]))
+      c.set(key, false)
+      assert.equal(frame(c).size, 0)
+    }
+    const c = new Controls()
+    c.set(summon, true)
+    assert.deepEqual(frame(c), new Set(['summon']))
+    c.set(jump, true)
+    assert.ok(frame(c).has('up'))
+  }
+})
+
+test('Summon wins simultaneous presses and never queues a jump, even without enough meter', () => {
+  for (const keys of [['KeyO'], ['KeyO', 'KeyL'], ['KeyL', 'KeyO']]) {
+    for (const meter of [25, 100]) {
+      const c = new Controls()
+      const b = new Battle([0, 1], 'vs', 1)
+      b.state = 'fight'
+      const p = b.players[0]
+      p.meter = meter
+      for (const key of keys) c.set(key, true)
+      const input = frame(c)
+      assert.deepEqual(input, new Set(['summon']))
+      b.step([input, new Set()])
+      assert.equal(b.state, meter === 100 ? 'cutin' : 'fight')
+      for (let i = 0; i < 8; i++) {
+        if (i === 2) c.set('KeyO', false)
+        const next = frame(c)
+        assert.ok(!next.has('up'))
+        b.step([next, new Set()])
+        assert.ok(p.grounded && !p.jumping)
+      }
+      c.set('KeyL', false)
+      assert.equal(frame(c).size, 0)
+      c.set('KeyL', true)
+      assert.deepEqual(frame(c), new Set(['up']))
+    }
+  }
+})
+
+test('MoE needs both keys held. Either release fires once, without a trailing kick', () => {
+  for (const release of ['KeyU', 'KeyI']) {
+    for (const [hold, damage] of [[1, 139], [31, 174], [100, 209]]) {
+      const b = new Battle([3, 0], 'vs', 1)
+      b.state = 'fight'
+      const [p, q] = b.players
+      p.x = 568
+      q.x = 712
+      p.meter = 100
+      const c = new Controls()
+      c.set('KeyU', true)
+      c.set('KeyI', true)
+      for (let t = 0; t < 140; t++) {
+        if (t === hold) c.set(release, false)
+        const input = frame(c)
+        assert.deepEqual(input, new Set(t < hold ? ['b'] : []))
+        b.step([input, new Set()])
+      }
+      assert.equal(q.maxHp - q.hp, damage)
+      assert.equal(p.sequence, 1)
+      const other = release === 'KeyU' ? 'KeyI' : 'KeyU'
+      c.set(other, false)
+      assert.equal(frame(c).size, 0)
+      tap(c, other)
+      assert.deepEqual(frame(c), new Set([other === 'KeyU' ? 'lk' : 'hk']))
+    }
+  }
 })
 
 test('Space guards on the first frame. Switching height never walks or renews perfect guard.', () => {
@@ -107,29 +197,26 @@ test('Space guards on the first frame. Switching height never walks or renews pe
   }
 })
 
-test('Clear and a lost keyup do not leave a modifier, charge or guard stuck', () => {
+test('Clear removes unfinished strikes, held chords and guard even if keyup is lost', () => {
   const c = new Controls()
-  for (const k of ['KeyF', 'KeyK', 'Space', 'KeyS']) c.set(k, true)
-  assert.deepEqual(c.frame()[0], new Set(['b', 'down']))
+  for (const k of ['KeyU', 'KeyI', 'Space', 'KeyS']) c.set(k, true)
+  assert.deepEqual(frame(c), new Set(['b', 'down']))
   c.clear()
-  for (const k of ['KeyK', 'Space', 'KeyS']) c.set(k, false)
-  assert.ok(!c.skillMode)
-  assert.equal(c.frame()[0].size, 0)
+  c.set('KeyJ', true)
+  assert.equal(frame(c).size, 0)
+  c.clear()
+  for (const k of ['KeyJ', 'KeyU', 'KeyI', 'Space', 'KeyS']) c.set(k, false)
+  for (let i = 0; i < 5; i++) assert.equal(frame(c).size, 0)
   tap(c, 'KeyK')
-  assert.deepEqual(c.frame()[0], new Set(['hp']))
+  assert.deepEqual(frame(c), new Set(['hp']))
 })
 
-test('Alternating directional punches and specials in one sample preserves order without extra jumps', () => {
+test('Non-overlapping quick taps preserve order while moving even within a single sample', () => {
   const c = new Controls()
   c.set('KeyD', true)
-  tap(c, 'KeyJ')
-  c.set('KeyF', true)
-  tap(c, 'KeyJ')
-  tap(c, 'KeyL')
-  c.set('KeyF', false)
-  tap(c, 'KeyN')
-  for (const key of ['lp', 'a', 'summon', 'lk']) {
-    assert.deepEqual(c.frame()[0], new Set(['right', key]))
+  for (const key of ['KeyJ', 'KeyK', 'KeyO', 'KeyU', 'KeyI']) tap(c, key)
+  for (const action of ['lp', 'hp', 'summon', 'lk', 'hk']) {
+    assert.deepEqual(frame(c), new Set(['right', action]))
   }
-  assert.deepEqual(c.frame()[0], new Set(['right']))
+  assert.deepEqual(frame(c), new Set(['right']))
 })

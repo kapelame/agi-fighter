@@ -8,6 +8,9 @@ import {
   para,
   box,
   key,
+  keySpan,
+  keyFace,
+  directionHint,
   actionKeys,
   actionNames,
   skillHint,
@@ -30,6 +33,7 @@ import { activePair } from './active-pair'
 import { chargeHint } from './charge'
 import { partnerCharge, partnerSkills } from '../engine/partner-skills'
 import { directions, directionKeys, directionMoves } from '../engine/directions'
+import { labelFor, moveLabels } from '../engine/bindings'
 
 const modelTint = '#cfafff'
 const labels = ['专属必杀', '模型技能', '召唤伙伴']
@@ -88,8 +92,8 @@ function comboList(b: Battle, hover: string, seat?: number) {
     lines(x + w - 70, 111, 63, 50, '#cedfff17')
     rect(x + 5, 104, w - 10, 3, color)
     if (!touchLayout.matches) {
-      panel(x + 61, 116, 49, 40, color, '#131739', 4, 2)
-      en(actionKeys[i], x + 86, 136, 21, color, 'center')
+      panel(x + 40, 116, 77, 40, color, '#131739', 4, 2)
+      keyFace(actionKeys[i], x + 79, 136, 67, color, 16)
     }
     txt(actionNames[i], x + (touchLayout.matches ? 135 : 155), 137, 28, white, 'center', 112, false, 1, 2)
   }
@@ -103,11 +107,15 @@ function comboList(b: Battle, hover: string, seat?: number) {
     box(x, y, w, h, hot ? '#344679' : row % 2 ? '#161e40' : '#1e2b53')
     rect(x, y + 5, 4, h - 10, color)
     box(x + 13, y + 12, 81, 37, color, 4)
-    const chord = touchLayout.matches ? arrows[row] + actionNames[i % 4] : arrows[row] + ' + ' + actionKeys[i % 4]
-    txt(chord, x + 53, y + 30, 24, ink, 'center', 71, false, 1)
+    const chord = touchLayout.matches
+      ? arrows[row] + actionNames[i % 4]
+      : directionHint(action.direction, i % 4, right)
+    txt(chord, x + 53, y + 30, 24, ink, 'center', 74, false, 1)
     txt(action.name, x + 107, y + 31, 25, white, 'left', 136, false, 1, 2)
     if (training) arrow(x + 246, y + 31, 1, 3, color)
-    txt(action.desc, x + 15, y + 75, 21, '#dce6ff', 'left', w - 28)
+    const dx = touchLayout.matches ? 0 : 50
+    if (dx) txt(arrows[row] + directionNames[row], x + 15, y + 75, 20, color)
+    txt(action.desc, x + 15 + dx, y + 75, 21, '#dce6ff', 'left', w - 28 - dx)
   }
 }
 
@@ -129,7 +137,7 @@ export function moveList(b: Battle, hover: string, seat?: number, directional = 
     txt(title, x + w / 2, y + 24, 26, on ? ink : ice, 'center', w - 25, false, 1)
   })
   if (directional) {
-    txt(touchLayout.matches ? '摇杆方向 + 拳脚' : '方向键 / WASD + 拳脚', 949, 68, 23, ice, 'center', 366, false, 1)
+    txt(touchLayout.matches ? '摇杆方向 + 拳脚' : moveLabels() + ' + 拳脚', 949, 68, 23, ice, 'center', 366, false, 1)
     comboList(b, hover, seat)
   } else {
     labels.forEach((label, i) => {
@@ -146,11 +154,11 @@ export function moveList(b: Battle, hover: string, seat?: number, directional = 
     ? (training ? '点任意一格试招。' : seat !== undefined ? '联机对战继续。' : '') +
       '朝对手为前，远离为后。按住方向再按拳脚。'
     : (training ? '点我方招式试招。' : seat !== undefined ? '联机继续。' : '') +
-      (touchLayout.matches ? '点技能再点拳脚，跳跃键变召唤。' : '按住 F 再按拳脚或 L。') +
+      (touchLayout.matches ? '点技能再点拳脚，跳跃键变召唤。' : '拳脚两键同时按，满槽单按 ' + labelFor('summon') + ' 召唤。') +
       '蓄力可打断，稀疏拳可长按。'
   txt(note, 80, 661, 22, training ? yellow : '#c6d5fd', 'left', 768, false, training ? 1 : 0)
   if (touchLayout.matches) return
-  key('C', 960, 662, 33)
+  key(labelFor('moves'), 916, 662, 77)
   txt('或', 1005, 661, 20, '#a6b5e7')
   key('ESC', 1037, 662, 58)
   txt('关闭', 1110, 661, 22)
@@ -204,7 +212,7 @@ function skills(b: Battle, hover: string, seat?: number) {
       const bg = lit ? '#273e6c' : i === 4 ? '#33263e' : i % 2 ? '#141933' : '#1e264b'
       box(x, y, w, h, bg)
       rect(x, y + 5, 4, h - 10, tint)
-      const cap = touchLayout.matches ? 80 : 56
+      const cap = touchLayout.matches ? 80 : keySpan(skillHint(i), 56)
       key(skillHint(i), x + 17, y + 17, cap, tint)
       txt(m?.name ?? a.title, x + 30 + cap, y + 18, 23, i === 4 ? yellow : white, 'left', (m ? 278 : 395) - cap, false, 1)
       if (m) {

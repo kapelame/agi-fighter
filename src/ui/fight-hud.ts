@@ -1,10 +1,10 @@
-import { c, rect, poly, en, txt, panel, ice, rose, yellow, white, ink, grad, key, box, star } from './draw'
+import { c, rect, poly, en, txt, panel, ice, rose, yellow, white, ink, grad, key, keyFace, keySpan, box, star } from './draw'
 import { drawFace } from '../art/fighters'
 import { drawSummonFace } from '../art/summons'
 import { summons } from '../data/summons'
 import type { Special } from '../data/fighters'
 import { skillCooldowns, type Battle, type Player } from '../engine/battle'
-import { skillLabels, skillDigits } from '../engine/bindings'
+import { skillLabels, labelFor } from '../engine/bindings'
 import { activePair } from './active-pair'
 import { chargeLabel } from './charge'
 
@@ -255,9 +255,10 @@ export function icon(shape: keyof typeof glyphs, slot: number) {
   return tile
 }
 
-function skillsBar(p: Player, alt: boolean, live: boolean, right: boolean, controlled: boolean, skillMode: boolean) {
+const numericSkills = ['1+2', '7+8', '1+8', '2+7', '6']
+function skillsBar(p: Player, alt: boolean, live: boolean, right: boolean, controlled: boolean) {
   const x0 = right ? 783 : 23
-  const binds = !controlled ? '1234' : alt ? skillDigits : skillLabels
+  const binds = !controlled ? '1234' : alt ? numericSkills : skillLabels
   const locked = p.banned || !!p.silence
   p.data.specials.forEach((move, i) => {
     const x = x0 + i * 120
@@ -267,8 +268,8 @@ function skillsBar(p: Player, alt: boolean, live: boolean, right: boolean, contr
     const active = live && p.skill === move
     const charge = active && chargeLabel(p)
     const lit = !locked && (active || (live && cd === 0 && p.meter >= move.cost))
-    const armed = skillMode && controlled && !alt && lit
-    const tint = charge || armed ? yellow : active ? white : lit ? accent : '#666e93'
+    const tint = charge ? yellow : active ? white : lit ? accent : '#666e93'
+    const wide = controlled && keySpan(binds[i]) > 50
     panel(x, 657, 114, 52, tint, active ? colors[i][2] : '#111633', 5, 2)
     rect(x + 6, 660, 102, 1, lit ? accent + '90' : '#485171')
     box(x + 5, 663, 40, 40, ink, 3)
@@ -288,9 +289,15 @@ function skillsBar(p: Player, alt: boolean, live: boolean, right: boolean, contr
       rect(x + 7, 697, 36 * Math.max(0, 1 - cd / (move.cooldown ?? skillCooldowns[i])), 3, accent)
       en(left.toFixed(1), x + 25, 683, 11, white, 'center', 36, 2)
     }
-    if (controlled) box(x + 47, 663, 36, 20, armed ? yellow : lit ? accent : '#a2adcc', 3)
-    en(binds[i], x + 65, 673, 10, controlled ? ink : '#b9c2eb', 'center', 32)
-    txt(move.cost + '%', x + 109, 673, 16, lit ? white : '#adb7d9', 'right', 24)
+    const width = wide ? 62 : 36
+    if (controlled) box(x + 47, 663, width, 20, active ? yellow : lit ? accent : '#a2adcc', 3)
+    keyFace(binds[i], x + 47 + width / 2, 673, width - 4, controlled ? ink : '#b9c2eb', 10)
+    if (wide) {
+      if (!charge && !locked && !cd) {
+        rect(x + 7, 689, 36, 14, '#070720dd')
+        txt(move.cost + '%', x + 25, 696, 15, lit ? white : '#adb7d9', 'center', 34)
+      }
+    } else txt(move.cost + '%', x + 109, 673, 16, lit ? white : '#adb7d9', 'right', 24)
     txt(label, x + 78, 694, 18, lit ? white : '#a8b5d5', 'center', 60)
   })
 }
@@ -301,7 +308,6 @@ function energy(
   alt: boolean,
   live: boolean,
   controlled: boolean,
-  skillMode: boolean,
   lane = p.index,
   tag = '',
 ) {
@@ -315,13 +321,15 @@ function energy(
   const accent = p.index % 2 ? rose : ice
   const col = ready ? yellow : accent
   const model = summons[p.id]
+  const shortcut = alt ? numericSkills[4] : labelFor('summon')
+  const keyWidth = controlled ? keySpan(shortcut, 52, 85) : 0
   c.save()
   if (mirror) {
     c.translate(1280, 0)
     c.scale(-1, 1)
   }
   box(20, 622, 480, 32, '#080724ec', 5)
-  const start = 202 + (tag ? 39 : 0)
+  const start = 202 + (tag ? 39 : 0) + Math.max(0, keyWidth - 52)
   const width = 405 - start
   box(start - 2, 630, width + 4, 16, '#677796', 3)
   rect(start, 632, width, 12, '#202154')
@@ -339,13 +347,13 @@ function energy(
   const x = (mirror ? 1252 : 28) + (tag ? (mirror ? -39 : 39) : 0)
   if (tag) en(tag, mirror ? 1236 : 44, 638, 12, accent, 'center', 34)
   if (controlled) {
-    const cap = mirror ? x - 52 : x
-    if (ready && skillMode && !alt) {
-      box(cap, 626, 52, 24, yellow, 3)
-      en(skillLabels[4], cap + 26, 638, 12, ink, 'center')
-    } else key(alt ? skillDigits[4] : skillLabels[4], cap, 638, 52, col)
+    const cap = mirror ? x - keyWidth : x
+    if (ready) {
+      box(cap, 626, keyWidth, 24, yellow, 3)
+      keyFace(shortcut, cap + keyWidth / 2, 638, keyWidth - 6, ink)
+    } else key(shortcut, cap, 638, keyWidth, col)
   }
-  const nameX = x + (mirror ? -1 : 1) * (controlled ? 60 : 0)
+  const nameX = x + (mirror ? -1 : 1) * (controlled ? keyWidth + 8 : 0)
   if (ready) txt('召唤就绪', nameX, 638, 21, t % 36 < 24 ? yellow : white, side, 106, false, 1)
   else {
     const hint = !p.hp ? '已退场' : p.banned ? '封号中' : p.silence ? '沉默中'
@@ -353,7 +361,7 @@ function energy(
     txt(hint, nameX, 638, 20, locked ? '#ff899b' : ally ? model.color : white, side, controlled ? 106 : 160, false, 0, 1)
   }
   en(Math.floor(p.meter) + '%', mirror ? 788 : 492, 638, 16, col, mirror ? 'left' : 'right', 76, 2)
-  skillsBar(p, alt, live, mirror, controlled, skillMode)
+  skillsBar(p, alt, live, mirror, controlled)
 }
 
 // The large cinematic portraits contain single-pixel highlights. Downsample
@@ -614,7 +622,7 @@ function teamLife(b: Battle, p: Player, lane: number, row: number, seat?: number
 
 // In co-op both hotbars belong to the left squad. Keep keyboard positions
 // stable across knockouts and only swap a bar when the pilot moves.
-function teamHud(b: Battle, mates: [Player, Player], t: number, seat: number | undefined, skillMode: boolean) {
+function teamHud(b: Battle, mates: [Player, Player], t: number, seat?: number) {
   const live = b.state === 'fight' || b.state === 'intro'
   const pairBySeat = activePair(b, seat)
   for (const lane of [0, 1]) {
@@ -648,7 +656,6 @@ function teamHud(b: Battle, mates: [Player, Player], t: number, seat: number | u
       seat === undefined && lane === 1,
       live && active.hp > 0,
       controlled,
-      skillMode,
       lane,
       coop ? lane + 1 + 'P' : pilotLabel(active),
     )
@@ -656,12 +663,12 @@ function teamHud(b: Battle, mates: [Player, Player], t: number, seat: number | u
 }
 
 const sideName = (b: Battle, i: number) => (i === 0 ? '1P' : b.mode === 'vs' ? '2P' : 'CPU')
-export function hud(b: Battle, t: number, stage: number, seat?: number, skillMode = false) {
+export function hud(b: Battle, t: number, stage: number, seat?: number) {
   const training = b.mode === 'training'
   rect(0, 0, 1280, 162, grad(0, 162, '#040622dd', '#03061985', '#02051c00'))
   rect(0, 595, 1280, 125, grad(595, 125, '#03052400', '#030519cc'))
   if (!training && stage === 2) rect(535, 102, 210, 32, '#211739')
-  if (b.teamMode && b.mates) teamHud(b, b.mates, t, seat, skillMode)
+  if (b.teamMode && b.mates) teamHud(b, b.mates, t, seat)
   else
     for (const i of [0, 1]) {
       const p = b.players[i],
@@ -712,7 +719,7 @@ export function hud(b: Battle, t: number, stage: number, seat?: number, skillMod
       const live = b.state === 'fight' || b.state === 'intro'
       if (p.ally) allyGauge(p.ally)
       const hasStatus = status(b, p, p.canEscape && pilot && b.state === 'fight', !!p.ally)
-      energy(p, t, b.mode === 'vs' && seat === undefined && i === 1, live, pilot, skillMode)
+      energy(p, t, b.mode === 'vs' && seat === undefined && i === 1, live, pilot)
       const top = p.ally && hasStatus ? 158 : 132
       const cast = p.specialTimer > 0 && b.state === 'fight'
       if (cast) callout(p, top)
@@ -734,12 +741,12 @@ export function hud(b: Battle, t: number, stage: number, seat?: number, skillMod
     if (seat !== undefined && local.pilot !== seat) return
     const low = local.guard && local.crouch
     const guardColor = local.guard ? yellow : ice
-    const jumpColor = skillMode || local.held.has('up') ? yellow : ice
+    const jumpColor = local.held.has('up') ? yellow : ice
     box(504, 643, 45, 62, '#080724ec', 4)
-    key('空格', 505, 661, 43, guardColor)
+    key(labelFor('guard'), 505, 661, 43, guardColor)
     txt(low ? '蹲防' : '防御', 526, 691, 18, guardColor, 'center', 42)
     box(731, 643, 45, 62, '#080724ec', 4)
-    key('L', 736, 661, 35, jumpColor)
-    txt(skillMode ? '召唤' : '跳跃', 754, 691, 18, jumpColor, 'center', 42)
+    key(labelFor('up'), 732, 661, 43, jumpColor)
+    txt('跳跃', 754, 691, 18, jumpColor, 'center', 42)
   }
 }

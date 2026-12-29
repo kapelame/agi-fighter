@@ -1,6 +1,7 @@
 // The portrait compositor uses the same rendered sprites, focused options
 // and live match as landscape. Each sampled rectangle maps its own buttons.
-import { canvas, keyart, actionNames, skillHint, skillTypes } from './draw'
+import { canvas, keyart, actionKeys, actionNames, skillHint, skillTypes, touchLayout } from './draw'
+import { labelFor, moveLabels } from '../engine/bindings'
 import { logo, menus, modeIds, rowY } from './title'
 
 const media = matchMedia('(max-aspect-ratio: 4/5)')
@@ -76,6 +77,7 @@ function button(id: string, dst: Area, padded = true) {
 }
 function tools() {
   if (view === 'home') {
+    button('key-settings', [20, 20, 202, 73])
     button('help', [20, 1190, 192, 84])
     button('sound', [431, 1190, 179, 84])
     button('full', [622, 1190, 78, 84])
@@ -148,6 +150,7 @@ export function layoutTall(scene: string, manual: boolean, paused: boolean, game
   } else if (view === 'pause') {
     part([411, 98, 458, 526], [61, 345, 598, 687], 11)
   } else if (view === 'help') {
+    button('key-settings', [368, 62, 202, 73])
     button('close', [595, 57, 80, 80])
   } else if (view === 'result') {
     part([0, 71, 659, 579], [32, 0, 656, 576])
@@ -261,25 +264,35 @@ function cover(t: number, current: number) {
   }
 }
 function guide() {
-  label('按键说明', 240, 102, 50)
-  label('CONTROLS', 238, 158, 19, cyan, true)
+  const touch = touchLayout.matches
+  label('按键说明', 190, 102, 50)
+  label('CONTROLS', 188, 158, 19, cyan, true)
   rect(42, 192, 636, 3, '#697ac8')
-  label('按住防御', 161, 252, 36, cyan)
-  label('摇杆下推可蹲防', 475, 252, 32, white)
-  label('摇杆走位', 161, 321, 34, cyan)
-  label('推至外圈快跑', 475, 321, 32, white)
+  label(touch ? '按住防御' : labelFor('guard') + ' 防御', 161, 252, 36, cyan, false, 238)
+  label(touch ? '摇杆下推可蹲防' : '加 ' + labelFor('south') + ' 蹲防', 475, 252, 32, white)
+  label(touch ? '摇杆走位' : moveLabels() + ' 走位', 161, 321, 34, cyan, false, 238)
+  label(touch ? '推至外圈快跑' : labelFor('run') + ' 快跑', 475, 321, 32, white)
   rect(42, 372, 636, 2, '#697ac8')
-  label('直接点按', 139, 430, 30, cyan)
-  label('点「技能」后再点', 471, 430, 30, gold)
+  label(touch ? '直接点按' : '直接按', 139, 430, 30, cyan)
+  label(touch ? '点「技能」后再点' : '拳脚两键同时按', 471, 430, 30, gold)
   for (let i = 0; i < 5; i++) {
     const y = 509 + i * 76
     if (i % 2 === 0) rect(39, y - 33, 642, 66, '#303f76b5')
-    label(actionNames[i], 138, y, 34)
-    label('→', 242, y, 28, '#b3cafc')
+    label((touch ? '' : actionKeys[i] + '  ') + actionNames[i], 138, y, 34, white, false, 179)
+    if (touch) label('→', 242, y, 28, '#b3cafc')
+    else rect(242, y - 15, 2, 30, '#697ac8')
     label(skillHint(i), 339, y, 30, i === 4 ? gold : cyan, false, 137)
-    label(skillTypes[i], 539, y, 30, i === 4 ? gold : white, false, 212)
+    label(!touch && i === 4 ? '满槽单按召唤' : skillTypes[i], 539, y, 30, i === 4 ? gold : white, false, 212)
   }
   rect(42, 878, 636, 3, '#697ac8')
+  if (!touch) {
+    label('方向加拳脚可打出 16 种组合。', 360, 948, 32, gold)
+    label('连挨两击，按住后退或跳跃脱身。', 360, 1012, 32, white)
+    label(labelFor('moves') + ' 出招表     ' + labelFor('help') + ' 开关说明', 360, 1088, 32, cyan)
+    label(labelFor('mute') + ' 音效     ' + labelFor('full') + ' 全屏', 360, 1156, 32, white)
+    label('右上角「键位设置」可调整按键。', 360, 1238, 29, '#ced6ff')
+    return
+  }
   label('也能从技能键直接滑到招式上。', 360, 948, 32, gold)
   label('点技能后，跳跃键会变成召唤键。', 360, 1012, 32, white)
   label('推着摇杆点拳脚，打出方向组合。', 360, 1076, 32, white)
@@ -297,10 +310,10 @@ export function drawTall(tick: number, cursor: number) {
     g.drawImage(logo, 29, 20, 320, 102)
     rect(0, 150, 720, 5, '#82adff')
     rect(0, 590, 720, 5, '#82adff')
-    label('按住防御，摇杆向下可蹲防', 360, 641, 32, cyan)
-    label('点技能再点拳脚，跳跃键变召唤', 360, 699, 30, white)
+    label(labelFor('guard') + ' 防御，加 ' + labelFor('south') + ' 蹲防', 360, 641, 32, cyan)
+    label('拳脚两键同时按，满槽单按 ' + skillHint(4) + ' 召唤', 360, 699, 30, white)
     label(
-      mode === 2 ? '轻触陪练可切换防御或 AI 对练' : '算力满槽后，可召唤模型并肩作战',
+      mode === 2 ? labelFor('dummy') + ' 切换陪练模式' : '算力满槽后，可召唤模型并肩作战',
       360,
       755,
       29,

@@ -52,13 +52,13 @@ test('Even two taps inside one sample give a double tap. Holding never repeats.'
   assert.equal(pad.frame()[0].size, 0)
 })
 
-test('Sub-frame J N K inputs reach all nine fighters in order, carrying through hitstop', () => {
+test('Sub-frame J U K inputs reach all nine fighters in order, carrying through hitstop', () => {
   for (let id = 0; id < 9; id++) {
     const { p, q, b, sound } = setup(false, id)
     p.x = 590
     q.x = 690
     const pad = new Controls()
-    for (const code of ['KeyJ', 'KeyN', 'KeyK']) tap(pad, code)
+    for (const code of ['KeyJ', 'KeyU', 'KeyK']) tap(pad, code)
     for (let i = 0; i < 50; i++) b.step(pad.frame())
     assert.equal(p.sequence, 3, p.data.name)
     assert.equal(p.combo, 3, p.data.name)

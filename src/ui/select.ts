@@ -9,6 +9,7 @@ import {
   box,
   ink,
   key,
+  keySpan,
   touchLayout,
   skillHint,
   txt,
@@ -33,6 +34,7 @@ import { partnerHP, skillCooldowns } from '../engine/battle'
 import { statusHint } from './movelist'
 import { chargeHint } from './charge'
 import { partnerSkills } from '../engine/partner-skills'
+import { labelFor } from '../engine/bindings'
 export const previewTicks = 52
 export const stages = ['硅谷算力中心', '北京五道口深夜实验室', '全球 AGI 峰会竞技场']
 export const levels = ['简单', '普通', '地狱']
@@ -104,7 +106,7 @@ function preview(s: Selection, t: number) {
   )
 
   box(545, 465, 311, 58, ink + 'dd', 4)
-  const cap = touchLayout.matches ? 80 : 54
+  const cap = touchLayout.matches ? 80 : Math.max(...[0, 1, 2, 3, 4].map((i) => keySpan(skillHint(i), 54)))
   key(skillHint(4), 555, 494, cap, yellow)
   txt('满槽召唤 ' + a.name, 565 + cap, 482, 22, a.color, 'left', 279 - cap, false, 1)
   const auto = partnerSkills[id]
@@ -285,29 +287,32 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
       false,
       1,
     )
-    en(net && net.me.ready ? 'READY' : 'ENTER', 1089, 643, 12, '#723008', 'center')
+    if (net?.me.ready) en('READY', 1089, 643, 12, '#723008', 'center')
+    else if (touchLayout.matches) en('ENTER', 1089, 643, 12, '#723008', 'center')
+    else txt('Enter / 空格', 1089, 642, 21, '#723008', 'center', 239, false, 1)
     if (touchLayout.matches) {
       txt('按住防御，摇杆向下可蹲防', 39, 698, 21, ice)
       txt('从技能键滑向招式', 340, 698, 21, yellow)
     } else {
-      key('空格', 39, 698, 60, ice)
+      key(labelFor('guard'), 39, 698, 60, ice)
       txt('防御', 109, 698, 21, white)
-      key('L', 179, 698, 38, ice)
-      txt('跳跃', 227, 698, 21, white)
-      key('Shift', 297, 698, 76, ice)
-      txt('快跑', 383, 698, 21, white)
-      key('F', 453, 698, 38, yellow)
-      txt('+ 拳脚', 500, 698, 21, yellow)
+      key(labelFor('up'), 173, 698, 59, ice)
+      txt('跳跃', 242, 698, 21, white)
+      key(labelFor('run'), 304, 698, 71, ice)
+      txt('快跑', 385, 698, 21, white)
+      key(labelFor('summon'), 448, 698, 63, yellow)
+      txt('召唤', 520, 698, 21, yellow)
     }
     if (net) {
       const { ping, route } = net.link
       const hint = net.me.ready ? '阵容已锁定' : step ? '房主选择舞台' : touchLayout.matches ? '点选舞台' : 'Q / E  切换舞台'
       txt((route === 'direct' ? '直连' : '中继') + '  ' + ping + ' ms', 601, 698, 20, ice, 'left', 146)
-      txt(hint + (touchLayout.matches ? '' : '    ESC  离开房间'), 1241, 698, 20, '#b2beec', 'right', 474)
+      const previewTip = touchLayout.matches || net.me.ready ? '' : '拳脚两键同时按预览    '
+      txt(previewTip + hint + (touchLayout.matches ? '' : '    ESC  离开房间'), 1241, 698, 20, '#b2beec', 'right', 474)
     } else {
       const summary = touchLayout.matches
         ? '点选角色、舞台和难度，轻触招式查看效果'
-        : 'Q / E  切换舞台     R  调整难度     方向键  选人     ESC  返回'
+        : '拳脚两键同时按预览    方向键选人    Q / E 舞台    R 难度    ESC 返回'
       txt(summary, 1241, 698, 20, '#b2beec', 'right', 645)
     }
   } else {
@@ -321,7 +326,7 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
     txt(
       touchLayout.matches
         ? '轻触头像切换角色，点选招式查看效果'
-        : '方向键  切换角色       按住 F 再按 J / K / N / M / L 查看招式       ESC  返回',
+        : '方向键  切换角色     拳脚两键同时按可预览技能     单按 ' + labelFor('summon') + ' 预览召唤     ESC  返回',
       640,
       691,
       21,

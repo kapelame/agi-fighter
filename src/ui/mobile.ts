@@ -5,7 +5,7 @@ import { actorHeight } from '../art/battle-layout'
 import { padIcon } from './pad-icons'
 import { touchLayout as mobile } from './draw'
 import { skillCooldowns } from '../engine/battle'
-import { actionCodes, skillCode } from '../engine/bindings'
+import { padCodes, skillCode } from '../engine/bindings'
 import { activePair } from './active-pair'
 import { chargeHint, chargeLabel } from './charge'
 
@@ -17,11 +17,11 @@ const sprites = new Map<string, string>()
 const layout: [string, string, string, number, number, number][] = [
   ['KeyJ', '轻拳', 'basic main', 82, 47, 82],
   ['KeyK', '重拳', 'basic fierce', 42, 120, 68],
-  ['KeyN', '轻脚', 'basic', 84, 193, 68],
-  ['KeyM', '重脚', 'basic fierce', 168, 193, 68],
+  ['KeyU', '轻脚', 'basic', 84, 193, 68],
+  ['KeyI', '重脚', 'basic fierce', 168, 193, 68],
   ['KeyL', '跳跃', 'mobility', 210, 120, 68],
   ['Space', '防御', 'mobility defense', 170, 47, 78],
-  ['KeyF', '技能', 'modifier', 126, 120, 70],
+  ['KeyO', '技能', 'modifier', 126, 120, 70],
 ]
 const tools: Record<string, string> = {
   help: '<path d="M8 9a4 4 0 1 1 6 3.5c-2 1-2 2-2 3M12 19h.1"/>',
@@ -47,7 +47,7 @@ export function initMobile(reset: () => void, wire: () => void) {
     btn.className = kind
     btn.style.cssText = '--x:' + x + ';--y:' + y + ';--d:' + r
     btn.innerHTML = '<i>' + padIcon(code) + '</i><span>' + label + '</span>'
-    if (i < actionCodes.length) {
+    if (i < padCodes.length) {
       btn.dataset.skill = skillCode(i)
       btn.classList.add(i === 4 ? 'summon' : 's' + i)
       btn.insertAdjacentHTML('beforeend', '<span class="skill-name"></span><b></b>')
@@ -76,11 +76,11 @@ function showSkills(open: boolean) {
   if (skillsOpen === open) return
   skillsOpen = open
   pad.classList.toggle('skills-open', open)
-  const trigger = arenaKeys.get('KeyF')!
+  const trigger = arenaKeys.get('KeyO')!
   trigger.setAttribute('aria-pressed', String(open))
   trigger.setAttribute('aria-label', open ? '取消技能' : '技能，点按切换或滑向招式')
   setText(trigger.querySelector('span')!, open ? '取消' : '技能')
-  for (const [code, label] of layout.slice(0, actionCodes.length)) {
+  for (const [code, label] of layout.slice(0, padCodes.length)) {
     const btn = arenaKeys.get(code)!
     const name = open ? btn.dataset.skillName || '召唤' : btn.dataset.basicName || label
     btn.setAttribute('aria-label', name)
@@ -91,7 +91,7 @@ function showSkills(open: boolean) {
 // action until lift, even if a charging finger drifts back across the ring.
 export function wireActions(press: Press, unlock: () => void): () => void {
   const held = new Map<number, { button: HTMLButtonElement; code: string }>()
-  const trigger = arenaKeys.get('KeyF')!
+  const trigger = arenaKeys.get('KeyO')!
   let slide: number | undefined
   trigger.setAttribute('aria-label', '技能，点按切换或滑向招式')
   trigger.setAttribute('aria-pressed', 'false')
@@ -219,7 +219,7 @@ function specials(p: Player) {
     }
   })
   p.data.specials.forEach((move, i) => {
-    const button = arenaKeys.get(actionCodes[i])!
+    const button = arenaKeys.get(padCodes[i])!
     const [name, shape] = skills[move.technique]
     face(button, shape + i, () => icon(shape, i))
     if (button.dataset.move !== move.name) {
@@ -247,7 +247,7 @@ function specials(p: Player) {
   const ally = p.ally
   const ready = !ally && p.meter >= 100 && !p.silence && !p.banned && !p.assist
   summon.classList.toggle('ready', ready)
-  arenaKeys.get('KeyF')!.classList.toggle('ready', ready)
+  arenaKeys.get('KeyO')!.classList.toggle('ready', ready)
   status(
     summon,
     ally ? '协战中' : ready ? '召唤' : Math.floor(p.meter) + '%',

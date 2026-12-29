@@ -157,7 +157,7 @@ test('Diagonal input favors the horizontal axis, opposite directions cancel, das
   assert.equal(dash.q.vy, -16)
 })
 
-test('A direction tapped in hitstop survives steering and rollback through the J → N → K chain', () => {
+test('A direction tapped in hitstop survives steering and rollback through the J → U → K chain', () => {
   const { b, p, q, step, frames } = setup()
   step('right lp')
   frames(p.attack!.startup)
@@ -193,7 +193,7 @@ test('A direction tapped in hitstop survives steering and rollback through the J
   assert.deepEqual(play(), first)
 })
 
-test('Holding W or S through J → N → K stops at the opponent’s flank instead of overshooting', () => {
+test('Holding W or S through J → U → K stops at the opponent’s flank instead of overshooting', () => {
   for (const f of fighters)
     for (const lane of ['north', 'south']) {
       const { b, p, q, step } = setup(f.id)
@@ -227,7 +227,7 @@ test('A directional chain at either wall causes recoil and can be escaped during
   }
 })
 
-test('Four peers reconcile arrow keys and J K N M after three missing network frames', () => {
+test('Four peers reconcile arrow keys and J K U I after three missing network frames', () => {
   const ids = [0, 1, 2, 3]
   const inputs = ['ArrowRight', 'ArrowRight', 'ArrowUp', 'ArrowDown']
   const expected = ['forward', 'back', 'north', 'south']
@@ -250,7 +250,8 @@ test('Four peers reconcile arrow keys and J K N M after three missing network fr
     const keys = new Controls()
     client.battle.state = 'fight'
     keys.set(inputs[seat], true)
-    keys.set('Key' + 'JKNM'[seat], true)
+    keys.set('Key' + 'JKUI'[seat], true)
+    keys.set('Key' + 'JKUI'[seat], false)
     client.step(() => keys.frame())
     assert.equal(client.battle.roster[seat].directional?.direction, expected[seat])
     keys.clear()

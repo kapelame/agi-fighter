@@ -16,6 +16,7 @@ import {
   arrow,
   white,
   lines,
+  touchLayout,
 } from './draw'
 /** Draw the logo on a small integer grid to preserve the stepped contours when tilted. */
 function logoArt() {
@@ -141,6 +142,17 @@ const bits: Record<string, string[]> = {
     'bbwwwwwwwbb',
     '.bbbbbbbbb.',
     '..b.b.b.b..',
+  ],
+  keyboard: [
+    '.bbbbbbbbbbbbb.',
+    'bwwwwwwwwwwwwwb',
+    'bwkwkwkwkwkwkwb',
+    'bwwwwwwwwwwwwwb',
+    'bwkwkwkwkwkwkwb',
+    'bwwwwwwwwwwwwwb',
+    'bwkyyyyyyyyykwb',
+    'bwwwwwwwwwwwwwb',
+    '.bbbbbbbbbbbbb.',
   ],
   pad: [
     '..kkkkkkkkk..',
@@ -308,7 +320,13 @@ export const menus = [
   ['角色图鉴', 'GALLERY', 'book'],
 ]
 export const rowY = (i: number) => 320 + i * 79
-export function title(t: number, current: number) {
+export function keyboardButton(x: number, y: number, w: number, hover: string) {
+  const hot = hover === 'key-settings'
+  panel(x, y, w, 44, hot ? '#fff48f' : '#8492c7', hot ? '#34325e' : '#080b2ce8', 6, 2)
+  icon('keyboard', x + 26, y + 22, 2)
+  txt('键位设置', x + 49, y + 22, 21, hot ? yellow : white, 'left', w - 56, false, 1)
+}
+export function title(t: number, current: number, hover = '') {
   c.drawImage(keyart, 0, 0, 1280, 720)
   for (let i = 0; i < 62; i++) {
     let side = i % 2
@@ -381,4 +399,5 @@ export function title(t: number, current: number) {
   txt('选择', 572, 686, 22, tone)
   key('ENTER', 648, 687, 74, tone)
   txt('确认', 733, 686, 22, tone)
+  if (!touchLayout.matches) keyboardButton(186, 19, 146, hover)
 }

@@ -11,6 +11,8 @@ import {
   ink,
   grad,
   key,
+  keySpan,
+  directionHint,
   touchLayout,
   actionKeys,
   actionNames,
@@ -27,6 +29,7 @@ import { drawModelFighter, tones } from '../art/model-fighter'
 import { drawBanFields, drawPartnerFx } from '../art/partner-fx'
 import { partnerCharge, partnerSkills } from '../engine/partner-skills'
 import { directionKeys } from '../engine/directions'
+import { labelFor } from '../engine/bindings'
 import { hud } from './fight-hud'
 import { chargeFlow, chargeLabel, chargeTag } from './charge'
 import { drawSummonFace, drawSummon } from '../art/summons'
@@ -280,7 +283,6 @@ export function fight(
   t: number,
   seat?: number,
   remoteOffset?: Offsets,
-  skillMode = false,
 ) {
   const [a, d] = b.players,
     ko = b.state === 'ko'
@@ -360,14 +362,14 @@ export function fight(
   if (!ko) markers(actors, b, !!b.mates || a.id === d.id || b.tick < 160)
   drawEffects(c, b, true)
   c.restore()
-  hud(b, t, stage, seat, skillMode)
+  hud(b, t, stage, seat)
   if (b.mode === 'training') {
     box(366, 133, 548, 41, '#090823e6')
     txt('训练场', 388, 153, 21, yellow)
-    if (!touchLayout.matches) key('T', 478, 154, 30)
-    txt('陪练 · ' + dummyNames[b.dummy], 519, 154, 21, white, 'left', 137)
-    if (!touchLayout.matches) key('R', 689, 154, 30)
-    txt('重置', 729, 154, 21)
+    if (!touchLayout.matches) key(labelFor('dummy'), 473, 154, 55)
+    txt('陪练 · ' + dummyNames[b.dummy], 538, 154, 21, white, 'left', 125)
+    if (!touchLayout.matches) key(labelFor('reset'), 679, 154, 54)
+    txt('重置', 742, 154, 21)
     txt(b.dummy === 2 ? '1P 无限' : '算力无限', 809, 154, 20, ice)
     if (a.move && a.attack) {
       const m = a.attack
@@ -377,10 +379,16 @@ export function fight(
       const charge = chargeLabel(a)
       const col = charge ? yellow : [ice, yellow, '#c6b6ff'][state]
       const normal = directionKeys.findIndex((k) => k === a.move)
-      const bind = a.skill ? skillHint(a.lastSpecial) : (touchLayout.matches ? actionNames : actionKeys)[normal]
+      const bind = a.skill
+        ? skillHint(a.lastSpecial)
+        : touchLayout.matches
+          ? actionNames[normal]
+          : a.directional
+            ? directionHint(a.directional.direction, normal, a.dir > 0)
+            : actionKeys[normal]
       const action = a.directional?.name ?? a.skill?.name ?? styleNames[a.id][normal]
       box(484, 179, 312, 40, '#070922eb', 4)
-      const w = touchLayout.matches ? 80 : a.skill ? 54 : 32
+      const w = touchLayout.matches ? 80 : keySpan(bind, a.skill ? 54 : 32)
       key(bind, 495, 197, w, col)
       txt(action, 505 + w, 197, 20, white, 'left', 218 - w)
       txt(

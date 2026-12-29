@@ -7,11 +7,12 @@ import { initTall, layoutTall, drawTall } from './ui/tall'
 import { ArcadeAudio } from './audio'
 import { Squad } from './net/squad'
 import { Battle } from './engine/battle'
-import { actionCodes, skillCode } from './engine/bindings'
+import { keySettings } from './ui/key-settings'
+import { actionCodes, skillCode, keyMap, keyAction, labelFor } from './engine/bindings'
 import { Controls } from './engine/control'
 import { title, rowY, menus, modeIds } from './ui/title'
 import { Selection, previewTicks, drawSelect, stages, gridX, gridY, stageX } from './ui/select'
-import { c, rect, key, txt, ink, box, white, canvas } from './ui/draw'
+import { c, rect, key, txt, ink, box, white, canvas, touchLayout } from './ui/draw'
 import { help, options, tool, pauseItems, endItems } from './ui/menus'
 import { fight, victory } from './ui/combat'
 import { fighters } from './data/fighters'
@@ -40,6 +41,16 @@ const play = (name: string) => sound.play(name)
 const show = (s: string) => {
   toast = s
   toastTime = 115
+}
+const settings = keySettings((notice) => {
+  controls.clear()
+  if (notice) show(notice)
+  play(notice ? 'confirm' : 'back')
+  wire()
+})
+function editKeys() {
+  controls.clear()
+  settings.show(online())
 }
 const choose = (i: number) => {
   if (cursor !== i) {
@@ -227,7 +238,7 @@ function tryDirection(i: number) {
   p.x = 565
   q.x = 715
   toggleList()
-  const axis = [p.dir === 1 ? 'KeyD' : 'KeyA', p.dir === 1 ? 'KeyA' : 'KeyD', 'KeyW', 'KeyS'][i >> 2]
+  const axis = [p.dir === 1 ? keyMap.right : keyMap.left, p.dir === 1 ? keyMap.left : keyMap.right, keyMap.north, keyMap.south][i >> 2]
   const attack = actionCodes[i % 4]
   for (const code of [axis, attack]) {
     controls.set(code, true)
@@ -359,63 +370,51 @@ function enter() {
 }
 let promo = false
 function events(e: KeyboardEvent) {
-  if (promo || lobby.open || squad.open) return
+  if (promo || settings.open || lobby.open || squad.open) return
   if (e.altKey || e.metaKey || e.ctrlKey) return
   const k = e.code
   if (k === 'Tab') return
   if (k === 'Space' || k === 'Enter' || k.startsWith('Arrow') || k.startsWith('Numpad')) e.preventDefault()
   if (e.repeat) return
   unlock()
-  if (k === 'KeyV') {
-    mute()
-    return
-  }
   if (k === 'Escape') {
     e.preventDefault()
     back()
     return
   }
-  if (scene === 'play' && !paused && !manual && k === 'KeyC') {
-    toggleList()
-    return
-  }
-  if (k === 'KeyF' && (listing || scene === 'choose')) {
-    controls.set(k, true)
-    return
+  const binding = keyAction(k)
+  if (!manual && (listing || scene === 'choose')) {
+    const slot = controls.shortcut(k)
+    if (slot >= 0) {
+      if (!listing) return inspectSkill(slot, true)
+      if (!directional && b.mode === 'training') return tryMove(slot)
+    }
   }
   if (listing) {
     if (['KeyQ', 'KeyE', 'ArrowRight', 'ArrowLeft'].includes(k)) return listPage(!directional)
-    const i = controls.shortcut(k)
-    if (!directional && i >= 0 && b.mode === 'training') tryMove(i)
-    else if (k === 'Enter' || k === 'Space') toggleList()
+    if (binding === 'moves' || k === 'Enter' || k === 'Space') toggleList()
+    else if (binding === 'mute') mute()
     return
   }
-  if (k === 'KeyH' || k === 'Slash') {
-    toggleHelp()
-    return
+  const active = scene === 'play' && !manual && !paused
+  const menuNav = !active && (k.startsWith('Arrow') || ['Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ',
+    'Numpad1', 'KeyQ', 'KeyE', 'KeyR'].includes(k))
+  if (!menuNav) {
+    if (binding === 'mute') return mute()
+    if (binding === 'help' || (!binding && k === 'Slash')) return toggleHelp()
+    if (binding === 'full') return full()
+    if (binding === 'pause' && !manual && scene === 'play') return pause()
   }
-  if (k === 'KeyB') {
-    full()
-    return
-  }
-  if (k === 'KeyP' && !manual && scene === 'play') {
-    pause()
-    return
-  }
-  if (scene === 'play' && !manual && !paused) {
+  if (active) {
+    if (binding === 'moves') return toggleList()
     if (b.mode === 'training') {
-      if (k === 'KeyT') return dummy()
-      if (k === 'KeyR') return reset()
+      if (binding === 'dummy') return dummy()
+      if (binding === 'reset') return reset()
     }
     controls.set(k, true)
     return
   }
-  // F+J previews the first skill before J can confirm the selection.
-  if (scene === 'choose' && !manual) {
-    const move = controls.shortcut(k)
-    if (move >= 0) return inspectSkill(move, true)
-  }
-  const isGo = ['Enter', 'Space', 'NumpadEnter', 'KeyJ'].includes(k)
+  const isGo = ['Enter', 'Space', 'NumpadEnter'].includes(k) || (scene !== 'choose' && k === 'KeyJ')
   if (manual) {
     if (isGo) toggleHelp()
     return
@@ -442,7 +441,6 @@ function events(e: KeyboardEvent) {
       if (k === 'KeyQ') stage(select.stage - 1)
       if (k === 'KeyE') stage(select.stage + 1)
       if (k === 'KeyR' && !duel) cycleLevel()
-      if (k === 'Numpad1') confirmFighter()
     }
     return
   }
@@ -533,6 +531,7 @@ function buttons() {
     return
   }
   if (manual) {
+    if (!touchLayout.matches) button('key-settings', '键位设置', 864, 83, 152, 44, editKeys)
     button('close', '关闭按键说明', 1043, 83, 46, 44, toggleHelp)
     return
   }
@@ -655,6 +654,7 @@ function buttons() {
     }
     return
   }
+  if (scene === 'home' && !touchLayout.matches) button('key-settings', '键位设置', 186, 19, 146, 44, editKeys)
   const x = scene === 'home' ? 24 : 982
   button('help', '按键说明', x, 19, 146, 44, toggleHelp)
   button(
@@ -670,7 +670,7 @@ function buttons() {
 }
 function draw() {
   c.save()
-  if (scene === 'home') title(tick, cursor)
+  if (scene === 'home') title(tick, cursor, hover)
   else if (scene === 'choose') {
     if (duel?.link.side && duel.other) select.stage = duel.other.stage
     drawSelect(select, tick, hover, duel)
@@ -678,7 +678,7 @@ function draw() {
   } else if (scene === 'play') {
     rect(0, 0, 1280, 720, ink)
     const seat = localSeat()
-    fight(b, select.stage, select.level, tick, seat, duel?.remoteOffset ?? squad.offsets, controls.skillMode)
+    fight(b, select.stage, select.level, tick, seat, duel?.remoteOffset ?? squad.offsets)
     if (seat !== undefined && b.state !== 'cutin') {
       const { route, ping } = duel?.link ?? squad
       const side = seat % 2
@@ -701,8 +701,8 @@ function draw() {
     }
     if (!mobileArena && b.state !== 'cutin') {
       box(558, 612, 164, 42, hover === 'moves' ? '#313979' : '#050620d9', 5)
-      key('C', 577, 634, 32)
-      txt('出招表', 623, 633, 23, white)
+      key(labelFor('moves'), 565, 634, 61)
+      txt('出招表', 635, 633, 23, white)
     }
     if (!mobileArena) {
       tool('pad', 553, 652, hover === 'help')

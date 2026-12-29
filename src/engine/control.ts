@@ -1,4 +1,4 @@
-import { actionCodes, skillActions, skillCode, skillDigits } from './bindings'
+import { defaults, keyAction, pairSlot, skillActions, skillCode } from './bindings'
 
 type WireActions = (
   press: (code: string, on: boolean, source: string, cancel?: boolean) => void,
@@ -12,12 +12,13 @@ const p1: Record<string, string> = {
   KeyS: 'south',
   Space: 'guard',
   KeyL: 'up',
+  KeyO: 'summon',
   ShiftLeft: 'run',
   ShiftRight: 'run',
   KeyJ: 'lp',
   KeyK: 'hp',
-  KeyN: 'lk',
-  KeyM: 'hk',
+  KeyU: 'lk',
+  KeyI: 'hk',
 }
 const p2: Record<string, string> = {
   ArrowLeft: 'left',
@@ -32,6 +33,7 @@ for (const [k, v] of Object.entries({
   0: 'up',
   1: 'lp',
   2: 'hp',
+  6: 'summon',
   7: 'lk',
   8: 'hk',
 })) {
@@ -39,7 +41,6 @@ for (const [k, v] of Object.entries({
 }
 skillActions.forEach((action, i) => {
   p1[skillCode(i)] = action
-  p2['Digit' + skillDigits[i]] = p2['Numpad' + skillDigits[i]] = action
 })
 const axes = new Set(['left', 'right', 'north', 'south'])
 const movement = new Set([...axes, 'up', 'down', 'guard', 'run'])
@@ -58,7 +59,9 @@ export function stickCodes(x: number, y: number, running = false) {
   return keys
 }
 
+const attacks = new Set(['lp', 'hp', 'lk', 'hk'])
 type Press = { key: string; source: string }
+type Strike = Press & { binding: string; age: number }
 
 // Sample physical controls independently. A keyboard key, an alias on the
 // numeric row and fingers on a button can all hold one logical action.
@@ -67,34 +70,77 @@ export class Controls {
   private issued = [new Set<string>(), new Set<string>()]
   private pending: Press[][] = [[], []]
   private resetPad?: () => void
-  private modifier = false
   private pressed = new Map<string, string>()
-  get skillMode() {
-    return this.modifier
+  private strikes: (Strike | undefined)[] = []
+  private pairs = new Map<string, { first: string; second: string; code: string }>()
+  private preview?: { source: string; key: string; time: number }
+  // Resolve the physical key before trying alternate keyboard aliases.
+  // The touch pad bypasses this translation and keeps its own layout.
+  private resolve(code: string) {
+    const id = keyAction(code)
+    if (id) return defaults[id]
+    return p2[code] || /^Skill[0-4]$/.test(code) ? code : ''
   }
   shortcut(code: string) {
-    if (this.modifier && actionCodes.includes(code)) return actionCodes.indexOf(code)
-    return skillDigits.indexOf(code.replace(/^(Numpad|Digit)/, ''))
+    const binding = this.resolve(code)
+    const key = p1[binding] ?? p2[binding]
+    if (key === 'summon') return 4
+    if (!attacks.has(key)) return -1
+    const first = this.preview
+    const time = performance.now()
+    const slot = first && time - first.time <= 70 ? pairSlot(first.key, key) : -1
+    this.preview = slot >= 0 ? undefined : { source: code, key, time }
+    return slot
+  }
+  private single(seat: number) {
+    const first = this.strikes[seat]
+    if (!first) return
+    this.strikes[seat] = undefined
+    this.update(first.binding, true, first.source)
   }
   set(code: string, on: boolean) {
-    if (code === 'KeyF') {
-      this.modifier = on
-      return
-    }
-    // Latch the action on keydown. Releasing F first must neither cancel a
-    // held charge nor change it into a punch, and vice versa.
-    if (on) {
-      if (this.pressed.has(code) || !(p1[code] || p2[code])) return
-      const i = this.modifier ? actionCodes.indexOf(code) : -1
-      const binding = i < 0 ? code : skillCode(i)
-      this.pressed.set(code, binding)
-      this.update(binding, true, code)
-    } else {
+    if (!on) {
+      if (this.preview?.source === code) this.preview = undefined
       const binding = this.pressed.get(code)
       if (!binding) return
       this.pressed.delete(code)
+      const pair = this.pairs.get(code)
+      if (pair) {
+        // Either release ends the skill. The other held key stays consumed
+        // until lifted, even when the move was blocked or interrupted.
+        this.update(pair.code, false, pair.first)
+        this.pairs.delete(pair.first)
+        this.pairs.delete(pair.second)
+        return
+      }
+      const key = p1[binding] ?? p2[binding]
+      for (const seat of [0, 1])
+        if (this.strikes[seat]?.source === code || axes.has(key)) this.single(seat)
       this.update(binding, false, code)
+      return
     }
+    if (this.pressed.has(code)) return
+    const binding = this.resolve(code)
+    const seat = p1[binding] ? 0 : 1
+    const key = p1[binding] ?? p2[binding]
+    if (!key) return
+    this.pressed.set(code, binding)
+    if (attacks.has(key)) {
+      const first = this.strikes[seat]
+      const slot = first ? pairSlot(first.key, key) : -1
+      if (first && slot >= 0) {
+        this.strikes[seat] = undefined
+        const pair = { first: first.source, second: code, code: skillCode(slot) }
+        this.pairs.set(first.source, pair)
+        this.pairs.set(code, pair)
+        this.update(pair.code, true, first.source)
+        return
+      }
+      this.single(seat)
+      this.strikes[seat] = { binding, key, source: code, age: 0 }
+      return
+    }
+    this.update(binding, true, code)
   }
   private update(code: string, on: boolean, source: string, cancel = false) {
     const seat = p1[code] ? 0 : 1
@@ -134,7 +180,9 @@ export class Controls {
     }
   }
   clear() {
-    this.modifier = false
+    this.strikes.length = 0
+    this.pairs.clear()
+    this.preview = undefined
     this.pressed.clear()
     this.held.forEach((keys) => keys.clear())
     this.issued.forEach((keys) => keys.clear())
@@ -142,6 +190,14 @@ export class Controls {
     this.resetPad?.()
   }
   frame(): [Set<string>, Set<string>] {
+    const wasSummoning = this.issued.some((s) => s.has('summon'))
+    // Allow a second strike to arrive up to two samples later. A quick
+    // tap dispatches on keyup. Movement, jump, guard and summon never wait.
+    for (const [seat, first] of this.strikes.entries()) {
+      if (!first) continue
+      const held = this.held[seat]
+      if (++first.age >= 3 || held.has('up') || held.has('guard') || held.has('down')) this.single(seat)
+    }
     const keys: [Set<string>, Set<string>] = [new Set(), new Set()]
     for (const [seat, held] of this.held.entries()) {
       const last = this.issued[seat],
@@ -164,6 +220,16 @@ export class Controls {
         return false
       })
       this.issued[seat] = new Set(out)
+    }
+    // A simultaneous jump cannot preempt a summon. Holding O does not
+    // disable a later, independent jump.
+    if (keys.some((s) => s.has('summon')) && !wasSummoning) {
+      for (const [seat, out] of keys.entries()) {
+        if (!out.delete('up')) continue
+        this.held[seat].delete('up')
+        this.issued[seat].delete('up')
+        this.pending[seat] = this.pending[seat].filter((edge) => edge.key !== 'up')
+      }
     }
     // Resolve stance after sampling both layouts. A single held guard can
     // switch height without a release edge or a new perfect-guard window.

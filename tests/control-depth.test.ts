@@ -39,7 +39,7 @@ test('Number row and keypad aliases share single jump and crouch states', () => 
 test('Walking independently preserves simultaneous jump, double tap dash and ordered quick attacks', () => {
   const c = new Controls()
   c.set('KeyS', true)
-  for (const code of ['KeyA', 'KeyA', 'KeyL', 'KeyJ', 'KeyN', 'KeyK']) {
+  for (const code of ['KeyA', 'KeyA', 'KeyL', 'KeyJ', 'KeyU', 'KeyK']) {
     c.set(code, true)
     c.set(code, false)
   }
@@ -48,7 +48,7 @@ test('Walking independently preserves simultaneous jump, double tap dash and ord
   }
   c.clear()
   c.set('KeyW', true)
-  for (const code of ['Skill4', 'KeyJ', 'Skill1', 'Skill0', 'Skill3', 'KeyN', 'KeyM', 'KeyK']) {
+  for (const code of ['Skill4', 'KeyJ', 'Skill1', 'Skill0', 'Skill3', 'KeyU', 'KeyI', 'KeyK']) {
     c.set(code, true)
     c.set(code, false)
   }

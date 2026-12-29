@@ -20,7 +20,7 @@ async function compile() {
       '__DATA(title.png)__',
       existsSync('assets/title.webp') ? '__DATA(title.webp)__' : '__DATA(title.png)__',
     )
-    .replace('/* MOBILE */', () => readFileSync('src/ui/mobile.css', 'utf8'))
+    .replace('/* MOBILE */', () => readFileSync('src/ui/mobile.css', 'utf8') + readFileSync('src/ui/key-settings.css', 'utf8'))
     .replace('</style>', () => readFileSync('src/net/lobby.css', 'utf8') + readFileSync('src/net/squad.css', 'utf8') + '</style>')
     .replaceAll(
       /__DATA\(([^)]+)\)__/g,

@@ -153,7 +153,7 @@ export function stepDirection(p: Player, q: Player, move: DirectionMove) {
   p.x = clamp(p.x + p.dir * Math.min(travel, room), 62, 1218)
   if (move.lane) {
     let step = move.lane * (smooth(end) - smooth(start))
-    // Holding W or S through a confirmed J → N → K should stop on the
+    // Holding W or S through a confirmed J → U → K should stop on the
     // opponent's flank. Never reverse a step or chase an escaping opponent.
     if (q.pressureHits && q.lastAttacker === p.index + (p.mate ? 2 : 0)) {
       const sign = Math.sign(step)
