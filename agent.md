@@ -1,0 +1,50 @@
+# 《AGI 格斗》开发指南
+
+改招式时，先在训练场确认起手和命中，再到联机房间核对双方的画面和血量。一个技能即使在单机表现正常，网络延迟下重算过去几帧时也可能重复扣血。下面按需要修改的功能列出源码和验证方法。
+
+## 启动游戏
+
+使用 Node.js 24，与仓库的持续集成环境保持一致。首次运行或锁文件变更后，在仓库根目录执行 `npm ci`。
+
+| 目的 | 操作 | 验证结果 |
+| --- | --- | --- |
+| 边改边看 | `npm run dev` | 打开 [本地游戏](http://127.0.0.1:5173/)，修改源码后刷新页面，能看到新结果 |
+| 测试打包版本 | `npm run build && npm start` | 用两个浏览器窗口访问本地游戏，一个建房，另一个输入房间码加入 |
+| 测试离线包 | `npm run build` | 将生成的 `index.html` 单独复制到空目录，断网打开，能进入训练场并召唤伙伴 |
+
+两个服务默认都使用 5173 端口，切换时先停止上一个。离线文件可用于单机测试，联机需要房间服务。
+
+## 按任务找代码
+
+| 任务 | 从这里开始 | 重点检查 |
+| --- | --- | --- |
+| 调整拳脚、蓄力和状态 | [角色数据](src/data/fighters.ts)、[战斗判定](src/engine/battle.ts)、[方向组合](src/engine/directions.ts)、[专属机制](src/engine/signatures.ts) | 左右换边后判定一致。检查纵深、蓄力中断、受控保护和对手能否走出攻击范围 |
+| 调整召唤物 | [伙伴数据](src/data/summons.ts)、[行动](src/engine/partner.ts)、[自动技能](src/engine/partner-skills.ts) | 满算力时默认单按 O 召唤。伙伴有独立血量，能自主施法。击倒伙伴后确认持续效果按设计结束 |
+| 改键或调整触控 | [键位](src/engine/bindings.ts)、[动作解析](src/engine/control.ts)、[移动端](src/ui/mobile.ts)、[出招表](src/ui/movelist.ts) | 测简单、组合、街机三套模式。改键后刷新仍生效。手机横屏同时推摇杆和按技能，松手后停止移动 |
+| 修改表现 | [页面](src/page.html)、[主程序](src/main.ts)、[动作编排](src/art/choreography.ts)、[音效](src/audio.ts) | 动作与命中帧对齐。保留音效开关，不加入人声或台词气泡 |
+| 调整房间或 2v2 | [房间服务](net/server.mjs)、[单挑同步](src/net/duel.ts)、[选位](src/net/seating.ts)、[组队同步](src/net/squad-sync.ts) | 用 2 至 4 个独立窗口验证换边、换位、电脑补位和开战后各端的血量与胜负 |
+
+## 让各端得到相同的结果
+
+1. 战斗每秒推进 60 步。用战斗帧计时，避免让系统时间、渲染帧率或未固定种子的随机数影响命中、消耗和冷却。
+2. 联机传递动作，键盘映射保留在本机。变更输入时核对 [rules.ts](src/net/rules.ts) 的 `mask`、`decode` 和 `heldMask`。延迟期间不能凭空多出一次攻击、跳跃或召唤。
+3. 新增影响胜负的状态时，检查 `Battle.checkpoint()` 是否保存和恢复它。可变数组和集合需要独立快照。核对 `checksum()` 是否能发现差异。若新旧客户端对相同输入会算出不同结果，更新 `rulesVersion`。
+4. 用 [回滚测试](tests/rollback.test.ts) 和 [组队同步测试](tests/squad-sync.test.ts) 比较正常输入与延迟输入。相同操作重算后，双方血量、伙伴状态和确认帧校验值应一致。
+
+## 验证与交付
+
+先跑相关用例。例如，修复连续受控后无法脱身的问题时，运行 `npx tsx --test tests/escape.test.ts`。调整角色强度时，可用 `npx tsx scripts/balance.ts` 比较改动前后的电脑对测结果，再实际换边试玩。
+
+提交前依次执行以下检查。任一步失败，先处理失败原因，再重新验证。
+
+```sh
+npm run check
+npm test
+npm run build:web
+git diff --check
+git diff --cached --check
+```
+
+- **公开内容**　检查 `git status --short` 和暂存差异，保留[素材署名](assets/references/MANIFEST.md)。排除原始参考图、密钥、房间凭据、依赖目录和构建产物。玩法或键位改变时，同步更新 [README](README.md) 和游戏内提示。
+- **宣传片**　README 顶部的 GitHub 视频附件地址需单独成段。替换后用未登录窗口确认播放器能播放，并检查 60 秒和 30 秒原片下载、片尾二维码和游戏入口。视频原片位于 `docs/`，不会打入游戏。
+- **发布**　上游仓库的 `main` 由 [发布工作流](.github/workflows/web.yml) 自动构建和发布。保留[固定游戏地址](https://kpae.ai/agi-fighter/)和相对接口 `./api/room`。仅在受信任的工作流内运行 `scripts/publish.mjs`。已获授权推送时，核对远端提交和工作流结果，报告提交链接。

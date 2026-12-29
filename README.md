@@ -1,14 +1,23 @@
 # AGI 格斗 · AGI FIGHTER
 
-[打开网页版](https://kpae.ai/agi-fighter/)，点「联机对战」即可创建 2 至 4 人的房间。离线包双击 `index.html` 可以玩人机对战、训练场和角色图鉴。GitHub 源码版请先按下方「修改与验证」生成这个文件。
+**[立即开打](https://kpae.ai/agi-fighter/)** · [快速上手](#快速上手) · [手机操作](#手机操作) · [本地运行](#修改与验证) · [开发指南](agent.md)
 
-[![《AGI 格斗》山姆对阵达里奥，点击下载一分钟宣传片](docs/showdown.jpg)](https://github.com/kapelame/agi-fighter/raw/refs/heads/main/docs/agi-fighter-60s.mp4)
+召唤你的模型伙伴，和朋友来一场像素格斗。打开网页版，点「联机对战」创建房间，分享邀请链接即可开打。支持 2 至 4 人联机，2v2 可以让电脑补位。
 
-**[下载 60 秒完整版](https://github.com/kapelame/agi-fighter/raw/refs/heads/main/docs/agi-fighter-60s.mp4)** · [下载 30 秒实战版](https://github.com/kapelame/agi-fighter/raw/refs/heads/main/docs/showdown.mp4) · 1080p 横屏 · 游戏原声音效
+## 一分钟看完《AGI 格斗》
 
-完整版前 30 秒展示选人、手机摇杆、模型召唤和 2v2 组队。后 30 秒连看四场对决，山姆瞬防反击达里奥，杨植麟连发三页 PPT，唐杰反手把徒弟拖进回收站。梁文锋残血叫来大肥鱼，连回两口血，罗福莉直接开出了小米 SU7。
+https://github.com/user-attachments/assets/8551df94-a639-4564-b006-f9b663d02d0c
+
+**[下载 60 秒完整版](https://github.com/kapelame/agi-fighter/raw/refs/heads/main/docs/agi-fighter-60s.mp4)** · [下载 30 秒实战版](https://github.com/kapelame/agi-fighter/raw/refs/heads/main/docs/showdown.mp4) · [宣传片封面](docs/showdown.jpg) · 两版原片均为 1080p，保留游戏音效
+
+- **00:00 玩法演示**　选人、手机摇杆、模型召唤和 2v2 组队。
+- **00:30 四场实战**　山姆瞬防反击达里奥，杨植麟连发三页 PPT，唐杰反手把徒弟拖进回收站。梁文锋残血叫来大肥鱼，连回两口血，罗福莉直接开出了小米 SU7。
 
 片中对局预设了双方的起始血量、算力和站位，技能与命中效果均由游戏实时演算。SU7 冲撞镜头用了四倍慢放。
+
+## 快速上手
+
+网页版可以直接玩。离线包双击 `index.html` 可以玩人机对战、训练场和角色图鉴。从 GitHub 下载源码后，请先按[修改与验证](#修改与验证)生成这个文件。
 
 **手机默认横屏和简单模式**，左手摇杆，右手点技能或召唤头像。详见[手机操作](#手机操作)。
 
