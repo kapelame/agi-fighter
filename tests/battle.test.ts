@@ -304,6 +304,21 @@ test('Kimi 240-frame recording replays actual attacks alongside the prism', () =
   assert(!b.effects.some((e) => e.kind === 'echo'))
 })
 
+test('Kimi records every strike while slowed to fractional frames', () => {
+  const recorded = (key: string, laugh: number) => {
+    const { p, ticks, step } = duel(4, 6, 700)
+    p.laugh = laugh
+    step(key)
+    ticks(110)
+    return p.trace.flatMap((frame) => frame.events).length
+  }
+  for (const key of ['lp', 'hp', 'lk', 'hk', 'a', 'b']) {
+    const expected = key === 'a' ? 3 : 1
+    assert.equal(recorded(key, 0), expected, key)
+    assert.equal(recorded(key, 120), expected, key + ' slowed')
+  }
+})
+
 test('GLM blocks a projectile once, applies Z, then shoots its own lane', () => {
   const { b, p, q, step, ticks, summon } = duel(5, 0, 340)
   summon()
