@@ -5,7 +5,9 @@ import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { handle } from './net/server.mjs'
 import { openDB } from './net/local.mjs'
+import { isFresh, pageTag } from './net/etag.mjs'
 const page = readFileSync(new URL('./index.html', import.meta.url))
+const etag = pageTag(page)
 const db = openDB()
 const lookup = gameMount(process.env.BASE_PATH)
 const host = process.env.HOST || '127.0.0.1'
@@ -23,10 +25,15 @@ const server = createServer(async (req, res) => {
       res.end()
       return
     }
+    const headers = { 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'private, no-cache', ETag: etag }
+    if (isFresh(req.headers['if-none-match'], etag)) {
+      res.writeHead(304, headers)
+      res.end()
+      return
+    }
     res.writeHead(200, {
+      ...headers,
       'Content-Type': 'text/html; charset=utf-8',
-      'Referrer-Policy': 'no-referrer',
-      'Cache-Control': 'private, no-cache',
       'Content-Length': page.length,
     })
     res.end(req.method === 'HEAD' ? null : page)
