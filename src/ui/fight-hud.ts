@@ -189,7 +189,7 @@ const colors = [
 export const skills: Record<Special['technique'], [string, keyof typeof glyphs]> = {
   funding: ['融资弹', 'shot'],
   uppercut: ['升龙', 'fist'],
-  agree: ['附和', 'sound'],
+  agree: ['说得对', 'sound'],
   research: ['引用风暴', 'cards'],
   constitution: ['护盾', 'guard'],
   beam: ['射线', 'bolt'],
@@ -201,7 +201,7 @@ export const skills: Record<Special['technique'], [string, keyof typeof glyphs]>
   veo: ['首尾帧', 'cards'],
   blink: ['闪步', 'bolt'],
   moe: ['稀疏拳', 'fist'],
-  busy: ['繁忙', 'clock'],
+  busy: ['503', 'clock'],
   reason: ['深思', 'star'],
   rhythm: ['连踢', 'sweep'],
   scroll: ['重压', 'cards'],

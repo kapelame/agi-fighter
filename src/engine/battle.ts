@@ -743,7 +743,7 @@ export class Battle {
         p.hp = Math.min(p.hp + Math.round(p.data.hp * 0.2), p.data.hp)
         this.add(p, 40)
         this.sound('heal')
-        this.label(p, 'HP +20%   算力 +40%')
+        this.label(p, '干饭真香！HP+20% 算力+40%')
       }
       if (p.recordsAttacks) {
         p.trace.push({ x: p.x, y: p.y, z: p.z, dir: p.dir, pose: p.pose, phase: p.phase, events: p.recorded })
@@ -1271,7 +1271,7 @@ export class Battle {
       q.inv = 20
       const helper = this.effects.find((e) => e.owner === q.index && e.mate === q.mate && e.kind === 'assist')
       if (helper) helper.life = 0
-      this.label(q, '进食中断')
+      this.label(q, '敢抢我白米饭？！')
       const { x, z } = p
       const retaliate = () => {
         if (q.fallen || !q.hp) return
@@ -1293,7 +1293,7 @@ export class Battle {
       this.fx(q, 'perfect', impactX, impactY, 22)
       // Distant projectiles can be parried, but a shockwave cannot cross the map.
       if (Math.abs(q.x - p.x) <= counter.hitbox.reach + 50 && Math.abs(q.z - p.z) <= 40) {
-        this.label(q, '反震！')
+        this.label(q, '不合规！已封号！')
         this.strike(q, { ...counter, bypass: true, heavy: true, status: 'fracture' }, p)
       }
       return false
@@ -1385,7 +1385,7 @@ export class Battle {
     else if (q.agree) {
       q.agree = 0
       this.after(9, () => {
-        this.label(q, '+1')
+        this.label(q, '你真是个天才！')
         this.strike(p, { damage: a.damage / 2, stun: 12, push: 4, launch: 2 }, q)
       })
     }
@@ -1539,7 +1539,7 @@ export class Battle {
           target.busy = 0
           f.life = 0
           this.add(target, 30)
-          this.label(target, '缓存命中 +30%')
+          this.label(target, '503 服务器繁忙 +30%')
           this.fx(target, 'perfect', f.x, f.y, 19)
           this.sound('perfect')
           return
@@ -1568,7 +1568,8 @@ export class Battle {
             f.vx = (owner.x - f.x) / travel
             f.vy = (owner.y - 115 - f.y) / travel
           }
-          this.fx(target, 'perfect', f.x, f.y, 15)
+          // Keep the caption on the existing spark. Extra effects change the network checksum.
+          this.fx(target, 'perfect', f.x, f.y, 15, { text: '充 Q 币了吗？反弹！' })
           this.sound('perfect')
           return
         }
@@ -2023,7 +2024,7 @@ export class Battle {
           if (!foe || foe.inv || foe.protection || foe.throwAge || !foe.grounded) return
           this.fx(p, 'bars', aimX, GROUND - 115, 34, { z: aimZ })
           if (this.strike(p, quick(25, { push: 0, stun: 18, dir: facing }), foe) && !foe.controlGuard)
-            this.label(foe, '宪法圣裁 · 打断')
+            this.label(foe, '403 钱不退号已封！')
           // The low follow-up can break a guard, but only travels across
           // the original lane and never turns around to chase a sidestep.
           const crab = this.missile(
@@ -2132,7 +2133,7 @@ export class Battle {
         })
       },
       record: () => {
-        this.label(p, '定格剪辑')
+        this.label(p, '别长六根手指！ACTION!')
         const center = Math.abs(p.x - aimX) < 805 ? aimX : p.x + facing * 430
         const occupant = area(162, 44, 18, center)
         this.fx(p, 'camera', center, GROUND - 115, 95, { z: aimZ })

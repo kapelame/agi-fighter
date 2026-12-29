@@ -1098,6 +1098,8 @@ function impact(c: Ctx, e: Effect) {
   }
 }
 
+const hasCaption = (e: Effect) => e.kind === 'label' || (e.kind === 'perfect' && !!e.text)
+
 function labels(c: Ctx, b: Battle, roster: Player[]) {
   // The latest call has priority. Older calls rise to the next free line.
   // If there is no room over a jumping fighter, move the call alongside.
@@ -1113,7 +1115,7 @@ function labels(c: Ctx, b: Battle, roster: Player[]) {
   }
   for (let i = b.effects.length - 1; i >= 0; i--) {
     const e = b.effects[i]
-    if (e.kind !== 'label' || !e.text) continue
+    if (!hasCaption(e) || !e.text) continue
     const msg = e.text
     const tint = msg.includes('%') || msg.includes('GUARD') || msg === 'ACT' ? CYAN : GOLD
     const rise = msg === 'THINK' ? 38 : msg === 'ACTION!' ? 46 : msg.length > 19 ? 64 : 0
@@ -1383,7 +1385,7 @@ export function drawEffects(c: Ctx, b: Battle, front: boolean) {
     else summonMove(ink, e, b)
     ink.restore()
   }
-  if (front && b.effects.some((e) => e.kind === 'label')) {
+  if (front && b.effects.some(hasCaption)) {
     labels(ink, b, roster)
   } else if (buffs) {
     for (const p of roster) {
