@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { decode, heldMask, mask, maxMask } from '../src/net/rules.ts'
+import { checksum, decode, heldMask, mask, maxMask } from '../src/net/rules.ts'
 import { SquadSync } from '../src/net/squad-sync.ts'
+import { activePair } from '../src/ui/active-pair.ts'
 
 const seats = [0, 1, 2, 3]
 const idle = (): [Set<string>, Set<string>] => [new Set(), new Set()]
@@ -408,5 +409,31 @@ test('Four peers correct a late MoE release without duplicating its hit, even wh
     assert.equal(c.battle.players[1].hp, 1826)
     assert.equal(c.battle.players[0].sequence, 1)
     assert.deepEqual(JSON.parse(out[c.seat]).checks, JSON.parse(out[0]).checks)
+  }
+})
+
+test('All 60 seat assignments keep controls and local skill bars with the chosen fighter', () => {
+  const moves = ['lp', 'hp', 'lk', 'hk']
+  function* assignments(order: number[] = []): Generator<number[]> {
+    if (order.length >= 2) yield order
+    for (const seat of seats) if (!order.includes(seat)) yield* assignments([...order, seat])
+  }
+  for (const order of assignments()) {
+    // Clients are in join order. Even 1P may be a CPU, with all humans on red.
+    const { clients, errors, sync, cycle } = room(order)
+    for (const [i, c] of clients.entries()) {
+      c.battle.state = 'fight'
+      c.step(() => [new Set([moves[i]]), new Set()])
+    }
+    sync()
+    cycle()
+    assert.deepEqual(errors, [], order.join(','))
+    const expected = checksum(clients[0].battle)
+    for (const c of clients) {
+      const fighters = c.battle.roster
+      assert.equal(activePair(c.battle, c.seat)[c.seat % 2], fighters[c.seat])
+      assert.deepEqual(order.map((seat) => fighters[seat].move), moves.slice(0, order.length))
+      assert.equal(checksum(c.battle), expected)
+    }
   }
 })

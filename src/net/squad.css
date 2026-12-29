@@ -40,7 +40,7 @@
   text-align: center;
   text-decoration: none;
 }
-#squad input[hidden] { display: none }
+#squad [hidden] { display: none }
 #squad input, #squad select {
   background: #080e2e;
   box-shadow: none;
@@ -128,8 +128,8 @@
 #squad p { color: #b6c6e9; font-size: max(14px, 0.82em); line-height: 1.5; margin: 0 }
 #squad #team-msg { color: #ff9994; font-size: 0.9em }
 #squad #team-msg:empty { display: none }
-#squad #team-msg.team-ok, #squad em.team-ok { color: #78ffcb }
-#squad.team-room { width: min(calc(.96 * var(--clear-w)), 834px) }
+#squad #team-msg.team-ok, #squad .team-slot em.team-ok { color: #78ffcb }
+#squad.team-room { width: min(calc(.96 * var(--clear-w)), 834px); container-type: inline-size }
 #squad .team-invite {
   background: #08112f;
   border-block: 1px solid #4f78d8;
@@ -157,11 +157,30 @@
   line-height: 1.45;
   font-size: 0.9em;
 }
+#squad .team-seat { display: flex; gap: 4px }
+#squad .team-move {
+  flex: 0 0 clamp(54px, calc(10 * var(--view-x)), 80px);
+  padding: 0;
+  border-color: var(--accent);
+  color: #0b1536;
+  font-weight: 700;
+  font-size: 0.95em;
+  background: linear-gradient(#fff8, transparent 62%), var(--accent);
+  box-shadow: inset 0 -4px #070e2a50;
+}
+#squad .team-move.team-swap {
+  color: var(--accent);
+  background: linear-gradient(0deg, #07102dbb, #07102d70), var(--base);
+  box-shadow: inset 0 -4px #070e2a88;
+}
+#squad .team-move:disabled { opacity: 0.55 }
+#squad .team-move:active:not(:disabled) { box-shadow: inset 0 3px #070e2a80; padding-top: 3px }
 #squad .team-slot {
+  flex: 1;
   display: flex;
   align-items: center;
-  gap: 0.7em;
-  padding: 0 0.7em 0 0;
+  gap: 0.45em;
+  padding: 0 0.45em 0 0;
   border-color: var(--base);
   background: linear-gradient(105deg, var(--base), #101535 74%);
   text-align: left;
@@ -169,6 +188,7 @@
 }
 #squad .team-slot canvas { width: clamp(40px, calc(7 * var(--view-y)), 68px); height: auto }
 #squad .team-slot small { display: block; font-size: 0.78em; color: var(--accent) }
+#squad .team-self small { color: var(--gold); font-weight: 700 }
 #squad .team-slot strong { font-weight: normal }
 #squad .team-slot em { margin-left: auto; font-style: normal; color: #cedcff; font-size: 0.83em }
 #squad .team-fighters, #squad .team-stages { display: grid; gap: 5px }
@@ -195,8 +215,10 @@
 }
 #squad .team-stages span + span { display: none }
 #squad .team-stages button[aria-pressed=true] { background: #41345a }
-#squad #team-status { color: #bfdbff; font-size: 0.9em }
-#squad #team-start { margin-left: auto; flex: 0 0 32%; min-width: 5.5em; white-space: nowrap }
+#squad #team-status { color: #bfdbff; font-size: 0.9em; margin-right: auto }
+#squad #team-status.team-request { color: var(--gold); font-size: 1em }
+#squad footer button { flex: 0 0 18%; min-width: 4.5em; align-self: stretch; padding: 0.2em 0 }
+#squad #team-start { flex-basis: 32%; min-width: 5.5em; white-space: nowrap }
 @media (max-width: 650px) and (max-height: 650px) {
   #squad.team-room section { padding-inline: 8px }
   #squad .team-slot { position: relative; padding-right: 0.15em; gap: 0.25em }
@@ -254,9 +276,21 @@
   #squad .team-fighters button { display: grid; font-size: 12px; gap: 0; padding: 0 }
   #squad .team-fighters canvas { width: min(100%, calc(10 * var(--view-y))) }
   #squad .team-stages button { padding-block: 0.34em }
-  #squad #team-start { min-height: 32px; padding: 0.25em }
-  #squad #team-close { width: 30px; min-height: 30px }
+  #squad footer button { min-height: 32px; padding: 0.25em }
+  #squad #team-close { width: 30px; min-height: 30px; font-size: 20px }
   #squad .team-go { min-height: 2em }
+  @container (max-width: 520px) {
+    #squad .team-invite > span { display: none }
+    #squad.team-room section { grid-template-columns: auto 1fr }
+    #squad .team-fighters { gap: 2px; grid-template-columns: repeat(2, 1fr) 1.25fr repeat(6, 1fr) }
+    #squad .team-fighters button { font-size: 11px; letter-spacing: -0.4px }
+  }
+  @container (max-width: 410px) {
+    #squad.team-room section { --space: 2px }
+    #squad.team-room header b { display: none }
+    #squad .team-move { flex-basis: 44px }
+    #squad .team-slot canvas { max-width: 28px }
+  }
 }
 @media (max-height: 349px), (max-width: 349px) {
   #squad.team-room { --space: 4px }

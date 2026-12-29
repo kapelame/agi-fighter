@@ -9,6 +9,9 @@ type Hooks = {
   exit: () => void
   pick: (id: number) => void
   slot: (id: number) => void
+  move: (seat: number) => void
+  respond: (accept: boolean) => void
+  cancel: () => void
   stage: (id: number) => void
   start: () => void
   play: (cue: string) => void
@@ -16,7 +19,10 @@ type Hooks = {
 type Room = {
   code: string
   seat: number
-  slots: { human: boolean; pick: number; ready: boolean }[]
+  host: boolean
+  slots: { human: boolean; host: boolean; pick: number; ready: boolean }[]
+  incoming?: number
+  outgoing?: number
   target: number
   stage: number
   canStart: boolean
@@ -91,14 +97,12 @@ export class SquadUI {
           autocapitalize="characters" autocorrect="off" spellcheck="false">
         <select id="team-side" aria-label="选择队伍及座位">
           <option value="">自动选座</option>
-          <option value="1">红队 2P · 对手</option>
-          <option value="2">蓝队 3P · 队友</option>
-          <option value="3">红队 4P · 对手</option>
+          ${seats.map((name, i) => `<option value="${i}">${name}</option>`).join('')}
         </select>
         <button type="submit" id="team-join" class="${invite ? 'team-go' : ''}">加入房间</button>
       </form>
       <div id="team-msg" role="status"></div>
-      <p>想和房主并肩作战？选蓝队 3P。网络直连可能让玩家看到彼此的网络地址，请仅邀请信任的好友。</p>`)
+      <p>同色为队友。入房后可直接入座或与好友换位。直连时玩家可能看到彼此的网络地址，请仅邀请信任的好友。</p>`)
     this.root.querySelectorAll('canvas').forEach((el, i) => portrait(el, [3, 0, 1, 8][i], i < 2 ? 1 : -1))
     const input = this.root.querySelector<HTMLInputElement>('#team-code')!
     const side = this.root.querySelector<HTMLSelectElement>('#team-side')!
@@ -124,7 +128,7 @@ export class SquadUI {
         input.focus()
         return
       }
-      this.hooks.join(code, side.value ? Number(side.value) : undefined)
+      this.hooks.join(code, side.value === '' ? undefined : Number(side.value))
     }
     id('create').onclick = () => this.hooks.create()
     id(invite ? 'join' : 'create').focus({ preventScroll: true })
@@ -141,9 +145,12 @@ export class SquadUI {
       <input id="team-url" aria-label="组队邀请链接" readonly hidden>
       <div class="team-lineup">
         <b>蓝队</b><b>红队</b>
-        ${seats.map((_, i) => `<button id="team-slot${i}" class="team-slot">
-          <canvas></canvas><span><small></small><strong></strong></span><em></em>
-        </button>`).join('')}
+        ${seats.map((_, i) => `<div class="team-seat">
+          <button id="team-slot${i}" class="team-slot">
+            <canvas></canvas><span><small></small><strong></strong></span><em></em>
+          </button>
+          <button id="team-move${i}" class="team-move"></button>
+        </div>`).join('')}
       </div>
       <div class="team-divider" id="team-target"></div>
       <div class="team-fighters">
@@ -153,7 +160,13 @@ export class SquadUI {
         ${stages.map((s, i) => `<button id="team-stage${i}" title="${s}"><span>${s}</span>
           <span>${['硅谷中心', '五道口实验室', 'AGI 竞技场'][i]}</span></button>`).join('')}
       </div>
-      <footer><span role="status" id="team-status"></span><button id="team-start" class="team-go"></button></footer>`)
+      <footer>
+        <span role="status" id="team-status"></span>
+        <button id="team-accept" class="team-go" hidden>同意</button>
+        <button id="team-reject" hidden>拒绝</button>
+        <button id="team-cancel" hidden>撤回</button>
+        <button id="team-start" class="team-go"></button>
+      </footer>`)
     const ticket = id('ticket')
     ticket.textContent = code
     const field = this.root.querySelector<HTMLInputElement>('#team-url')!
@@ -172,7 +185,11 @@ export class SquadUI {
     }
     seats.forEach((_, i) => {
       id('slot' + i).onclick = () => this.hooks.slot(i)
+      id('move' + i).onclick = () => this.hooks.move(i)
     })
+    id('accept').onclick = () => this.hooks.respond(true)
+    id('reject').onclick = () => this.hooks.respond(false)
+    id('cancel').onclick = () => this.hooks.cancel()
     fighters.forEach((_, i) => {
       const btn = id('pick' + i)
       portrait(btn.querySelector('canvas')!, i)
@@ -188,20 +205,29 @@ export class SquadUI {
     const { code, seat, target, slots, stage, busy, canStart, message } = state
     const first = !this.open || !this.root.classList.contains('team-room') || id('ticket').textContent !== code
     if (first) this.buildRoom(code)
-    const host = seat === 0
+    const { host, incoming, outgoing } = state
+    const pending = incoming !== undefined || outgoing !== undefined
+    id('copy').disabled = busy
     const ready = !host && slots[seat].ready
     const count = slots.filter((s) => s.human).length
     slots.forEach((s, i) => {
       const slot = id('slot' + i)
       const self = i === seat
+      const move = id('move' + i)
+      move.hidden = self
+      move.disabled = busy || pending || self
+      move.classList.toggle('team-swap', s.human)
+      move.setAttribute('aria-label', s.human ? '申请与' + seats[i] + '换位' : '入座' + seats[i])
+      label(move, s.human ? '换位' : '入座')
+      slot.classList.toggle('team-self', self)
       slot.disabled = busy || !(self || (host && !s.human))
       slot.setAttribute('aria-pressed', String(i === target))
       portrait(slot.querySelector('canvas')!, s.pick, i % 2 ? -1 : 1)
       label(slot.querySelector('small')!, (i + 1) + 'P' + (self ? ' · 我' : ''))
       label(slot.querySelector('strong')!, fighters[s.pick].short)
       const badge = slot.querySelector('em')!
-      label(badge, !s.human ? '电脑' : !i ? '房主' : s.ready ? '就绪' : '选人')
-      badge.classList.toggle('team-ok', s.human && (!i || s.ready))
+      label(badge, !s.human ? '电脑' : s.host ? '房主' : s.ready ? '就绪' : '选人')
+      badge.classList.toggle('team-ok', s.human && (s.host || s.ready))
     })
     label(id('target'), target === seat ? '选择我的格斗家' : '选择 ' + seats[target] + ' 电脑格斗家')
     fighters.forEach((_, i) => {
@@ -215,12 +241,20 @@ export class SquadUI {
       btn.setAttribute('aria-pressed', String(i === stage))
     })
     const start = id('start')
-    start.disabled = busy || (host && !canStart)
+    start.hidden = pending
+    start.disabled = busy || pending || (host && !canStart)
+    id('accept').hidden = id('reject').hidden = incoming === undefined
+    id('cancel').hidden = outgoing === undefined
+    id('accept').disabled = id('reject').disabled = id('cancel').disabled = busy
     label(start, busy ? '连接中…' : host ? '开始对战' : ready ? '取消准备' : '准备就绪')
     const hint = host
       ? count < 2 ? '等好友，点电脑换人' : canStart ? '全部就绪，可以开战' : '等待其他玩家准备'
       : ready ? '已就绪，等待房主开局' : '选人后点击准备'
-    label(id('status'), message || count + '/4 人 · ' + hint)
+    const status = id('status')
+    status.classList.toggle('team-request', pending)
+    label(status, incoming !== undefined ? seats[incoming] + ' 想和你换位'
+      : outgoing !== undefined ? '等待 ' + seats[outgoing] + ' 同意换位'
+      : message || count + '/4 人 · ' + hint)
     if (first) id(host ? 'copy' : 'pick' + slots[seat].pick).focus({ preventScroll: true })
   }
 
