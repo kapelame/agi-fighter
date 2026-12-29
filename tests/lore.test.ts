@@ -40,10 +40,12 @@ test('matchup, mirror, and 2v2 duo victory quotes resolve deterministically and 
   for (const [pair, quote] of Object.entries(duoWinQuotes)) {
     assert.ok(visualWidth(quote) > 0 && visualWidth(quote) <= 25, `duo ${pair} fits result box`)
   }
-  // Rivalry matchup
+  // Signature rivalry trash talk
+  assert.equal(victoryQuote([3], [8]), '「后悔离开 DeepSeek 了吗？」')
+  assert.equal(victoryQuote([1], [0]), '「别想着上市了，钱都被我吸完了。」')
+  assert.equal(victoryQuote([5], [4]), '「就这种水平，还国模一哥吗？」')
   assert.equal(victoryQuote([3], [0]), matchupQuotes['3-0'])
   assert.equal(victoryQuote([0], [1]), matchupQuotes['0-1'])
-  assert.equal(victoryQuote([4], [0]), matchupQuotes['4-0'])
   // Per-fighter mirror matches
   for (let i = 0; i < fighters.length; i++) {
     assert.equal(victoryQuote([i], [i]), mirrorQuotes[i])

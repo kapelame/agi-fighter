@@ -867,14 +867,14 @@ function summit(c: C, anim: C, teams = false): StageLoop {
   const cheer = [
     '又503了！',
     '号又被封了',
-    '快开源！',
-    '老黄血亏！',
+    '快退钱！',
+    '实锤蒸馏！',
     '别画饼了',
-    '白米饭警告',
-    '显卡冒烟！',
-    '下周发布！',
-    'Are u OK?',
-    '退钱！',
+    '接DeepSeek',
+    '老黄血亏！',
+    '高管全跑了',
+    '明年砍项目',
+    '国模一哥？',
   ]
   const sign = [side(-1), 'AGI', side(1), 'GPU']
   const led = ['#ffffff', '#ffe1a6', '#ff7ab8', '#20eeff', '#ae8bff']
