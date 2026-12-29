@@ -2,6 +2,14 @@
 
 [打开网页版](https://kpae.ai/agi-fighter/)，点「联机对战」即可创建 2 至 4 人的房间。离线包双击 `index.html` 可以玩人机对战、训练场和角色图鉴。GitHub 源码版请先按下方「修改与验证」生成这个文件。
 
+[![《AGI 格斗》实战集锦封面，山姆对阵达里奥，点击下载宣传片](docs/showdown.jpg)](https://github.com/kapelame/agi-fighter/raw/refs/heads/main/docs/showdown.mp4)
+
+**[下载 30 秒实战宣传片](https://github.com/kapelame/agi-fighter/raw/refs/heads/main/docs/showdown.mp4)** · 1080p · 60 帧 · 游戏原声音效
+
+山姆瞬防反击达里奥，杨植麟连发三页 PPT，唐杰反手把徒弟拖进回收站。梁文锋残血叫来大肥鱼，连回两口血，罗福莉直接开出了小米 SU7。
+
+片中对局预设了双方的起始血量、算力和站位，技能与命中效果均由游戏实时演算。SU7 冲撞镜头用了四倍慢放。
+
 **手机默认横屏和简单模式**，左手摇杆，右手点技能或召唤头像。详见[手机操作](#手机操作)。
 
 电脑在主菜单左上角点 **键位设置**，选一套操作模式再点 **保存**。三套都能用 **WASD** 走位、**Shift** 快跑、满算力单按 **O** 召唤。电脑默认使用组合模式，浏览器会优先读取保存的键位。
