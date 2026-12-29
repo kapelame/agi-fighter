@@ -1225,7 +1225,7 @@ export class Battle {
       this.fx(q, 'perfect', impactX, impactY, 22)
       // Distant projectiles can be parried, but a shockwave cannot cross the map.
       if (Math.abs(q.x - p.x) <= counter.hitbox.reach + 50 && Math.abs(q.z - p.z) <= 40) {
-        this.label(q, '不合规 · 反震！')
+        this.label(q, '不合规！已封号！')
         this.strike(q, { ...counter, bypass: true, heavy: true, status: 'fracture' }, p)
       }
       return false
@@ -1303,7 +1303,7 @@ export class Battle {
     else if (q.agree) {
       q.agree = 0
       this.after(9, () => {
-        this.label(q, '说得太对了！')
+        this.label(q, '你真是个天才！')
         this.strike(p, { damage: a.damage / 2, stun: 12, push: 4, launch: 2 }, q)
       })
     }
@@ -1455,7 +1455,7 @@ export class Battle {
           target.busy = 0
           f.life = 0
           this.add(target, 30)
-          this.label(target, '503 请稍后再试 +30%')
+          this.label(target, '503 服务器繁忙 +30%')
           this.fx(target, 'perfect', f.x, f.y, 19)
           this.sound('perfect')
           return
@@ -1480,7 +1480,7 @@ export class Battle {
             f.vy = (owner.y - 115 - f.y) / travel
           }
           this.fx(target, 'perfect', f.x, f.y, 15)
-          this.label(target, '太极借力！')
+          this.label(target, '充 Q 币了吗？反弹！')
           this.sound('perfect')
           return
         }
@@ -1924,7 +1924,7 @@ export class Battle {
           if (!foe || foe.inv || foe.protection || foe.throwAge || !foe.grounded) return
           this.fx(p, 'bars', aimX, GROUND - 115, 34, { z: aimZ })
           if (this.strike(p, quick(25, { push: 0, stun: 18, dir: facing }), foe))
-            this.label(foe, '403 封号警告！')
+            this.label(foe, '403 钱不退号已封！')
           // The low follow-up can break a guard, but only travels across
           // the original lane and never turns around to chase a sidestep.
           const crab = this.missile(
@@ -2033,7 +2033,7 @@ export class Battle {
         })
       },
       record: () => {
-        this.label(p, 'ACTION! 一条过')
+        this.label(p, '别长六根手指！ACTION!')
         const center = Math.abs(p.x - aimX) < 805 ? aimX : p.x + facing * 430
         const occupant = area(162, 44, 18, center)
         this.fx(p, 'camera', center, GROUND - 115, 95, { z: aimZ })
