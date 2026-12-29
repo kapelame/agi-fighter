@@ -1,16 +1,16 @@
 import { fighters } from '../data/fighters'
-import { sprite } from '../art/atlas'
+import { drawPortrait } from '../art/atlas'
 import { drawStage } from '../art/stages'
 import { c, en, grad, ink, poly, rect, star, txt, white, yellow } from './draw'
 import type { RoundVictory, Victory } from './victory-data'
 
-const portraits = document.getElementById('victory-atlas') as HTMLImageElement
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const ramp = (x: number) => Math.max(0, Math.min(1, x))
 const ease = (x: number) => 1 - (1 - ramp(x)) ** 3
 
-// The last three entries locate the prop highlight on a 336 px tile and
+// The last three entries locate the prop highlight on the original tile and
 // shift the crop in a duet so the face and the prop fit the narrower cut.
+const accentTile = 336
 const lights: [string, string, number, number, number][] = [
   ['#55ffdf', '#006983', 251, 204, -35],
   ['#ffbd5f', '#ad3018', 121, 157, -1],
@@ -223,7 +223,6 @@ function portrait(id: number, x: number, team: boolean, age: number, still: bool
   const size = team ? 524 : 672
   const left = Math.round(x - size / 2)
   const top = (team ? 634 : 720) - size
-  const cell = portraits.naturalWidth / 3
   const edge = left + Math.round(ease(age / 24) * (size + 232)) - 80
   c.save()
   if (age < 24) {
@@ -234,8 +233,7 @@ function portrait(id: number, x: number, team: boolean, age: number, still: bool
     c.lineTo(-200, 720)
     c.clip()
   }
-  if (id >= 9) c.drawImage(sprite('pair' + id, 0), left, top, size, size)
-  else c.drawImage(portraits, (id % 3) * cell, Math.floor(id / 3) * cell, cell, cell, left, top, size, size)
+  drawPortrait(c, id, left, top, size)
   c.restore()
   if (age < 24) {
     slash(edge - 36, 0, 54, 720, 148, light)
@@ -244,7 +242,7 @@ function portrait(id: number, x: number, team: boolean, age: number, still: bool
   if (!still) {
     c.save()
     c.translate(left, top)
-    c.scale(size / cell, size / cell)
+    c.scale(size / accentTile, size / accentTile)
     accent(id, age)
     c.restore()
   }

@@ -195,7 +195,9 @@ function showStats(id: number) {
 }
 const thumbs: HTMLCanvasElement[] = []
 const badges: HTMLCanvasElement[] = []
-// A direct nearest-neighbour crop loses most of the partner's face at 28 px.
+// Face the GPU cards, drumsticks, envelopes, phone, snack and watch away from the lower-right badge.
+const propOnRight = new Set([0, 4, 7, 9, 10, 12])
+// A direct nearest-neighbour crop loses most of the partner's face at 26 px.
 // Average the pixels once, then stamp the cached badge at its native resolution.
 function partnerBadge(id: number) {
   if (badges[id]) return badges[id]
@@ -203,7 +205,7 @@ function partnerBadge(id: number) {
   face.width = face.height = 224
   drawSummonFace(face.getContext('2d')!, id, 0, 0, face.width)
   const badge = document.createElement('canvas')
-  badge.width = badge.height = 28
+  badge.width = badge.height = 26
   const ctx = badge.getContext('2d')!
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(face, 0, 0, badge.width, badge.height)
@@ -256,10 +258,12 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
     cut(x + 4, y + 4, w - 8, h - 8, 4)
     c.clip()
     lines(x + 4, y + 4, w - 8, 76, '#ffffff11')
-    drawFace(c, i, x + 2, y + 5, 79)
-    box(x + 48, y + 51, 36, 36, ink, 5)
-    box(x + 50, y + 53, 32, 32, partner.color, 4)
-    c.drawImage(partnerBadge(i), x + 52, y + 55)
+    // Luo holds the SU7 across the center, so shift her slightly to the left.
+    drawFace(c, i, x + (i === 8 ? -5 : 2), y + 5, 79, propOnRight.has(i) ? -1 : 1)
+    const badgeX = x + 51
+    box(badgeX, y + 54, 32, 32, ink, 4)
+    box(badgeX + 2, y + 56, 28, 28, partner.color, 3)
+    c.drawImage(partnerBadge(i), badgeX + 3, y + 57)
     rect(x + 4, y + 84, w - 8, 25, active ? rim : ink)
     txt(f.short, x + w / 2, y + 96, 21, active ? ink : white, 'center', w - 12, false, active ? 1 : 0)
     rect(x + 4, y + 109, w - 8, 22, ink)

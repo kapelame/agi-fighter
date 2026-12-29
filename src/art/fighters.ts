@@ -1,5 +1,5 @@
 import { samplePose, strikeWeight, type Motion } from './choreography.ts'
-import { portrait, sprite, stamp } from './atlas'
+import { drawPortrait, sprite, stamp } from './atlas'
 import { drawDirectionalCut, drawFootwork } from './directional-fx.ts'
 type Ctx = CanvasRenderingContext2D
 const skin = [
@@ -69,7 +69,6 @@ export const fighterPalettes = coats.map((coat, i) => ({
 // low block, recoil, cast, victory, second stance, guard, crouch, KO.
 const postures = [1, 0.99, 0.79, 0.83, 0.99, 0.95, 0.98, 1, 0.725, 0.98, 0.95, 1.05, 0.994, 0.971, 0.739, 1]
 const pivot = [0.5, 0.5, 0.49, 0.42, 0.395, 0.38, 0.295, 0.29, 0.46, 0.57, 0.425, 0.5, 0.5, 0.5, 0.46, 0.5]
-const faceX = [0.55, 0.53, 0.52, 0.5, 0.51, 0.54, 0.52, 0.51, 0.47]
 const scales = [1, 1, 0.98, 0.99, 1, 1, 0.98, 0.99, 0.98, 1, 0.98, 1, 1]
 // Calibrate the new poses against the standing head size. In particular a
 // crouch, a diving shoulder and a flying kick do not fill a standing box.
@@ -268,8 +267,24 @@ export function drawFighter(
   } else stamp(c, cell, dx * unit, dy * unit, h, foot)
   c.restore()
 }
+
+// Downsample each card once so glasses and thin outlines survive at HUD size.
+// Mirror the finished thumbnail for the other team, not a second atlas crop.
+const faces = new Map<string, HTMLCanvasElement>()
 export function drawFace(c: Ctx, id: number, x: number, y: number, size: number, dir = 1) {
-  // Leave room for the heart on Liang Rubo's phone beside his glasses.
-  if (id >= 9) return portrait(c, sprite('pair' + id, 0), x, y, size, dir, id === 9 ? 0.525 : 0.5, 0.95, -0.01)
-  portrait(c, sprite('f' + id, 0), x, y, size, dir, faceX[id], 0.456, -0.012)
+  const key = id + '/' + size
+  let face = faces.get(key)
+  if (!face) {
+    face = document.createElement('canvas')
+    face.width = face.height = size
+    const ctx = face.getContext('2d')!
+    ctx.imageSmoothingQuality = 'high'
+    drawPortrait(ctx, id, 0, 0, size)
+    faces.set(key, face)
+  }
+  c.save()
+  c.translate(Math.round(x + (dir < 0 ? size : 0)), Math.round(y))
+  if (dir < 0) c.scale(-1, 1)
+  c.drawImage(face, 0, 0)
+  c.restore()
 }

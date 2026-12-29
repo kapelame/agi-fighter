@@ -57,32 +57,14 @@ export function stamp(c: Ctx, cel: HTMLCanvasElement, x: number, y: number, h: n
   const w = Math.round((h * cel.width) / cel.height)
   c.drawImage(cel, Math.round(x - w * anchor), Math.round(y - h), w, Math.round(h))
 }
-export function portrait(
-  c: Ctx,
-  cel: HTMLCanvasElement,
-  x: number,
-  y: number,
-  size: number,
-  dir: number,
-  ax: number,
-  r: number,
-  ay = 0,
-) {
-  const scale = cel.height * r
-  c.save()
-  c.translate(Math.round(x + (dir < 0 ? size : 0)), Math.round(y))
-  c.scale(dir < 0 ? -1 : 1, 1)
-  c.imageSmoothingEnabled = false
-  c.beginPath()
-  c.rect(0, 0, size, size)
-  c.clip()
-  const offX = cel.width * ax - scale * 0.5
-  c.drawImage(
-    cel,
-    Math.round((-offX * size) / scale),
-    Math.round((-ay * cel.height * size) / scale),
-    Math.round((cel.width * size) / scale),
-    Math.round((cel.height * size) / scale),
-  )
-  c.restore()
+// Select cards and victory cut-ins share the same square illustration.
+// The original nine fill one 3×3 sheet. Later pairs put the fighter on the left.
+export function drawPortrait(c: Ctx, id: number, x: number, y: number, size: number) {
+  if (id >= 9) {
+    c.drawImage(sprite('pair' + id, 0), x, y, size, size)
+    return
+  }
+  const sheet = document.getElementById('victory-atlas') as HTMLImageElement
+  const cell = sheet.naturalWidth / 3
+  c.drawImage(sheet, (id % 3) * cell, Math.floor(id / 3) * cell, cell, cell, x, y, size, size)
 }
