@@ -5,6 +5,7 @@ export const finishReply = 108
 export const finishImpact = 165
 export const finishStamp = 207
 export const finishFrames = 300
+export const ordinaryKoFrames = 125
 
 export function advanceFinish(age: number) {
   if (age < finishAction) return age >= 12 && (age - 12) % 5 === 0

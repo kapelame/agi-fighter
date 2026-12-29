@@ -1,7 +1,7 @@
 import { fighters } from '../data/fighters'
 import { drawStage } from '../art/stages'
 import { c, en, grad, ink, poly, rect, star, txt, white, yellow } from './draw'
-import type { Victory } from './victory-data'
+import type { RoundVictory, Victory } from './victory-data'
 
 const portraits = document.getElementById('victory-atlas') as HTMLImageElement
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -276,16 +276,16 @@ function details(win: Victory, age: number) {
   const primary = fighters[win.lead]
   const color = lights[win.lead][0]
   const name = win.mate === undefined ? primary.name : primary.short + ' & ' + fighters[win.mate].short
-  const label = win.preview ? '图鉴' : win.side
+  const label = win.preview ? win.practice ?? '图鉴' : win.side
   const badge = !win.preview && (label === '红队' || label === '2P') ? '#ff8177' : color
   slash(694, 213, 81, 48, 10, badge)
   txt(label, 730, 237, 25, ink, 'center', 64, false, 1)
   txt(name, 790, 235, 42, white, 'left', 412, false, 2, 4)
   rect(685, 275, 520, 2, '#8297da77')
   if (win.preview) {
-    txt('胜利预览', 687, 300, 22, color)
+    txt(win.practice ? '训练场' : '胜利预览', 687, 300, 22, color)
     txt('对阵  ' + fighters[win.rival].short, 948, 300, 22, '#c8d8ff', 'center')
-    en('0' + (win.lead + 1) + ' / 09', 1204, 300, 15, white, 'right')
+    if (!win.practice) en('0' + (win.lead + 1) + ' / 09', 1204, 300, 15, white, 'right')
   } else {
     en(win.score, 688, 301, 21, yellow)
     rect(815, 294, 156, 12, '#394674')
@@ -315,4 +315,18 @@ export function victory(result: Victory, stage: number, age: number) {
   heroes(result, t, still)
   title(t, still)
   details(result, t)
+}
+
+// Round wins never offer the end-of-match voting buttons.
+export function intermission(cut: RoundVictory, stage: number, preview: boolean, waiting: boolean) {
+  const { win, age, round, duration } = cut
+  victory(win, stage, age)
+  const color = lights[win.lead][0]
+  const label = preview ? '胜利预览' : win.preview ? '对练获胜' : '第 ' + round + ' 局获胜'
+  const next = waiting ? '等待玩家同步…' : win.preview ? '继续训练' : '下一局'
+  slash(783, 464, 336, 62, 16, color)
+  txt(label, 943, 494, 34, ink, 'center', 302, false, 1)
+  txt(next, 943, 583, 23, white, 'center')
+  rect(776, 615, 334, 6, '#323965')
+  rect(776, 615, 334 * (1 - age / duration), 6, color)
 }

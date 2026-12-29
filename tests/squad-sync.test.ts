@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { checksum, decode, heldMask, mask, maxMask } from '../src/net/rules.ts'
 import { SquadSync } from '../src/net/squad-sync.ts'
 import { activePair } from '../src/ui/active-pair.ts'
+import { roundVictory, type RoundVictory } from '../src/ui/victory-data.ts'
 
 const seats = [0, 1, 2, 3]
 const idle = (): [Set<string>, Set<string>] => [new Set(), new Set()]
@@ -179,6 +180,36 @@ test('KO, result and restoring all four pilots across rounds are synchronized', 
     assert.equal(c.battle.winner, 0)
     assert.equal(c.battle.state, 'end')
     assert.equal(c.played, clients[0].played)
+  }
+})
+
+test('Every peer sees the same round portraits after a red teammate wins, with or without CPU takeover', () => {
+  for (const occupied of [[0, 1], [0, 1, 3], seats]) {
+    const { clients, finished, cycle, errors } = room(occupied)
+    const cards: (RoundVictory | undefined)[] = []
+    const shown = clients.map(() => 0)
+    for (const { battle: b } of clients) {
+      b.state = 'fight'
+      b.players[1].hp = b.players[0].hp = b.mates![0].hp = 0
+    }
+    for (let i = 0; i < 166; i++) {
+      cycle()
+      for (const [peer, c] of clients.entries()) {
+        const card = roundVictory(c.battle, cards[peer])
+        cards[peer] = card
+        if (!card) continue
+        assert.equal(card.age, shown[peer])
+        shown[peer]++
+        assert(!card.win.preview)
+        assert.equal(card.win.side, '红队')
+        assert.equal(card.win.lead, 1)
+        assert.equal(card.win.mate, 8)
+        assert.equal(card.win.score, '0 - 1')
+      }
+    }
+    assert.deepEqual(shown, clients.map(() => 110))
+    assert.deepEqual(finished, [0, 0, 0, 0])
+    assert.deepEqual(errors, [])
   }
 })
 

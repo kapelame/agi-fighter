@@ -4,6 +4,7 @@ import {
   keyart,
   grad,
   box,
+  poly,
   rect,
   txt,
   en,
@@ -320,7 +321,7 @@ export const menus = [
   ['训练场', 'TRAINING', 'bag'],
   ['角色图鉴', 'GALLERY', 'book'],
 ]
-export const rowY = (i: number) => 320 + i * 79
+export const rowY = (i: number) => 301 + i * 83
 export function keyboardButton(x: number, y: number, w: number, hover: string) {
   const hot = hover === 'key-settings'
   panel(x, y, w, 44, hot ? '#fff48f' : '#8492c7', hot ? '#34325e' : '#080b2ce8', 6, 2)
@@ -330,6 +331,22 @@ export function keyboardButton(x: number, y: number, w: number, hover: string) {
     rect(x + 146, y + 10, 2, 24, '#485379')
     txt(modeNames[activeMode], x + 163, y + 22, 20, ice, 'left', w - 176, false, 1)
   }
+}
+// The two banners sit below the faces and leave the menu's tap area clear.
+function teamMark(open: boolean) {
+  const accent = open ? ice : '#ffae4d'
+  const edge = open ? '#006ee7' : '#d52b25'
+  c.save()
+  c.translate(open ? 189 : 1091, 646)
+  c.rotate(open ? -0.055 : 0.055)
+  c.transform(1, 0, -0.18, 1, 0, 0)
+  const dir = open ? 1 : -1
+  poly([-215 * dir, -24, 117 * dir, -24, 150 * dir, 27, -215 * dir, 27], '#050720d9')
+  rect(-132, 22, 264, 6, edge)
+  rect(-112, 22, 224, 3, accent)
+  for (let i = 0; i < 3; i++) rect(dir * (105 + i * 12) - 3, -16, 6, 28, i === 2 ? edge : accent)
+  txt(open ? '开源阵营' : '闭源阵营', 0, -2, 40, grad(-19, 36, white, white, accent), 'center', 182, false, 2, 4)
+  c.restore()
 }
 export function title(t: number, current: number, hover = '') {
   c.drawImage(keyart, 0, 0, 1280, 720)
@@ -342,18 +359,20 @@ export function title(t: number, current: number, hover = '') {
     rect(side ? 1280 - x : x, y, (i % 3) * 2 + 2, (i % 2) * 2 + 3, side ? '#ffcf53' : '#4bfaff')
   }
   c.globalAlpha = 1
-  c.drawImage(logo, 346, 87, 595, 190)
+  teamMark(true)
+  teamMark(false)
+  c.drawImage(logo, 399, 58, 492, 152)
   const flicker = Math.max(0, Math.sin(t * 0.04))
-  star(692, 123, Math.floor(4 + 3 * flicker), 'white')
-  star(424, 144, Math.floor(6 - 4 * flicker), 'white')
-  star(873, 203, Math.floor(3 + 2 * Math.cos(t * 0.06)), white)
+  star(686, 90, Math.floor(4 + 3 * flicker), 'white')
+  star(456, 109, Math.floor(6 - 4 * flicker), 'white')
+  star(830, 149, Math.floor(3 + 2 * Math.cos(t * 0.06)), white)
   for (let j = 0; j < 3; j++) {
-    let w = 48 - 11 * j
-    rect(467 - w, 263 + j * 6, w, 3, ['#fff475', '#ffb332', '#ff7442'][j])
-    rect(813, 263 + j * 6, w, 3, ['#80f8ff', '#23ceff', '#4476ff'][j])
+    let w = 26 - 7 * j
+    rect(474 - w, 228 + j * 6, w, 3, ['#fff475', '#ffb332', '#ff7442'][j])
+    rect(806, 228 + j * 6, w, 3, ['#80f8ff', '#23ceff', '#4476ff'][j])
   }
   c.save()
-  c.translate(640, 270)
+  c.translate(640, 235)
   c.transform(1, -0.008, -0.16, 1, 0, 0)
   en('AGI FIGHTER', 0, 2, 27, '#34559f', 'center', 328, 4)
   en('AGI FIGHTER', 0, -1, 27, white, 'center', 328)
@@ -361,7 +380,7 @@ export function title(t: number, current: number, hover = '') {
   menus.forEach(([label, sub, id], i) => {
     let on = i === current,
       y = rowY(i),
-      w = on ? 382 : 354,
+      w = on ? 356 : 338,
       x = 640 - w / 2
     if (on) {
       c.save()
@@ -381,11 +400,10 @@ export function title(t: number, current: number, hover = '') {
       lines(x + 6, y + 6, 39, 48, '#fffacf44')
       lines(x + w - 45, y + 6, 39, 48, '#fffacf44')
       for (let k of [-1, 1]) {
-        let ax = 640 + k * (222 + Math.floor(Math.sin(t * 0.12) * 3))
-        arrow(ax + 4 * k, y + 30, -k, 7, ink)
-        arrow(ax, y + 30, -k, 5, '#ffcd29')
-        rect(ax - 2, y + 15, 4, 30, '#fff8b2')
-      }
+        let ax = 640 + k * (164 + Math.floor(Math.sin(t * 0.12) * 2))
+        arrow(ax, y + 32, -k, 3, '#fff581')
+        arrow(ax, y + 30, -k, 3, '#a84213')
+          }
     }
     icon(id, 506, y + 30, 3, on)
     txt(label, 548, y + 30, 30, on ? ink : online ? '#b9ffff' : white, 'left', 134, false, 1)

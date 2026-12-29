@@ -1,7 +1,7 @@
 import { fighters, type Move, type Special } from '../data/fighters.ts'
 import { summons } from '../data/summons.ts'
 import { partnerStep } from './partner.ts'
-import { advanceFinish, finishAction, finishFrames } from './finish.ts'
+import { advanceFinish, finishAction, finishFrames, ordinaryKoFrames } from './finish.ts'
 import {
   readDirection,
   getDirectionMove,
@@ -625,8 +625,10 @@ export class Battle {
         }
         this.effects = this.effects.filter((e) => ++e.age < e.life)
       }
-      if (this.age >= (finisher ? finishFrames : 125)) {
-        if (this.winner >= 0 && this.wins[this.winner] >= 2) {
+      if (this.age >= (finisher ? finishFrames : ordinaryKoFrames)) {
+        if (this.mode === 'training') {
+          this.resetTraining()
+        } else if (this.winner >= 0 && this.wins[this.winner] >= 2) {
           this.state = 'end'
           this.age = 0
         } else {
@@ -752,8 +754,12 @@ export class Battle {
       }
       if (this.mode === 'training') {
         if (!p.assist && !p.cast && (p.index === 0 || this.dummy !== 2)) p.meter = 100
-        p.hp = Math.max(1, p.hp)
-        if (!p.recovery && !p.stun && !p.root) p.hp = p.data.hp
+        // Sparring has a full life bar per attempt. Passive dummies still
+        // refill between strings so practicing a combo is never interrupted.
+        if (this.dummy !== 2) {
+          p.hp = Math.max(1, p.hp)
+          if (!p.recovery && !p.stun && !p.root) p.hp = p.data.hp
+        }
       }
     }
     if (this.mates) {
@@ -782,7 +788,7 @@ export class Battle {
           p.pilot = undefined
         }
       if (!this.time || this.teamHealth(0) === 0 || this.teamHealth(1) === 0) this.ko()
-    } else if (this.mode !== 'training' && (one.hp <= 0 || two.hp <= 0 || this.time === 0)) this.ko()
+    } else if (one.hp <= 0 || two.hp <= 0 || this.time === 0) this.ko()
   }
   teamHealth(i: number) {
     const p = this.players[i],
@@ -792,7 +798,7 @@ export class Battle {
   private ko() {
     const delta = this.teamHealth(0) - this.teamHealth(1)
     this.winner = delta > 0 ? 0 : delta < 0 ? 1 : -1
-    if (this.winner >= 0) this.wins[this.winner]++
+    if (this.winner >= 0 && this.mode !== 'training') this.wins[this.winner]++
     this.state = 'ko'
     this.age = 0
     this.shake = 15

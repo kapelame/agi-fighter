@@ -16,8 +16,15 @@ import { c, rect, key, txt, ink, box, white, canvas, touchLayout } from './ui/dr
 import { help, options, tool, pauseItems, endItems, previewItems } from './ui/menus'
 import { activePair } from './ui/active-pair'
 import { fight } from './ui/combat'
-import { victory } from './ui/victory'
-import { galleryVictory, matchVictory, type Victory } from './ui/victory-data'
+import { intermission, victory } from './ui/victory'
+import {
+  galleryVictory,
+  matchVictory,
+  roundVictory,
+  trainingVictory,
+  type RoundVictory,
+  type Victory,
+} from './ui/victory-data'
 import { fighters } from './data/fighters'
 
 type Scene = 'home' | 'choose' | 'play' | 'result'
@@ -42,6 +49,10 @@ let listing = false,
 let previewKO: Battle | undefined
 let result: Victory
 let victoryStart = 0
+let roundCut: RoundVictory | undefined
+let trainingCut: RoundVictory | undefined
+const resultDelay = 60
+const resultReady = () => result.preview || tick - victoryStart >= resultDelay
 const unlock = () => sound.unlock()
 const play = (name: string) => sound.play(name)
 const show = (s: string) => {
@@ -73,6 +84,7 @@ function onlineHome() {
   home()
 }
 function onlineRun(battle: Battle, stage: number) {
+  roundCut = trainingCut = undefined
   b = battle
   select.stage = stage
   select.mode = 4
@@ -90,6 +102,7 @@ function resultItems() {
   return result.preview ? previewItems : endItems
 }
 function showVictory(win: Victory) {
+  roundCut = trainingCut = undefined
   result = win
   victoryStart = tick
   manual = paused = listing = false
@@ -144,6 +157,7 @@ function peek(id: number) {
   }
 }
 function start() {
+  roundCut = trainingCut = undefined
   controls.clear()
   cursor = 0
   manual = paused = false
@@ -224,12 +238,19 @@ function previewVictory(offset = 0) {
   select.id = (select.id + offset + fighters.length) % fighters.length
   showVictory(galleryVictory(select.id))
 }
+function previewTrainingVictory() {
+  if (b.state !== 'fight') return
+  controls.clear()
+  trainingCut = { win: trainingVictory(b), age: 0, round: b.round, duration: 150 }
+  play('win')
+}
 function returnFromVictory() {
   scene = 'choose'
   cursor = 0
   wire()
 }
 function home() {
+  roundCut = trainingCut = undefined
   scene = 'home'
   cursor = menu
   paused = manual = false
@@ -243,6 +264,7 @@ function pause() {
     else squad.leave()
     return
   }
+  trainingCut = undefined
   paused = !paused
   cursor = 0
   controls.clear()
@@ -349,6 +371,8 @@ function act() {
     confirmFighter()
     return
   }
+  // A last flurry of J / Space should never vote for an immediate rematch.
+  if (scene === 'result' && !resultReady()) return
   play('confirm')
   if (scene === 'home') {
     chooseMode(modeIds[cursor])
@@ -387,10 +411,12 @@ function stage(i: number) {
   play('select')
 }
 function dummy() {
+  if (b.state === 'ko') return
   b.dummy = (b.dummy + 1) % 3
   play('select')
 }
 function reset() {
+  roundCut = trainingCut = undefined
   controls.clear()
   b.resetTraining()
   play('confirm')
@@ -429,6 +455,11 @@ function events(e: KeyboardEvent) {
   if (k === 'Space' || k === 'Enter' || k.startsWith('Arrow') || k.startsWith('Numpad')) e.preventDefault()
   if (e.repeat) return
   unlock()
+  if (trainingCut) {
+    if (k === 'Escape') trainingCut = undefined
+    else if (keyAction(k) === 'mute') mute()
+    return
+  }
   if (previewKO) {
     if (k === 'Escape') previewKO = undefined
     else if (keyAction(k) === 'mute') mute()
@@ -494,6 +525,7 @@ function events(e: KeyboardEvent) {
     act()
     return
   }
+  if (scene === 'result' && !resultReady()) return
   const dx = ['KeyA', 'ArrowLeft'].includes(k) ? -1 : ['KeyD', 'ArrowRight'].includes(k) ? 1 : 0
   const dy = ['KeyW', 'ArrowUp'].includes(k) ? -1 : ['KeyS', 'ArrowDown'].includes(k) ? 1 : 0
   if ((dx || dy) && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur()
@@ -624,9 +656,9 @@ function buttons() {
       button(
         'mode' + modeIds[i],
         name,
-        450,
+        462,
         rowY(i),
-        380,
+        356,
         63,
         () => {
           cursor = i
@@ -704,18 +736,20 @@ function buttons() {
       }
     }
   } else if (scene === 'result') {
-    resultItems().forEach((name, i) =>
-      button(
-        'r' + i,
-        name,
-        780,
-        456 + i * 66,
-        320,
-        54,
-        () => item(i),
-        () => choose(i),
-      ),
-    )
+    if (resultReady()) {
+      resultItems().forEach((name, i) =>
+        button(
+          'r' + i,
+          name,
+          780,
+          456 + i * 66,
+          320,
+          54,
+          () => item(i),
+          () => choose(i),
+        ),
+      )
+    }
   } else {
     button('moves', '出招表', 558, 612, 164, 43, toggleList)
     button('pause', online() ? '离开房间' : '暂停', 616, 652, 48, 47, pause)
@@ -724,6 +758,7 @@ function buttons() {
     if (b.mode === 'training') {
       button('dummy', '切换陪练', 469, 132, 201, 44, dummy)
       button('reset', '重置训练', 675, 132, 117, 44, reset)
+      button('train-victory', '胜利预览', 925, 132, 137, 44, previewTrainingVictory)
     }
     return
   }
@@ -743,10 +778,12 @@ function buttons() {
 }
 function draw() {
   c.save()
-  const finishing = !!previewKO || (scene === 'play' && !!b.finisher)
+  const cut = scene === 'play' ? trainingCut ?? roundCut : undefined
+  const finishing = !!previewKO || !!cut || (scene === 'play' && !!b.finisher)
   const fullFrame = finishing && !manual && !listing && !paused
   document.body.classList.toggle('finishing', fullFrame)
   if (previewKO) fight(previewKO, select.stage, select.level, tick)
+  else if (cut && fullFrame) intermission(cut, select.stage, !!trainingCut, !!duel?.waiting || squad.waiting)
   else if (scene === 'home') title(tick, cursor, hover)
   else if (scene === 'choose') {
     if (duel?.link.side && duel.other) select.stage = duel.other.stage
@@ -790,12 +827,12 @@ function draw() {
   } else {
     const age = tick - victoryStart
     victory(result, select.stage, age)
-    options(cursor, false, age, resultItems())
+    if (resultReady()) options(cursor, false, age, resultItems())
     if (squad.active && squad.voteText) {
       box(721, 406, 438, 43, ink + 'ee', 5)
       txt(squad.voteText, 940, 427, 22, '#ffde56', 'center', 424)
     }
-    if (duel && (duel.me.vote || duel.other?.vote)) {
+    if (duel && resultReady() && (duel.me.vote || duel.other?.vote)) {
       box(728, 451, 421, 128, ink + 'f0', 7)
       if (duel.me.vote) {
         txt(duel.me.vote === 2 ? '已申请重选角色' : '已申请再战', 940, 489, 28, '#ffde56', 'center')
@@ -832,6 +869,7 @@ function draw() {
 function step() {
   tick++
   if (toastTime > 0) toastTime--
+  if (scene === 'result' && !result.preview && tick - victoryStart === resultDelay) wire()
   if (previewKO) {
     previewKO.step([new Set(), new Set()])
     // Also release the menu if a future change to punch reach makes the demo miss.
@@ -845,14 +883,27 @@ function step() {
         ? [new Set<string>(), new Set<string>()]
         : controls.frame(),
     )
+    // Online callbacks may have switched scenes while confirming this step.
+    if (scene === 'play') {
+      roundCut = roundVictory(b, roundCut)
+      if (roundCut && (listing || manual)) {
+        listing = manual = false
+        wire()
+      }
+    }
     return
   }
   if (manual || paused || listing) return
+  if (trainingCut) {
+    if (++trainingCut.age >= trainingCut.duration) trainingCut = undefined
+    return
+  }
   if (scene === 'choose' && select.perform > 0) select.perform--
   if (scene === 'play') {
     const [primary, alternate] = controls.frame()
     for (const key of alternate) primary.add(key)
     b.step([primary, new Set<string>()])
+    roundCut = roundVictory(b, roundCut)
     if (b.state === 'end') showVictory(matchVictory(b))
   }
 }

@@ -392,7 +392,7 @@ export function fight(
     return
   }
   hud(b, t, stage, seat)
-  if (b.mode === 'training') {
+  if (b.mode === 'training' && !ko) {
     box(366, 133, 548, 41, '#090823e6')
     txt('训练场', 388, 153, 21, yellow)
     if (!touchLayout.matches) key(labelFor('dummy'), 473, 154, 55)
@@ -400,6 +400,8 @@ export function fight(
     if (!touchLayout.matches) key(labelFor('reset'), 679, 154, 54)
     txt('重置', 742, 154, 21)
     txt(b.dummy === 2 ? '1P 无限' : '算力无限', 809, 154, 20, ice)
+    box(925, 133, 137, 41, '#090823e6')
+    txt('胜利预览', 993, 153, 22, yellow, 'center')
     if (a.move && a.attack) {
       const m = a.attack
       const { startup, active, recovery } = m

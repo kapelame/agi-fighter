@@ -6,6 +6,7 @@ import { Player } from '../src/engine/battle.ts'
 import { finishFrames } from '../src/engine/finish.ts'
 import { directionMoves } from '../src/engine/directions.ts'
 import type { Link } from '../src/net/link.ts'
+import { roundVictory, type RoundVictory } from '../src/ui/victory-data.ts'
 
 function pair() {
   const sounds: string[][] = [[], []],
@@ -244,7 +245,10 @@ test('Batched inputs restore a missed parry before showing KO, without replaying
     players[0].step(() => [new Set(t === 0 ? ['lp'] : []), new Set()])
     players[1].step(() => [new Set(t < 18 ? ['guard'] : []), new Set()])
     if (t >= 13 && t % 2 === 1) sync()
-    for (const d of players) assert.equal(d.battle!.state, 'fight')
+    for (const d of players) {
+      assert.equal(d.battle!.state, 'fight')
+      assert.equal(roundVictory(d.battle!), undefined)
+    }
   }
   for (const [i, d] of players.entries()) {
     assert.equal(d.battle!.players[1].hp, 1)
@@ -269,15 +273,31 @@ test('Alternating browser paints do not make both peers speed through the finish
     b.players[1].hp = 1
   }
   const shown = [0, 0]
-  for (let t = 0; t < finishFrames + 30; t++) {
+  const cards: (RoundVictory | undefined)[] = []
+  const ages: number[][] = [[], []]
+  for (let t = 0; t < finishFrames + 45; t++) {
     for (const [side, d] of players.entries()) {
       d.step(() => [new Set(!side && !t ? ['lp'] : []), new Set()])
       // Direct delivery between two 60 Hz paints can look like a one-tick lead.
       sync()
       if (d.battle!.finisher) shown[side]++
+      const card = roundVictory(d.battle!, cards[side])
+      cards[side] = card
+      if (card) {
+        assert.equal(card.win.lead, 0)
+        ages[side].push(card.age)
+      }
     }
   }
   for (const frames of shown) assert.ok(Math.abs(frames - finishFrames) <= 2, String(frames))
+  for (const ticks of ages) {
+    // The final 30 ticks overlap the intro, where a peer may catch up by
+    // one extra tick every fifth paint. It must never rewind the portrait.
+    assert.equal(ticks[0], 0)
+    assert.ok(ticks.length >= 84 && ticks.length <= 90)
+    assert.ok(ticks.at(-1)! >= 88)
+    assert.ok(ticks.every((age, i) => !i || age > ticks[i - 1]))
+  }
   assert.deepEqual(errors, [])
 })
 
