@@ -464,19 +464,27 @@ function status(b: Battle, p: Player, defend: boolean, ally: boolean) {
   return statuses.length > 0
 }
 
-function callout(p: Player, y: number, lane = p.index) {
+function callout(p: Player, y: number, lane = p.index, teamSlot?: number) {
   const name = p.lastDirectional || p.data.specials[p.lastSpecial].name
   const ascii = name.match(/[ -~]/g)?.length ?? 0
-  const width = Math.min(306, 62 + name.length * 23 - ascii * 11)
+  const team = teamSlot !== undefined
+  const width = Math.min(team ? 232 : 306, (team ? 84 : 62) + name.length * 23 - ascii * 11)
+  const offset = team ? 24 + teamSlot * 240 : 28
   const col = lane ? rose : ice
   c.save()
   c.globalAlpha = Math.min(1, p.specialTimer / 10)
-  c.translate(lane ? 1252 - width : 28, y)
+  c.translate(lane ? 1280 - offset - width : offset, y)
   poly([0, 3, width, 3, width - 13, 35, 0, 35], ink)
   poly([0, 0, width, 0, width - 13, 31, 0, 31], col)
-  poly([0, 0, 29, 0, 16, 31, 0, 31], ink)
-  star(11, 14, 4, p.lastDirectional ? col : yellow)
-  txt(name, 34, 15, 21, ink, 'left', width - 54, false, 1)
+  if (team) {
+    poly([0, 0, 51, 0, 39, 31, 0, 31], ink)
+    en(pilotLabel(p), 22, 16, 11, p.lastDirectional ? col : yellow, 'center', 36)
+  } else {
+    poly([0, 0, 29, 0, 16, 31, 0, 31], ink)
+    star(11, 14, 4, p.lastDirectional ? col : yellow)
+  }
+  const start = team ? 56 : 34
+  txt(name, start, 15, 21, ink, 'left', width - start - 20, false, 1)
   c.restore()
 }
 
@@ -603,12 +611,13 @@ function teamHud(b: Battle, mates: [Player, Player], t: number, seat?: number) {
       if (b.wins[lane] > i) rect(x - 4, y - 5, 7, 4, white)
     }
 
-    // One callout per side. Long specials get priority over the brief
-    // directional move names until their timer nears its end.
-    const recent = pair[1].specialTimer > pair[0].specialTimer ? pair[1] : pair[0]
+    // Separate slots prevent a teammate's simultaneous cast from hiding
+    // the other fighter's name during a network correction.
     const streak = pair[1].combo > pair[0].combo ? pair[1] : pair[0]
-    const cast = recent.specialTimer > 0 && b.state === 'fight'
-    if (cast) callout(recent, 141, lane)
+    const cast = b.state === 'fight' && pair.some(p => p.specialTimer > 0)
+    if (cast) pair.forEach((p, i) => {
+      if (p.specialTimer > 0) callout(p, 141, lane, i)
+    })
     combo(streak, lane, cast ? 210 : 175)
 
     const coop = b.teamMode === 'coop'
