@@ -403,6 +403,19 @@ npm start
 
 看到游戏地址后，用两个浏览器窗口打开 [本地游戏](http://127.0.0.1:5173/)，一个建房，一个输入房间码。选 2V2 后最多可以开四个独立窗口，检查所有窗口的阵容和血量是否同步。这个地址仅限本机。离线包已有 `index.html`，可直接运行 `npm start`。按 Ctrl+C 停止服务。
 
+### 用 Codex 添加格斗家
+
+仓库自带 [`$agi-add-fighter`](.agents/skills/agi-add-fighter/SKILL.md)。在 Codex 中打开游戏仓库，提供角色设定与参考图，就可以这样发起任务。
+
+> 用 $agi-add-fighter 加入我的原创格斗家和机器人伙伴。擅长近身反击，格挡成功能为机器人充电。沿用现有键位，验证手机选人和联机 2V2。
+
+技能包含[玩法与联机接入步骤](.agents/skills/agi-add-fighter/references/integration.md)和[像素动作帧表](.agents/skills/agi-add-fighter/references/atlases.md)。安装项目依赖后，也可以单独运行检查脚本。第一条列出人物与伙伴的配对、被动和下一个可用编号，第二条还会检查网页图集是否齐全。
+
+```sh
+node .agents/skills/agi-add-fighter/scripts/check-roster.mjs
+npm run build:web && node .agents/skills/agi-add-fighter/scripts/check-roster.mjs --web
+```
+
 ### 自行托管
 
 构建后，将下方示例域名换成自己的域名并启动服务。

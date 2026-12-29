@@ -16,6 +16,8 @@
 
 ## 按任务找代码
 
+新增格斗家和伙伴时，使用仓库内的 [`$agi-add-fighter`](.agents/skills/agi-add-fighter/SKILL.md)。其中的脚本能核对角色编号、提取透明图集的帧框，并用实际战斗逻辑重放召唤。
+
 | 任务 | 从这里开始 | 重点检查 |
 | --- | --- | --- |
 | 调整拳脚、蓄力和状态 | [角色数据](src/data/fighters.ts)、[战斗判定](src/engine/battle.ts)、[方向组合](src/engine/directions.ts)、[专属机制](src/engine/signatures.ts) | 左右换边后判定一致。检查纵深、蓄力中断、受控保护和对手能否走出攻击范围 |

@@ -1,0 +1,4 @@
+interface:
+  display_name: "AGI 格斗 · 添加角色"
+  short_description: "接入新格斗家和模型伙伴，检查招式、像素图集与多人联机"
+  default_prompt: "用 $agi-add-fighter 为《AGI 格斗》加入我指定的新角色和伙伴，沿用现有操作，完成素材与对战验证。"
