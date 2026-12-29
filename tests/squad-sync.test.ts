@@ -431,13 +431,13 @@ test('Four peers correct a late MoE release without duplicating its hit, even wh
     if (t < 23 || t > 43) sync()
     if (t === 26) assert.ok(clients.every((c) => c.battle.players[0].charging))
     if (t === 40) {
-      assert.equal(clients[0].battle.players[1].hp, 1826)
+      assert.equal(clients[0].battle.players[1].hp, 2000 - 185)
       assert.ok(clients[1].battle.players[0].charging)
     }
   }
   assert.deepEqual(errors, [])
   for (const c of clients) {
-    assert.equal(c.battle.players[1].hp, 1826)
+    assert.equal(c.battle.players[1].hp, 2000 - 185)
     assert.equal(c.battle.players[0].sequence, 1)
     assert.deepEqual(JSON.parse(out[c.seat]).checks, JSON.parse(out[0]).checks)
   }

@@ -61,6 +61,52 @@ test('All ground normals hit at the new edge, miss one pixel beyond it, and work
     }
 })
 
+test('Constitution blocks a projectile from either side but only retaliates up close', () => {
+  for (const side of [0, 1] as const) {
+    for (const distance of [204, 205]) {
+      const { p, q, step } = trial(1, distance, side, side ? -1 : 1)
+      step('a', 'a')
+      for (let t = 0; t < 30; t++) step()
+      assert.equal(p.hp, p.maxHp)
+      assert.equal(p.shield, 0)
+      assert.equal(q.maxHp - q.hp, distance === 204 ? 140 : 0)
+    }
+  }
+})
+
+test('Liang can spend his last 20 meter to blink a fixed distance past a close opponent', () => {
+  for (const side of [0, 1] as const) {
+    const dir = side ? -1 : 1
+    const { p, step } = trial(3, 300, side, dir)
+    const start = p.x
+    p.meter = 20
+    step('a')
+    step()
+    assert.equal(p.meter, 0)
+    assert.equal(p.x, start + dir * 460)
+    assert.equal(p.dir, -dir)
+  }
+})
+
+test('Beam, MoE and R1 still miss one lane unit beyond their depth on either side', () => {
+  for (const [id, key, distance, depth, damage] of [
+    [1, 'b', 540, 39, 126],
+    [3, 'b', 210, 39, 148],
+    [3, 'd', 540, 45, 166],
+  ] as const) {
+    for (const side of [0, 1] as const) {
+      for (const extra of [0, 1]) {
+        const { p, q, step } = trial(id, distance, side, side ? -1 : 1)
+        p.meter = 100
+        q.z = p.z + depth + extra
+        step(key)
+        for (let t = 0; t < 60; t++) step()
+        assert.equal(q.maxHp - q.hp, extra ? 0 : damage, p.data.short + ' ' + key)
+      }
+    }
+  }
+})
+
 test('The step ends at close quarters and haste or slowing changes time without changing distance', () => {
   for (const f of fighters)
     for (const k of ['lp', 'lk', 'hp', 'hk'] as const) {

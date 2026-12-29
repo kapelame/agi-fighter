@@ -56,9 +56,9 @@ test('A jab interrupts every charged move before release, from either seat, with
 
 test('MoE has tap, partial and full power, auto-releases once and does not spend twice', () => {
   for (const [hold, expected, damage] of [
-    [1, 14, 139],
-    [31, 31, 174],
-    [100, 48, 209],
+    [1, 14, 148],
+    [31, 31, 185],
+    [100, 48, 222],
   ]) {
     const { p, q, step } = duel(3)
     step('b')

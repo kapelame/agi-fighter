@@ -184,7 +184,7 @@ test('Simple and arcade charge MoE until the attack key is released, with no tra
       if (i > 0) assert.deepEqual(action, new Set(i < 31 ? ['b'] : []))
       b.step([action, new Set()])
     }
-    assert.equal(q.maxHp - q.hp, 174)
+    assert.equal(q.maxHp - q.hp, 185)
     assert.equal(p.sequence, 1)
   }
 })

@@ -138,7 +138,7 @@ test('Summon wins simultaneous presses and never queues a jump, even without eno
 
 test('MoE needs both keys held. Either release fires once, without a trailing kick', () => {
   for (const release of ['KeyU', 'KeyI']) {
-    for (const [hold, damage] of [[1, 139], [31, 174], [100, 209]]) {
+    for (const [hold, damage] of [[1, 148], [31, 185], [100, 222]]) {
       const b = new Battle([3, 0], 'vs', 1)
       b.state = 'fight'
       const [p, q] = b.players
