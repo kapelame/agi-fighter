@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import sharp from 'sharp'
+import { gameMediaFiles } from '../net/game-assets.mjs'
 
 const dir = 'dist/web'
 const page = readFileSync('index.html', 'utf8')
@@ -24,7 +25,6 @@ for (const match of page.matchAll(image)) {
   count++
 }
 html += page.slice(cursor)
-// Cover, nine fighter and nine motion atlases, three portraits, three effects and cut-ins.
-if (count !== 26 || /data:image\/(webp|png);base64,/.test(html)) throw Error('Incomplete sprite extraction')
+if (!gameMediaFiles(html) || /data:image\/(webp|png);base64,/.test(html)) throw Error('Incomplete sprite extraction')
 writeFileSync(dir + '/index.html', html)
 console.log('Prepared', count, 'images,', (total / 1048576).toFixed(2), 'MiB for web')
