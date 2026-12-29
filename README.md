@@ -4,7 +4,20 @@
 
 召唤你的模型伙伴，和朋友来一场像素格斗。打开网页版，点「联机对战」创建房间，分享邀请链接即可开打。支持 2 至 4 人联机，2v2 可以让电脑补位。
 
-## 一分钟看完《AGI 格斗》
+## 剧情预告《封不住》 · 达里奥篇
+
+> 我能封掉一个账号。可我封不住开源。
+
+https://github.com/user-attachments/assets/76df2876-55a0-455a-b623-217a2ce90b03
+
+**[下载 1080p 原片](https://github.com/kapelame/agi-fighter/raw/refs/heads/main/docs/agi-fighter-dario.mp4)** · [横版封面](docs/agi-fighter-dario.jpg) · [进游戏开一局](https://kpae.ai/agi-fighter/)
+
+达里奥给山姆盖上了「永久封号」。城里只剩一个蓝点，梁文锋举起食指，六位对手站到了一起。就在这时，一条组队邀请亮了起来……
+
+本片为 60 秒虚构游戏剧情，独白和邀请函为原创，人物台词不代表本人发言。封号、2v2 和反击镜头取自预设站位和资源的游戏实录。全片保留游戏音效，无人声。[角色美术与素材署名](assets/references/MANIFEST.md)
+
+<details>
+<summary>往期宣传片 · 一分钟玩法介绍与四场实战</summary>
 
 https://github.com/user-attachments/assets/8551df94-a639-4564-b006-f9b663d02d0c
 
@@ -14,6 +27,8 @@ https://github.com/user-attachments/assets/8551df94-a639-4564-b006-f9b663d02d0c
 - **00:30 四场实战**　山姆瞬防反击达里奥，杨植麟连发三页 PPT，唐杰反手把徒弟拖进回收站。梁文锋残血叫来大肥鱼，连回两口血，罗福莉直接开出了小米 SU7。
 
 片中对局预设了双方的起始血量、算力和站位，技能与命中效果均由游戏实时演算。SU7 冲撞镜头用了四倍慢放，保留录制时的旧车身。[新版 SU7 和出招方法](#怎么开出小米-su7)。
+
+</details>
 
 ## 快速上手
 
