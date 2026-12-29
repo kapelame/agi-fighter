@@ -254,10 +254,12 @@ function tryMove(i: number) {
     p.root ||
     p.meal ||
     p.silence ||
+    p.banned ||
     p.cast ||
     p.move ||
     p.attackRest ||
     p.assist ||
+    (p.ally && i === 4) ||
     b.hitstop
   )
     b.resetTraining()
@@ -540,7 +542,7 @@ function buttons() {
         button('combo' + i, '试招 ' + comboLabel(i), ...comboRect(i), () => tryDirection(i))
     } else if (b.mode === 'training')
       for (let i = 0; i < 5; i++)
-        button('move' + i, '试招 ' + (b.players[0].data.specials[i]?.name || '召唤技'), ...moveRect(i), () =>
+        button('move' + i, '试招 ' + (b.players[0].data.specials[i]?.name || '召唤'), ...moveRect(i), () =>
           tryMove(i),
         )
     return
@@ -590,7 +592,7 @@ function buttons() {
     for (let i = 0; i < 5; i++)
       button(
         'move' + i,
-        i === 4 ? '查看召唤技' : '查看必杀 ' + (i + 1),
+        i === 4 ? '查看召唤能力' : '查看必杀 ' + (i + 1),
         875,
         110 + i * 47,
         359,
@@ -635,7 +637,7 @@ function buttons() {
         confirmFighter,
       )
     } else {
-      button('demo', '演示召唤技', 530, 575, 337, 73, confirmFighter)
+      button('demo', '演示召唤动作', 530, 575, 337, 73, confirmFighter)
       button('try', '进入训练场', 892, 575, 349, 73, () => {
         select.first = select.id
         select.mode = 2

@@ -166,5 +166,5 @@ test('Last cut-in presses survive cast lock, old cinematic presses do not', () =
   assert.equal(q.move, 'hp')
   ticks(11)
   assert.equal(p.move, 'lp')
-  assert.equal(p.sequence, 2, 'one summon and only the late jab')
+  assert.equal(p.sequence, 1)
 })

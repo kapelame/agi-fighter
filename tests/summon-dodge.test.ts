@@ -61,7 +61,7 @@ test('Moving out of the warning avoids every entry beat on either side of the ar
       assert(Math.abs(q.z) > rz)
       ticks(91 - delay)
       assert.equal(q.hp, q.maxHp, 'moved out of ' + p.data.short)
-      assert.equal(q.root + q.stun + q.silence + p.drain, 0)
+      assert.equal(q.root + q.stun + p.drain, 0)
       assert(!b.effects.some((e) => e.kind === 'crab'))
       rewind()
       // Outside the ellipse but inside its enclosing rectangle.
@@ -86,7 +86,6 @@ test('A jump clears Claude’s ground verdict and the crab never spawns', () => 
   ticks(20)
   assert(!q.grounded)
   assert.equal(q.hp, q.maxHp)
-  assert.equal(q.silence, 0)
   assert(!b.effects.some((e) => e.kind === 'crab' || e.kind === 'bars'))
 })
 
@@ -117,11 +116,11 @@ test('MiniMax cannot drag a defender who runs out after the first freeze back in
   assert(q.grounded)
 })
 
-test('GLM fires from the caster and the moving target cannot steer a launched cube', () => {
+test('GLM fires from its model and the moving target cannot steer a launched cube', () => {
   const { b, p, ticks } = open(5)
   ticks(48)
   const cube = b.effects.find((e) => e.kind === 'cube')!
-  assert.deepEqual([cube.x, cube.z], [p.x, p.z])
+  assert.deepEqual([cube.x, cube.z], [p.ally!.x, p.ally!.z])
   const { x, z, vx } = cube
   ticks(8, 'run north')
   assert.deepEqual([cube.x, cube.z, cube.vx], [x + 8 * vx!, z, vx])

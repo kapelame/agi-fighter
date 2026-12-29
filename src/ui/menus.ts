@@ -56,7 +56,7 @@ export function help(hover: string, seat?: number) {
     txt(skillTypes[i], 770, y, 23, tint)
   }
   star(222, 493, 4, ice)
-  txt(touch ? '点彩色图标直接出招，长按稀疏拳蓄力。满槽点金色头像放召唤技。'
+  txt(touch ? '点彩色图标直接出招，长按稀疏拳蓄力。算力满后点金色头像召唤。'
     : arcade ? '必杀一　' + motionExample() + '。松开快跑键，中间同时按住两个方向。'
     : '方向加拳脚可打出 16 种组合。连挨两击，按住后退或跳跃脱身。',
     244, 493, 22, white, 'left', 813)
@@ -65,7 +65,7 @@ export function help(hover: string, seat?: number) {
     txt('推着摇杆点拳脚可出方向招。连挨两击，按住后退或跳跃脱身。', 244, 524, 22, white, 'left', 813)
   } else {
     const note = arcade ? '换边后左右对调，实战提示会跟着变。' : labelFor('up') + ' 只用于跳跃。'
-    txt('满槽后单按 ' + labelFor('summon') + ' 放召唤技。' + note, 244, 524, 22, yellow, 'left', 813)
+    txt('满槽后单按 ' + labelFor('summon') + ' 召唤伙伴。' + note, 244, 524, 22, yellow, 'left', 813)
     star(222, 524, 4, yellow)
   }
   star(222, 555, 4, '#ff976d')

@@ -13,7 +13,7 @@ mkdirSync(dir + '/media', { recursive: true })
 let html = '', cursor = 0, count = 0, total = 0
 for (const match of page.matchAll(image)) {
   const id = match[1]
-  const width = id === 'keyart' ? 1600 : ({ m: 1160, s: 946 })[id[0]] ?? 1280
+  const width = id === 'keyart' ? 1600 : ({ m: 1160, r: 900, s: 946 })[id[0]] ?? 1280
   const data = await sharp(Buffer.from(match[2], 'base64'))
     .resize({ width, withoutEnlargement: true })
     .webp({ quality: id === 'keyart' ? 88 : 80, alphaQuality: 92 }).toBuffer()

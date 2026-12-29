@@ -63,7 +63,7 @@ test('A fallen captain hands control to the survivor. Only a team wipe ends the 
   }
 })
 
-test('Co-op seats steer two allies separately and only the caster receives Gemini’s haste', () => {
+test('Co-op seats steer two allies separately and the second seat summons its own model', () => {
   const { b, p, step, wait } = arena('coop')
   const mate = b.mates![0]
   assert.deepEqual(
@@ -78,8 +78,8 @@ test('Co-op seats steer two allies separately and only the caster receives Gemin
   assert.equal(b.state, 'cutin')
   assert(b.caster === mate)
   wait(72)
-  assert.equal(mate.haste, 300)
-  assert.equal(p.haste, 0)
+  assert(mate.ally?.model && mate.ally.id === mate.id)
+  assert.equal(p.ally, undefined)
   assert.equal(mate.meter, 0)
 })
 
@@ -102,7 +102,7 @@ test('Solo team rewind restores all three CPUs and ignores second-seat input', (
   const restore = b.checkpoint()
   const run = (second: string) => {
     for (let t = 0; t < 260; t++) step(t % 31 === 0 ? 'lp' : 'right', second)
-    return b.roster.map((f) => [f.hp, f.x, f.z, f.meter, f.sequence, f.move, f.pose, f.assist])
+    return b.roster.map((f) => [f.hp, f.x, f.z, f.meter, f.sequence, f.move, f.pose, f.ally?.hp])
   }
   const expected = run('')
   assert(b.roster.slice(1).every((m) => m.sequence > 0))

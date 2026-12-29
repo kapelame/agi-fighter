@@ -9,16 +9,8 @@ function random(seed: number) {
 }
 
 const idle = [new Set<string>(), new Set<string>()]
-const summary = () => fighters.map(() => ({ rounds: 0, points: 0 }))
-const duels = summary()
-const teams = summary()
-
-function score(table: ReturnType<typeof summary>, ids: number[], winner: number) {
-  for (const [seat, id] of ids.entries()) {
-    table[id].rounds++
-    table[id].points += winner < 0 ? 0.5 : Number(winner === seat % 2)
-  }
-}
+const summary = fighters.map(() => ({ rounds: 0, points: 0 }))
+const percent = (a: number, b: number) => ((100 * a) / b).toFixed(1) + '%'
 
 function duel(left: number, right: number, seed: number) {
   const level = (seed % 2) + 1
@@ -29,21 +21,41 @@ function duel(left: number, right: number, seed: number) {
     const live = b.state === 'fight' || (b.state === 'intro' && b.age === 65)
     b.step(!live || b.hitstop ? idle : b.players.map((p, j) => bots[j].act(p, b.players[1 - j], b.effects)))
   }
-  score(duels, [left, right], b.winner)
+  for (const [seat, id] of [left, right].entries()) {
+    summary[id].rounds++
+    summary[id].points += b.winner < 0 ? 0.5 : Number(b.winner === seat)
+  }
 }
 
-function teamRound(ids: number[], seed: number) {
-  const [left, right, leftMate, rightMate] = ids
-  const b = new Battle([left, right], 'vs', 1, undefined, [leftMate, rightMate], 'rival', [
-    false, false, false, false,
-  ])
-  // Team bots consume the match's shared rollback RNG.
-  b['rng'] = 123456 + seed * 16383
-  for (let n = 0; b.state !== 'ko'; n++) {
-    if (n >= 15000) throw Error('Team round did not finish')
-    b.step([])
+function series(double: boolean) {
+  const rivals = fighters.map((f) => f.id).filter((id) => id !== 1)
+  const at = (i: number) => rivals[i % rivals.length]
+  let wins = 0,
+    rounds = 0
+  for (let seed = 0; seed < 32; seed++) {
+    for (let i = 0; i < rivals.length; i++) {
+      const blue = [1, double ? 1 : at(i + 5 + seed)]
+      const red = [at(i), at(i + 1 + seed * 2)]
+      for (const side of [0, 1]) {
+        const [l, r] = side === 0 ? [blue, red] : [red, blue]
+        const b = new Battle([l[0], r[0]], 'vs', 1, undefined, [l[1], r[1]], 'rival', [
+          false,
+          false,
+          false,
+          false,
+        ])
+        // Team bots consume the match's shared rollback RNG.
+        b['rng'] = 123456 + seed * 16383 + i * 97
+        for (let n = 0; b.state !== 'ko'; n++) {
+          if (n >= 15000) throw Error('Team round did not finish')
+          b.step([])
+        }
+        wins += Number(b.winner === side)
+        rounds++
+      }
+    }
   }
-  score(teams, ids, b.winner)
+  console.log(double ? '2v2 双 Claude' : '2v2 单 Claude', rounds, percent(wins, rounds))
 }
 
 for (let seed = 0; seed < 64; seed++) {
@@ -51,23 +63,8 @@ for (let seed = 0; seed < 64; seed++) {
     for (const { id: right } of fighters) if (left !== right) duel(left, right, seed)
   }
 }
-// Each pair meets every disjoint pair. Mirror the teams and rotate both
-// lineups so each fighter plays all four seats with the same random seed.
-const pairs = fighters.flatMap(({ id: a }, i) => fighters.slice(i + 1).map(({ id: b }) => [a, b]))
-let seed = 0
-for (const [i, [a, b]] of pairs.entries()) {
-  for (const [c, d] of pairs.slice(i + 1)) {
-    if (a === c || a === d || b === c || b === d) continue
-    teamRound([a, c, b, d], seed)
-    teamRound([c, a, d, b], seed)
-    teamRound([b, d, a, c], seed)
-    teamRound([d, b, c, a], seed)
-    seed++
-  }
+for (const [id, { rounds, points }] of summary.entries()) {
+  console.log('1v1', fighters[id].short, rounds, percent(points, rounds))
 }
-
-for (const [name, table] of [['1v1', duels], ['2v2', teams]] as const) {
-  for (const [id, { rounds, points }] of table.entries()) {
-    console.log(name, fighters[id].short, rounds, ((100 * points) / rounds).toFixed(1) + '%')
-  }
-}
+series(false)
+series(true)

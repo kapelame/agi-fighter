@@ -46,6 +46,7 @@ async function compile() {
       [
         ...Array.from({ length: 9 }, (_, i) => 'f' + i),
         ...Array.from({ length: 9 }, (_, i) => 'm' + i),
+        ...Array.from({ length: 9 }, (_, i) => 'r' + i),
         's0',
         's1',
         's2',

@@ -165,7 +165,7 @@ test('42 controlled ticks trigger once across short gaps, excluding hitstop, and
   frames(21)
   q.root = 48
   q.throwAge = 10
-  q.slow = q.silence = 65
+  q.slow = 65
   q.jam = q.fracture = 80
   b.hitstop = 7
   frames(7)
@@ -175,7 +175,6 @@ test('42 controlled ticks trigger once across short gaps, excluding hitstop, and
     if (pass) restore()
     step()
     assert.deepEqual([q.escapes, q.locked, q.slow, q.pressureAge, q.controlGuard], [1, false, 0, 0, 90])
-    assert.equal(q.silence, 0)
     assert.ok(q.jam && q.fracture && q.statuses.includes('免控'))
     assert.equal(b.effects.filter((e) => e.text?.includes('解控')).length, 1)
     b.hitstop = 6
@@ -208,6 +207,7 @@ test('A multi-hit summon can deal its remaining damage without extending the hol
   p.meter = 100
   step('summon')
   while (b.state === 'cutin') step()
+  p.ally!.cooldowns[0] = 250
   for (let i = 0; i < 120 && !q.controlGuard; i++) step()
   assert.deepEqual([q.controlGuard, q.locked, q.inv], [90, false, 0])
   const hp = q.hp

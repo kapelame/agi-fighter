@@ -5,7 +5,6 @@ import { summons } from '../data/summons'
 import type { Special } from '../data/fighters'
 import { controlLimit, immunityDuration, skillCooldowns, type Battle, type Player } from '../engine/battle'
 import { activeMode, comboLabel, defaults, labelFor } from '../engine/bindings'
-import { summonHint, summonReady } from './summon'
 import { activePair } from './active-pair'
 import { chargeLabel } from './charge'
 
@@ -262,7 +261,7 @@ const numericKeys = {
 }
 function skillsBar(p: Player, alt: boolean, live: boolean, right: boolean, controlled: boolean) {
   const x0 = right ? 783 : 23
-  const locked = !!p.silence
+  const locked = p.banned || !!p.silence
   p.data.specials.forEach((move, i) => {
     const x = x0 + i * 120
     const [label, shape] = skills[move.technique]
@@ -317,8 +316,10 @@ function energy(
 ) {
   if (document.body.classList.contains("mobile-fight")) return
   const mirror = !!lane
-  const locked = !!p.silence
-  const ready = live && summonReady(p)
+  const ally = (p.ally?.hp ?? 0) > 0
+  const retiring = p.ally?.pose === 'ko'
+  const locked = p.banned || !!p.silence
+  const ready = live && p.meter >= 100 && !locked && !p.assist && !ally && !retiring
   const side = mirror ? 'right' : 'left'
   const accent = p.index % 2 ? rose : ice
   const col = ready ? yellow : accent
@@ -356,17 +357,18 @@ function energy(
     } else key(shortcut, cap, 638, keyWidth, col)
   }
   const nameX = x + (mirror ? -1 : 1) * (controlled ? keyWidth + 8 : 0)
-  if (ready) txt('召唤技就绪', nameX, 638, 21, t % 36 < 24 ? yellow : white, side, 106, false, 1)
+  if (ready) txt('召唤就绪', nameX, 638, 21, t % 36 < 24 ? yellow : white, side, 106, false, 1)
   else {
-    const hint = summonHint(p, model.name)
-    txt(hint, nameX, 638, 20, locked ? '#ff899b' : p.assist ? model.color : white, side, controlled ? 106 : 160, false, 0, 1)
+    const hint = !p.hp ? '已退场' : p.banned ? '封号中' : p.silence ? '沉默中'
+      : retiring ? '退场中' : ally || p.assist ? '协战中' : model.name
+    txt(hint, nameX, 638, 20, locked ? '#ff899b' : ally ? model.color : white, side, controlled ? 106 : 160, false, 0, 1)
   }
   en(Math.floor(p.meter) + '%', mirror ? 788 : 492, 638, 16, col, mirror ? 'left' : 'right', 76, 2)
   skillsBar(p, alt, live, mirror, controlled)
 }
 
 // The large cinematic portraits contain single-pixel highlights. Downsample
-// once to avoid aliasing when those portraits are used on touch buttons.
+// once to avoid aliasing when those portraits are used as tiny life badges.
 const badges = new Map<number, HTMLCanvasElement>()
 export function badge(id: number) {
   const cached = badges.get(id)
@@ -395,6 +397,37 @@ export function badge(id: number) {
   return image
 }
 
+function allyGauge(p: Player) {
+  const model = summons[p.id]
+  const hp = p.hp / p.maxHp
+  const right = !!p.index
+  const tint = hp <= 0 ? '#9993b4' : model.color
+  c.save()
+  if (right) {
+    c.translate(1280, 0)
+    c.scale(-1, 1)
+  }
+  poly([98, 84, 489, 84, 474, 117, 98, 117], ink)
+  box(250, 92, 134, 17, '#33344f', 3)
+  if (hp > 0) {
+    rect(252, 94, 130 * hp, 13, grad(94, 13, white, tint, '#3478da'))
+    for (let j = 1; j < 4; j++) rect(251 + (130 * j) / 4, 94, 2, 13, '#0909266c')
+  }
+  panel(89, 79, 44, 44, tint, '#211d43', 4, 2)
+  c.drawImage(badge(p.id), 91, 81)
+  c.restore()
+  txt(model.name, right ? 1139 : 141, 101, 18, tint, right ? 'right' : 'left', 104)
+  en(
+    hp <= 0 ? 'OUT' : Math.ceil(p.hp) + '/' + p.maxHp,
+    right ? 891 : 389,
+    101,
+    11,
+    white,
+    right ? 'right' : 'left',
+    80,
+  )
+}
+
 // Only time-limited buffs use a clock. Stacks (RL ×n), single-use armour
 // and predictions survive until consumed or interrupted.
 type StatusPlayer = Player & Partial<Record<'fracture' | 'slow' | 'jam', number>>
@@ -406,6 +439,7 @@ const countdown: Record<string, keyof StatusPlayer> = {
   封能: 'jam',
   脱身保护: 'protection',
   沉默: 'silence',
+  法典护甲: 'ward',
   附和: 'agree',
   缓存: 'busy',
   回档: 'rewind',
@@ -419,7 +453,7 @@ const countdown: Record<string, keyof StatusPlayer> = {
   算力吞噬: 'drain',
   双瞳同步: 'haste',
   带薪干饭: 'meal',
-  矩阵增幅: 'follow',
+  代打中: 'follow',
   回放中: 'assist',
   太极反弹: 'reflect',
   超频: 'pro',
@@ -436,19 +470,19 @@ function statusColor(st: string) {
   if (st === '后退或跳跃脱身') return yellow
   if (st === '高韧') return '#93ffd3'
   if (st === '免控') return '#ffe579'
-  return ['沉默', '定身', 'Z 易伤', '笑场', '破甲', '减速', '封能'].includes(st) ? '#ff899b' : '#90f7ff'
+  return ['封号中', '沉默', '定身', 'Z 易伤', '笑场', '破甲', '减速', '封能'].includes(st) ? '#ff899b' : '#90f7ff'
 }
-function status(b: Battle, p: Player, defend: boolean) {
+function status(b: Battle, p: Player, defend: boolean, ally: boolean) {
   const statuses = p.statuses
   if (defend) statuses.unshift('后退或跳跃脱身')
   const right = !!p.index
-  const y = 90
-  let cursor = 124
+  const y = ally ? 125 : 90
+  let cursor = ally ? 26 : 124
   for (const st of statuses) {
     const color = statusColor(st)
     const ticks = duration(b, p, st)
     const w = st.length * 17 + 32 + (ticks ? 49 : 0)
-    if (cursor + w > 497) break
+    if (cursor + w > (ally ? 534 : 497)) break
     const x = right ? 1280 - cursor - w : cursor
     if (st === '脱身保护') rect(x, y + 27, (w * p.protection) / 24, 3, ice)
     box(x, y, w, 27, '#0f1139ec', 4)
@@ -457,6 +491,7 @@ function status(b: Battle, p: Player, defend: boolean) {
     if (ticks) en((Math.ceil(ticks / 6) / 10).toFixed(1) + 's', x + w - 6, y + 14, 11, white, 'right', 44)
     cursor += w + 7
   }
+  return statuses.length > 0
 }
 
 function callout(p: Player, y: number, lane = p.index, teamSlot?: number) {
@@ -520,7 +555,7 @@ function teamLife(b: Battle, p: Player, lane: number, row: number, seat?: number
   const local = seat !== undefined && seat === p.pilot && !dead
   const accent = dead ? '#9495ae' : right ? rose : ice
   const health = Math.max(0, p.hp / p.maxHp)
-  const end = 544
+  const end = p.ally ? 496 : 544
   const width = end - 85
   const forward = right ? 'right' : 'left'
   const back = right ? 'left' : 'right'
@@ -548,6 +583,14 @@ function teamLife(b: Battle, p: Player, lane: number, row: number, seat?: number
   // All four energy meters remain visible even on phones with only two bars.
   if (seat !== undefined && !dead)
     rect(84, y + 55, (width - 13) * p.meter / 100, 3, p.meter >= 100 ? yellow : accent)
+  if (p.ally) {
+    const modelColor = summons[p.id].color
+    const ratio = Math.max(0, p.ally.hp / p.ally.maxHp)
+    panel(501, y + 3, 44, 44, ratio ? modelColor : '#868aa2', '#191938', 4, 2)
+    c.drawImage(badge(p.id), 503, y + 5)
+    rect(501, y + 49, 44, 6, '#414065')
+    rect(501, y + 49, 44 * ratio, 6, modelColor)
+  }
   c.restore()
 
   if (dead && b.state === 'fight' && seat === lane + row * 2) {
@@ -648,6 +691,7 @@ export function hud(b: Battle, t: number, stage: number, seat?: number) {
     for (const i of [0, 1]) {
       const p = b.players[i],
         f = p.data
+      badge(p.id)
       const col = i ? rose : ice
       const health = Math.max(0, p.hp / f.hp)
       const front = i ? 'right' : 'left'
@@ -691,10 +735,11 @@ export function hud(b: Battle, t: number, stage: number, seat?: number) {
 
       const pilot = seat !== undefined ? i === seat : !i || b.mode === 'vs'
       const live = b.state === 'fight' || b.state === 'intro'
+      if (p.ally) allyGauge(p.ally)
       if (b.state === 'fight') controlBar(p, portrait + (i ? 30 : 5), 95, 55)
-      status(b, p, p.canEscape && pilot && b.state === 'fight')
+      const hasStatus = status(b, p, p.canEscape && pilot && b.state === 'fight', !!p.ally)
       energy(p, t, b.mode === 'vs' && seat === undefined && i === 1, live, pilot)
-      const top = 132
+      const top = p.ally && hasStatus ? 158 : 132
       const cast = p.specialTimer > 0 && b.state === 'fight'
       if (cast) callout(p, top)
       combo(p, i, top + (cast ? 74 : 62))

@@ -235,7 +235,12 @@ export class SquadSync {
         p.dash ||
         p.protection ||
         (prev && (p !== prev.p || Math.abs(p.x - prev.x) > 220 || Math.abs(p.z - prev.z) > 120)) ||
-        roster.some((q) => q.index !== p.index && !q.fallen && Math.abs(q.x - p.x) < 280) ||
+        roster.some(
+          (q) =>
+            q.index !== p.index &&
+            !q.fallen &&
+            (Math.abs(q.x - p.x) < 280 || (q.ally && Math.abs(q.ally.x - p.x) < 280)),
+        ) ||
         b.effects.some((e) => e.projectile && Math.abs(e.x - p.x) < 170)
       ) {
         o.x = o.y = o.z = 0

@@ -31,15 +31,15 @@ import { drawFace } from '../art/fighters'
 import { drawSummonFace } from '../art/summons'
 import { summons } from '../data/summons'
 import type { Special } from '../data/fighters'
-import { skillCooldowns, type Battle } from '../engine/battle'
-import { summonHint, summonReady, summonTips } from './summon'
+import { partnerHP, skillCooldowns, type Battle, type Player } from '../engine/battle'
 import { activePair } from './active-pair'
 import { chargeHint } from './charge'
+import { partnerCharge, partnerSkills } from '../engine/partner-skills'
 import { directions, directionKeys, directionMoves } from '../engine/directions'
 import { activeMode, labelFor, moveLabels } from '../engine/bindings'
 
 const modelTint = '#cfafff'
-const labels = ['专属必杀', '模型技能', '召唤技']
+const labels = ['专属必杀', '模型技能', '召唤伙伴']
 const tints = [ice, modelTint, yellow]
 
 // The third skill has its own effect. Movement-only skills cannot inflict a status.
@@ -159,13 +159,13 @@ export function moveList(b: Battle, hover: string, seat?: number, directional = 
     const tip = training ? '本页可点招式或' + previewInput() + ' 试招。'
       : (seat !== undefined ? '联机对局继续。' : '') + '蓄力可打断，稀疏拳可长按。'
     txt('对手在' + side + '侧，必杀一按 ' + motionExample(facing) + '。换边后左右对调。', 80, 649, 20, ice, 'left', 784)
-    txt(tip + '满槽单按 ' + labelFor('summon') + ' 放召唤技。', 80, 673, 20, training ? yellow : '#c6d5fd', 'left', 784)
+    txt(tip + '满槽单按 ' + labelFor('summon') + ' 召唤。', 80, 673, 20, training ? yellow : '#c6d5fd', 'left', 784)
   } else {
     const note = directional
       ? (training ? '点任意一格试招。' : seat !== undefined ? '联机对战继续。' : '') +
         '朝对手为前，远离为后。按住方向再按拳脚。'
       : (training ? '点我方招式试招。' : seat !== undefined ? '联机继续。' : '') +
-        (touchLayout.matches ? '点彩色图标出招，满槽点金色头像放召唤技。' : skillInput() + '，满槽单按 ' + labelFor('summon') + ' 放召唤技。') +
+        (touchLayout.matches ? '点彩色图标出招，满槽点金色头像召唤。' : skillInput() + '，满槽单按 ' + labelFor('summon') + ' 召唤。') +
         '蓄力可打断，稀疏拳可长按。'
     txt(note, 80, 661, 22, training ? yellow : '#c6d5fd', 'left', 768, false, training ? 1 : 0)
   }
@@ -174,6 +174,14 @@ export function moveList(b: Battle, hover: string, seat?: number, directional = 
   txt('或', 1005, 661, 20, '#a6b5e7')
   key('ESC', 1037, 662, 58)
   txt('关闭', 1110, 661, 22)
+}
+
+function partnerTimer(p: Player) {
+  const ally = p.ally
+  if (!ally || ally.hp <= 0) return '冷却 ' + partnerSkills[p.id].cooldown / 60 + ' 秒'
+  if (ally.cast) return '蓄力中'
+  const remaining = ally.cooldowns[0] || partnerCharge(p.id) - ally.partnerAge
+  return remaining > 0 ? '剩 ' + Math.ceil(remaining / 6) / 10 + ' 秒' : '已就绪'
 }
 
 function skills(b: Battle, hover: string, seat?: number) {
@@ -201,9 +209,12 @@ function skills(b: Battle, hover: string, seat?: number) {
     box(x + 88, 115, 62, 25, accent, 3)
     txt(who, x + 119, 128, 21, ink, 'center', 58, false, 1)
     txt(f.name, x + 164, 127, 26, white, 'left', 295, false, 1, 2)
-    const ready = summonReady(p)
-    const detail = ready ? '召唤技就绪' : summonHint(p, '算力 ' + Math.floor(p.meter) + ' / 100')
-    txt(a.name + ' · ' + detail, x + 88, 157, 20, ready ? yellow : '#deebff', 'left', 370)
+    const health = p.ally?.hp ?? 0
+    const detail =
+      health > 0
+        ? '作战中  ' + Math.ceil(health) + '/' + partnerHP[p.id]
+        : '独立生命 ' + partnerHP[p.id] + ' · 自动作战'
+    txt(a.name + ' · ' + detail, x + 88, 157, 20, health > 0 ? yellow : '#deebff', 'left', 370)
     for (let i = 0; i < 5; i++) {
       const [, y, w, h] = moveRect(i)
       const m = f.specials[i]
@@ -246,11 +257,13 @@ function skills(b: Battle, hover: string, seat?: number) {
         }
       } else {
         para(a.desc, x + 18, y + 43, 514, 23, 20, '#e8e7ff', 2)
-        const [type, tip] = summonTips[p.id]
+        const active = partnerSkills[p.id]
         box(x + 12, y + 85, 524, 32, '#171a37', 3)
         box(x + 14, y + 87, 55, 28, yellow, 3)
-        txt(type, x + 41, y + 101, 19, ink, 'center', 49, false, 1)
-        txt(tip, x + 79, y + 101, 19, white, 'left', 448)
+        txt('自动', x + 41, y + 101, 19, ink, 'center', 49, false, 1)
+        txt(active.name, x + 78, y + 101, 20, yellow, 'left', 96, false, 1)
+        txt(active.desc, x + 175, y + 101, 19, white, 'left', 243)
+        txt(partnerTimer(p), x + 526, y + 101, 18, ice, 'right', 102)
       }
     }
   })

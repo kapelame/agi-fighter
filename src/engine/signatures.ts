@@ -318,7 +318,7 @@ export function signature(s: Script) {
     case 'mesh': {
       p.mesh = 180
       p.controlGuard = 90
-      p.slow = p.silence = 0
+      p.slow = 0
       label(p, '免控 1.5s')
       const e = fx('mesh', clamp(origin + facing * 147), FLOOR - 109, p.mesh, { durability: 2 })
       e.update = (f) => {

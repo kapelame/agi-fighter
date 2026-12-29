@@ -290,7 +290,12 @@ export class Duel {
       remote.assist ||
       remote.dash ||
       remote.protection ||
-      b.roster.some((p) => p.index === this.link.side && !p.fallen && Math.abs(remote.x - p.x) < 280) ||
+      b.roster.some(
+        (p) =>
+          p.index === this.link.side &&
+          !p.fallen &&
+          (Math.abs(remote.x - p.x) < 280 || (p.ally && Math.abs(remote.x - p.ally.x) < 280)),
+      ) ||
       Math.abs(oldX - remote.x) > 220 ||
       Math.abs(oldZ - remote.z) > 120 ||
       b.effects.some((e) => e.projectile && Math.abs(e.x - remote.x) < 170)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { CPU } from '../src/engine/ai.ts'
-import { Battle, type Effect } from '../src/engine/battle.ts'
+import { Battle, Player, type Effect } from '../src/engine/battle.ts'
 
 function setup(id = 0) {
   const battle = new Battle([id, 0], 'vs', 1)
@@ -89,18 +89,34 @@ test('An opponent leaving the lane breaks CPU followups and jump attacks', () =>
   assert.equal(cpu.act(p, q, []).size, 0)
 })
 
-test('An active ultimate suppresses repeat summons without locking out ready skills', () => {
+test('An active ally suppresses repeat summons without locking out ready skills', () => {
   const { p, q } = setup()
   const decide = () => new CPU(2, () => 0.18).act(p, q, [])
   p.meter = 100
   assert(decide().has('summon'))
-  p.assist = 20
+  p.ally = new Player(p.id, p.index)
   p.cooldowns = [45, 45, 45, 0]
   assert(decide().has('d'))
   p.cooldowns[3] = 30
   assert(decide().has('lp'))
-  p.assist = 0
+  p.ally.hp = 0
+  p.ally.pose = 'ko'
+  assert(!decide().has('summon'))
+  p.ally = undefined
   assert(decide().has('summon'))
+})
+
+test('The CPU can clear a companion on its path, but will not punch one behind it', () => {
+  const { p, q } = setup()
+  const decide = () => new CPU(2, () => 0.48).act(p, q, [])
+  q.x = p.x + 420
+  q.z = 88
+  q.ally = new Player(q.id, q.index)
+  q.ally.x = p.x + 136
+  q.ally.z = p.z
+  assert(decide().has('lp'))
+  q.ally.x = p.x - 128
+  assert.deepEqual(decide(), new Set(['right', 'south']))
 })
 
 test('Only a dash in the target lane converts to a running launcher', () => {
@@ -131,34 +147,8 @@ test('CPU uses directional attacks at range and chooses the opposite guard level
   q.dash = 3
   assert.deepEqual(decide(), new Set(['left', 'hp']))
   q.dash = 0
-  p.silence = 90
+  p.banned = true
   p.meter = 100
   p.z = 10
   assert.deepEqual(decide(), new Set(['north', 'hp']))
-})
-
-test('After a confirmed ultimate the CPU spends its next gauge on ordinary skills, even after rollback', () => {
-  const { p, q } = setup()
-  const bot = new CPU(2, () => 0.18)
-  p.meter = 100
-  p.cooldowns = [45, 45, 45, 0]
-  const reset = bot.checkpoint()
-  const check = () => {
-    p.cast = 12
-    p.assist = 96
-    assert.equal(bot.act(p, q, []).size, 0)
-    p.cast = p.assist = 0
-    assert(bot.act(p, q, []).has('d'))
-    for (let i = 0; i < 600; i++) {
-      if (bot.act(p, q, []).has('summon')) {
-        assert(i >= 530 && i < 550)
-        return
-      }
-    }
-    assert.fail('CPU never returned to its full-gauge skill')
-  }
-  check()
-  reset()
-  assert(bot.act(p, q, []).has('summon'))
-  check()
 })

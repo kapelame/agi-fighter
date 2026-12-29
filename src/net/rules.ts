@@ -1,7 +1,7 @@
 import type { Battle, Player } from '../engine/battle'
 
 // Room compatibility is separate from the permanent public game URL.
-export const rulesVersion = 15
+export const rulesVersion = 14
 export const hostedGame = 'https://kpae.ai/agi-fighter/'
 export const roomEndpoint = './api/room'
 export function inviteUrl(kind: 'room' | 'team', code: string) {
@@ -21,7 +21,7 @@ export const mask = (s: Set<string>) => keys.reduce((v, k, i) => (s.has(k) ? v |
 export const decode = (bits: number) => new Set(keys.filter((_, i) => bits & (1 << i)))
 
 // Confirmed simulation state only. Send a fixed-size check even if all
-// four fighters have active buffs, spells in flight and buffered moves.
+// four fighters have partners, spells in flight and buffered moves.
 export function checksum(b: Battle) {
   const actor = (p: Player) => [
     p.id,
@@ -66,17 +66,15 @@ export function checksum(b: Battle) {
     p.consecutiveJabs,
     p.lastSource,
     p.assist,
-    p.follow,
-    p.intercept,
-    p.haste,
-    p.pro,
-    p.meal,
-    p.nextBoost,
-    p.boosted,
+    p.partnerAge,
+    p.partnerRetry,
+    p.partnerWait,
     p.slow,
     p.fracture,
     p.jam,
     p.cast,
+    p.ward,
+    p.banned,
     p.drain,
     p.drainTarget,
     p.aim?.x,
@@ -97,7 +95,7 @@ export function checksum(b: Battle) {
     b.time,
     b.winner,
     b.hitstop,
-    ...b.roster.map(actor),
+    ...b.roster.map((p) => [actor(p), p.ally && actor(p.ally)]),
     b.effects.map((e) => [
       e.owner,
       e.mate,

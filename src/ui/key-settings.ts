@@ -6,7 +6,7 @@ import {
 
 const labels: Record<Binding, string> = {
   north: '向上', south: '向下', left: '向左', right: '向右', guard: '防御', run: '快跑',
-  lp: '轻拳', hp: '重拳', lk: '轻脚', hk: '重脚', up: '跳跃', summon: '召唤技',
+  lp: '轻拳', hp: '重拳', lk: '轻脚', hk: '重脚', up: '跳跃', summon: '召唤',
   a: '必杀一', b: '必杀二', c: '模型技一', d: '模型技二', down: '蹲防',
   moves: '出招表', help: '按键说明', mute: '音效', full: '全屏', pause: '暂停 / 离房',
   dummy: '切换陪练', reset: '重置训练',
@@ -15,7 +15,7 @@ const tabs = ['战斗按键', '系统快捷键']
 const groups: [string, Binding[]][][] = [
   [
     ['移动与防御', ['run', 'north', 'guard', 'left', 'south', 'right']],
-    ['拳脚、跳跃与召唤技', ['lk', 'hk', 'summon', 'lp', 'hp', 'up']],
+    ['拳脚、跳跃与召唤', ['lk', 'hk', 'summon', 'lp', 'hp', 'up']],
   ],
   [['通用', ['help', 'moves', 'pause', 'mute', 'full']], ['训练场', ['dummy', 'reset']]],
 ]
@@ -86,7 +86,7 @@ export function keySettings(done: (notice?: string) => void) {
     const preview = tab === 1
       ? '<div class="keys-note">按 Esc 返回上一级　·　选人时用 Q / E 切换舞台</div>'
       : mode === 'simple' ? '<div class="keys-grid direct">' + direct.map(field).join('') + '</div>'
-      : '<div class="keys-preview">' + ['必杀一', '必杀二', '模型技一', '模型技二', '单键召唤技'].map((text, i) =>
+      : '<div class="keys-preview">' + ['必杀一', '必杀二', '模型技一', '模型技二', '单键召唤'].map((text, i) =>
         '<div><b>' + comboLabel(draft, i, mode) + '</b>' + text + '</div>').join('') + '</div>'
     content.innerHTML = '<div class="key-groups">' + fields + '</div>' + preview
     const hint = tab ? '系统键也按模式保存。菜单方向、确认和返回键保持不变。' : modeTip(mode, draft)

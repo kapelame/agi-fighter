@@ -31,10 +31,10 @@ import { drawFighter, drawFace } from '../art/fighters'
 import { drawSummon } from '../art/summons'
 import { fighters } from '../data/fighters'
 import { summons } from '../data/summons'
-import { skillCooldowns } from '../engine/battle'
+import { partnerHP, skillCooldowns } from '../engine/battle'
 import { statusHint } from './movelist'
-import { summonTips } from './summon'
 import { chargeHint } from './charge'
+import { partnerSkills } from '../engine/partner-skills'
 import { labelFor } from '../engine/bindings'
 export const previewTicks = 52
 export const stages = ['硅谷算力中心', '北京五道口深夜实验室', '全球 AGI 峰会竞技场']
@@ -109,9 +109,10 @@ function preview(s: Selection, t: number) {
   box(545, 465, 311, 58, ink + 'dd', 4)
   const cap = touchLayout.matches ? 80 : Math.max(...[0, 1, 2, 3, 4].map((i) => keySpan(skillHint(i), 54)))
   key(skillHint(4), 555, 494, cap, yellow)
-  const [type, tip] = summonTips[id]
-  txt(a.name + ' · ' + type, 565 + cap, 482, 22, a.color, 'left', 279 - cap, false, 1)
-  txt(touchLayout.matches ? '满槽点金色头像释放' : '算力满槽时单按释放', 565 + cap, 508, 19, white, 'left', 279 - cap)
+  txt('满槽召唤 ' + a.name, 565 + cap, 482, 22, a.color, 'left', 279 - cap, false, 1)
+  const auto = partnerSkills[id]
+  txt('生命 ' + partnerHP[id] + ' · ' + auto.name, 565 + cap, 508, 19, white, 'left', 279 - cap)
+  // Show both the entry effect and the companion's recurring skill.
   for (let i = 0; i < 5; i++) {
     const on = skill === i,
       y = 134 + i * 47
@@ -122,7 +123,7 @@ function preview(s: Selection, t: number) {
       rect(872, y - 22, 4, 44, color)
     } else if (i < 4) rect(888, y + 22, 331, 1, '#334273')
     key(skillHint(i), 884, y, cap, color)
-    txt(m?.name ?? a.title.split(' · ')[0] + ' · ' + type, 894 + cap, y, 23, on ? color : white, 'left', 255 - cap, false, on ? 1 : 0)
+    txt(m?.name ?? a.name + '助战', 894 + cap, y, 23, on ? color : white, 'left', 255 - cap, false, on ? 1 : 0)
     en((m?.cost ?? 100) + '%', 1217, y + 1, 14, color, 'right', 58)
   }
   const selected = f.specials[skill]
@@ -143,10 +144,12 @@ function preview(s: Selection, t: number) {
       rect(889, 398, 328 * age / move.startup, 4, yellow)
     }
   } else {
-    txt(a.title, 889, 379, 23, yellow, 'left', 330, false, 1)
-    para(a.desc, 889, 411, 330, 24, 19, '#e5eeff', 3)
-    rect(884, 481, 339, 1, '#455a91')
-    txt(tip, 889, 504, 19, a.color, 'left', 330)
+    txt('登场 · ' + a.title, 889, 368, 20, yellow, 'left', 330, false, 1)
+    para(a.desc, 889, 393, 330, 20, 17, '#e5eeff', 3)
+    rect(884, 448, 339, 1, '#455a91')
+    txt('自动 · ' + auto.name, 889, 465, 20, a.color, 'left', 221, false, 1)
+    txt('冷却 ' + auto.cooldown / 60 + ' 秒', 1217, 465, 17, a.color, 'right', 103)
+    para(auto.desc, 889, 490, 330, 21, 18, '#e5eeff', 2)
   }
   c.restore()
 }
@@ -299,7 +302,7 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
       key(labelFor('run'), 304, 698, 71, ice)
       txt('快跑', 385, 698, 21, white)
       key(labelFor('summon'), 448, 698, 63, yellow)
-      txt('召唤技', 520, 698, 21, yellow)
+      txt('召唤', 520, 698, 21, yellow)
     }
     if (net) {
       const { ping, route } = net.link
@@ -318,13 +321,13 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
     txt(f.en, 40, 594, 31, white, 'left', 470, false, 1)
     txt('韧性可缩短破甲、减速和封能的持续时间。', 40, 642, 21, ice, 'left', 465)
     bevel(530, 575, 337, 73, false, hover === 'demo')
-    txt(s.skill === 4 ? '演示召唤技' : '演示出招动作', 699, 611, 26, white, 'center')
+    txt(s.skill === 4 ? '演示召唤动作' : '演示出招动作', 699, 611, 26, white, 'center')
     bevel(892, 575, 349, 73, true)
     txt('进入训练场', 1066, 611, 28, ink, 'center', 300, false, 1)
     txt(
       touchLayout.matches
         ? '轻触头像切换角色，点选招式查看效果'
-        : '方向键  切换角色     ' + previewInput() + ' 预览技能     单按 ' + labelFor('summon') + ' 预览召唤技     ESC  返回',
+        : '方向键  切换角色     ' + previewInput() + ' 预览技能     单按 ' + labelFor('summon') + ' 预览召唤     ESC  返回',
       640,
       691,
       21,
