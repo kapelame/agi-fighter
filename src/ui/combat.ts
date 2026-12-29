@@ -36,7 +36,8 @@ import { drawSummonFace, drawSummon } from '../art/summons'
 import { actorHeight, gaugeGap, gaugeHalf, pilotOffset } from '../art/battle-layout'
 import { drawStage } from '../art/stages'
 import { drawEffects } from '../art/effects'
-import { showFinishCard, drawFinishCard, drawStrike } from '../art/finish'
+import { showFinishCard, drawFinishCard, drawStrike, frameStrike } from '../art/finish'
+import { finishAction, finishFrames } from '../engine/finish'
 import type { Battle, Player } from '../engine/battle'
 import { summons } from '../data/summons'
 import { levels, stages } from './select'
@@ -289,7 +290,7 @@ export function fight(
     ko = b.state === 'ko'
   const finisher = b.finisher
   if (finisher && showFinishCard(b)) {
-    drawFinishCard(b, finisher, b.state === 'end' ? 124 : b.age)
+    drawFinishCard(b, finisher, b.state === 'end' ? finishFrames - 1 : b.age)
     return
   }
   c.save()
@@ -298,8 +299,8 @@ export function fight(
   // At a wall, leave enough space for the full airborne and prone silhouettes.
   const left = Math.min(a.x, d.x),
     right = Math.max(a.x, d.x)
-  const ease = ko && !b.mates ? Math.min(1, b.age / 32) : 0
-  const size = ease * Math.max(0, Math.min(0.32, 1280 / (right - left + 322) - 1))
+  const ease = finisher ? 1 - (1 - Math.min(1, b.age / 73)) ** 2 : ko && !b.mates ? Math.min(1, b.age / 32) : 0
+  const size = ease * Math.max(0, Math.min(finisher ? 0.59 : 0.32, 1280 / (right - left + 322) - 1))
   const focus = (left + right) / 2
   const shift = Math.round(
     ease * (right < 880 ? Math.max(0, 160 - left) : left > 400 ? Math.min(0, 1120 - right) : 0),
@@ -318,15 +319,23 @@ export function fight(
   drawStage(c, stage, b.tick, b.teamHealth(0), b.teamHealth(1), combo, !!b.mates)
   c.translate(shift, 0)
   const actors = project(b, seat, remoteOffset)
-  const stageView = finisher && c.getTransform()
+  const loser = finisher ? b.players[1 - finisher.index] : undefined
+  const direction = finisher && loser && loser.x < finisher.x ? -1 : 1
+  const handoff = Math.max(0, Math.min(1, (b.age - finishAction + 22) / 29))
+  let point
   if (finisher) {
     c.save()
-    c.globalAlpha = Math.min(0.78, b.age / 16)
+    c.globalAlpha = 0.24 * ease + 0.53 * handoff
     rect(-600, -600, 2480, 1920, ink)
     c.restore()
+    const target = actors.find(({ p }) => p === loser)!
+    point = frameStrike(b.age, target.x, target.y - target.h * 0.51, direction)
   }
   if (!ko) drawBanFields(c, b)
+  c.save()
+  if (finisher) c.globalAlpha = 1 - handoff
   for (const actor of actors) footprint(actor)
+  c.restore()
   drawEffects(c, b, false)
   const mobile = document.body.classList.contains('mobile-fight')
   const aspect = mobile
@@ -335,12 +344,14 @@ export function fight(
         Math.min(1.25, ((16 / 9) * Math.min(innerHeight, innerWidth)) / Math.max(innerHeight, innerWidth)),
       )
     : 1
-  drawPartnerFx(c, b, false, aspect)
+  if (!finisher) drawPartnerFx(c, b, false, aspect)
   for (const { p, x, y, h } of actors)
     if (!ko && p.charging) chargeFlow(p, x, y, h, b.tick)
   for (const [i, actor] of actors.entries()) {
     const { p, x, y, h, local } = actor
+    if (finisher && p !== loser && handoff === 1) continue
     c.save()
+    if (finisher && p !== loser) c.globalAlpha = 1 - handoff
     if (aspect !== 1) {
       c.translate(x, y)
       c.scale(aspect, 1)
@@ -363,23 +374,20 @@ export function fight(
       c.rotate(((-p.dir * (14 - p.throwAge)) / 14) * Math.PI * 2)
       c.translate(-x, -y + h * 0.43)
     }
-    if (p.model && ko && p.hp && p.index === b.winner) {
+    if (p.model && ko && !finisher && p.hp && p.index === b.winner) {
       drawSummon(c, p.id, x, y, h, p.dir, 'win', b.tick)
     } else if (p.model) {
-      if (ko) c.globalAlpha *= Math.max(0, 1 - b.age / 24)
+      if (ko && (!finisher || !p.hp || p.index !== b.winner)) c.globalAlpha *= Math.max(0, 1 - b.age / 24)
       drawModelFighter(c, p, x, y, h, b.tick)
     } else drawFighter(c, p.id, x, y, h, p.look, p.pose, p.frame, p.phase, shift, p)
     c.restore()
   }
-  drawPartnerFx(c, b, true, aspect)
+  if (!finisher) drawPartnerFx(c, b, true, aspect)
   if (!ko) markers(actors, b, !!b.mates || a.id === d.id || b.tick < 160)
   drawEffects(c, b, true)
   c.restore()
-  if (finisher && stageView) {
-    const loser = b.players[1 - b.winner]
-    const target = actors.find(({ p }) => p === loser)!
-    const point = stageView.transformPoint({ x: target.x, y: target.y - target.h * 0.51 })
-    drawStrike(finisher, b.age, point.x, point.y, loser.x < finisher.x ? -1 : 1)
+  if (finisher && point && loser) {
+    drawStrike(finisher, loser.id, b.age, point.x, point.y, direction)
     return
   }
   hud(b, t, stage, seat)

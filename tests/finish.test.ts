@@ -1,7 +1,28 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fighters } from '../src/data/fighters.ts'
+import { actions, dialogue } from '../src/data/finishers.ts'
 import { Battle } from '../src/engine/battle.ts'
+import { finishAction, finishFrames, finishImpact, finishStamp } from '../src/engine/finish.ts'
+
+test('Each duo has distinct lines and a playable follow-up landing on the impact cue', () => {
+  assert.equal(actions.length, fighters.length)
+  assert.equal(new Set(actions.map((a) => a.call)).size, fighters.length)
+  assert.equal(new Set(actions.map((a) => a.reply)).size, fighters.length)
+  assert.equal(new Set(actions.map((a) => a.keys.map((k) => k[1]).join())).size, fighters.length)
+  for (const { call, reply, keys } of actions) {
+    assert.ok(call && reply)
+    assert.equal(keys[0][0], 0)
+    assert(keys.some(([t]) => t + finishAction === finishImpact))
+    assert(keys.at(-1)![0] + finishAction < finishStamp)
+    for (const [i, [t, pose]] of keys.entries()) {
+      if (i) assert.ok(t > keys[i - 1][0])
+      if (typeof pose === 'number') assert.ok(Number.isInteger(pose) && pose >= 0 && pose < 12)
+    }
+  }
+  assert.notEqual(dialogue(4, 5).call, dialogue(4, 0).call)
+  assert.notEqual(dialogue(5, 4).reply, dialogue(5, 0).reply)
+})
 
 function match(ids: [number, number] = [0, 0], mode: Battle['mode'] = 'vs', team = false) {
   const cues: string[] = []
@@ -20,7 +41,8 @@ function match(ids: [number, number] = [0, 0], mode: Battle['mode'] = 'vs', team
   return { b, p, q, step, wait, cues }
 }
 
-test('A lethal jab selects the winning fighter, independent of seat, without extending a round', () => {
+test('A lethal jab plays the winner’s five-second finish exactly once from either seat', () => {
+  assert.equal(finishFrames, 300)
   for (const { id } of fighters) {
     for (const side of [0, 1]) {
       const { b, step, wait, cues } = match(side ? [0, id] : [id, 0])
@@ -30,7 +52,7 @@ test('A lethal jab selects the winning fighter, independent of seat, without ext
       wait(winner.data.basics.lp.startup)
       assert.equal(b.finisher, winner)
       assert.equal(b.age, 0)
-      wait(124)
+      wait(finishFrames - 1)
       assert.equal(b.state, 'ko')
       assert.equal(b.finisher, winner)
       step()
@@ -42,6 +64,36 @@ test('A lethal jab selects the winning fighter, independent of seat, without ext
   }
 })
 
+test('The KO holds contact, slows knockback, freezes the launch, then resumes without changing the result', () => {
+  const { b, p, q, step, wait, cues } = match([0, 1])
+  q.hp = 1
+  step('lp')
+  wait(p.data.basics.lp.startup)
+  assert.equal(b.state, 'ko')
+  const { tick, time } = b
+  const { hp, phase } = p
+  assert.equal(p.pose, p.data.basics.lp.pose)
+  const ground = q.y
+  const motion = () => [b.tick, p.x, p.y, q.frame, q.x, q.y, q.vx, q.vy, ...b.effects.map((e) => e.age)]
+  for (let age = 1; age < finishFrames; age++) {
+    const before = motion()
+    step('lp', 'up')
+    assert.equal(b.age, age)
+    if (age <= 77) assert.deepEqual([p.pose, p.move, p.phase], [p.data.basics.lp.pose, 'lp', phase])
+    else assert.deepEqual([p.pose, p.move], ['win', null])
+    const launch = age >= 12 && age <= 77 && (age - 12) % 5 === 0
+    const fall = age >= 165 && age <= 200 && (age - 165) % 2 === 0
+    if (launch || fall || age > 200) assert.equal(b.tick, before[0] + 1, 'advance at ' + age)
+    else assert.deepEqual(motion(), before, 'hold at ' + age)
+    if (age === 12 || age === 164) assert(q.y < ground)
+    if (age === 164) assert.equal(b.tick - tick, 14)
+    if (age === 200) assert.equal(b.tick - tick, 32)
+    assert.deepEqual([b.time, p.hp, q.hp, b.winner, ...b.wins], [time, hp, 0, 0, 1, 0])
+  }
+  assert.equal(q.y, ground)
+  assert.deepEqual(cues, ['finish0'])
+})
+
 test('The deciding AI duel holds the correct winner through the last frame and result', () => {
   const { b, p, q, step, wait, cues } = match([0, 1], 'ai')
   b.wins[0] = 1
@@ -49,11 +101,12 @@ test('The deciding AI duel holds the correct winner through the last frame and r
   q.stun = 18
   step('lp')
   wait(p.data.basics.lp.startup)
-  wait(124)
+  wait(finishFrames - 1)
   assert.equal(b.state, 'ko')
   assert.equal(b.finisher, p)
   step()
   assert.equal(b.state, 'end')
+  wait(60)
   assert.equal(b.finisher, p)
   assert.deepEqual(cues, ['finish0'])
 })
@@ -92,7 +145,7 @@ test('Chip damage and training hits stop at one HP without a finish', () => {
   }
 })
 
-test('Double KO, timeout and squad elimination keep the original KO cue', () => {
+test('Double KO, timeout and squad elimination keep the original 125-frame KO and cue', () => {
   const draw = match()
   draw.p.hp = draw.q.hp = 1
   draw.step('lp', 'lp')
@@ -112,9 +165,14 @@ test('Double KO, timeout and squad elimination keep the original KO cue', () => 
   squad.q.hp = squad.b.mates![1].hp = 0
   squad.step()
   assert.equal(squad.b.winner, 0)
-  for (const { b, cues } of [draw, timeout, squad]) {
+  for (const { b, cues, wait, step } of [draw, timeout, squad]) {
     assert.equal(b.state, 'ko')
     assert.equal(b.finisher, undefined)
+    wait(124 - b.age)
+    assert.equal(b.state, 'ko')
+    step()
+    assert.equal(b.state, 'intro')
+    assert.equal(b.round, 2)
     assert.deepEqual(cues, ['ko'])
   }
 })

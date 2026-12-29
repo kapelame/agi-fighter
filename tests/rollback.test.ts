@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Battle } from '../src/engine/battle.ts'
+import { finishFrames } from '../src/engine/finish.ts'
 import { fighters } from '../src/data/fighters.ts'
 
 function match(id: number, distance = 280) {
@@ -109,7 +110,7 @@ test('Rewind across a KO, the next round and the match result', () => {
     game.step('hp')
   }
   const restore = predicted.battle.checkpoint()
-  for (let t = 0; t < 155; t++) predicted.step()
+  for (let t = 0; t < finishFrames + 30; t++) predicted.step()
   assert.equal(predicted.battle.round, 2)
   assert.ok(predicted.battle.players[0] !== predicted.p)
   restore()
@@ -117,7 +118,7 @@ test('Rewind across a KO, the next round and the match result', () => {
   assert.ok(predicted.battle.players[1] === predicted.q)
   for (const game of [predicted, control]) game.battle.wins[0] = 1
   const beforeEnd = predicted.battle.checkpoint()
-  for (let t = 0; t < 155; t++) predicted.step()
+  for (let t = 0; t < finishFrames + 30; t++) predicted.step()
   assert.equal(predicted.battle.state, 'end')
   beforeEnd()
   for (let t = 0; t < 160; t++) {

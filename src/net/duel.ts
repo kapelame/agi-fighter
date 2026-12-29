@@ -331,7 +331,9 @@ export class Duel {
       const behind = this.lastInput - end
       m.keys.push(buttons)
       end++
-      if (behind > 0 && !this.catchUpCooldown) {
+      // During a finisher, two fast peers can mistake alternating paints for
+      // lag and race through the sound cues. Only recover substantial gaps.
+      if (behind > 0 && !this.catchUpCooldown && (behind > 8 || !b.finisher)) {
         // Catch up after a late join or a suspended tab. Repeating the held
         // mask advances time without inventing a second rising edge.
         m.keys.push(buttons)

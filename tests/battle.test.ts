@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Battle } from '../src/engine/battle.ts'
+import { finishFrames } from '../src/engine/finish.ts'
 import { CPU } from '../src/engine/ai.ts'
 import { fighters } from '../src/data/fighters.ts'
 
@@ -434,7 +435,7 @@ test('BO3 awards rounds, resets transient effects and ends with the winner', () 
     }
     assert.equal(b.state, 'ko')
     assert.equal(b.winner, side)
-    for (let i = 0; i < 125; i++) b.step([new Set(), new Set()])
+    for (let i = 0; i < finishFrames; i++) b.step([new Set(), new Set()])
   }
   assert.deepEqual(b.wins, [2, 1])
   assert.equal(b.state, 'end')

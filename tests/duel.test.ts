@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { Controls } from '../src/engine/control.ts'
 import { Duel } from '../src/net/duel.ts'
 import { Player } from '../src/engine/battle.ts'
+import { finishFrames } from '../src/engine/finish.ts'
 import { directionMoves } from '../src/engine/directions.ts'
 import type { Link } from '../src/net/link.ts'
 
@@ -192,7 +193,7 @@ test('Malformed peer data and inconsistent results stop the game cleanly', () =>
 })
 
 test('Rooms with older attack timing or network rules cannot start a mixed-version match', () => {
-  for (const v of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]) {
+  for (const v of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]) {
     const { players, errors } = pair()
     players[0].pick(0, 0, true)
     players[0].receive(JSON.stringify({ ...players[1].me, ready: true, v }))
@@ -256,6 +257,30 @@ test('Batched inputs restore a missed parry before showing KO, without replaying
   assert.deepEqual(players[0].me.checks, players[1].me.checks)
 })
 
+test('Alternating browser paints do not make both peers speed through the finisher', () => {
+  const { players, sync, errors } = pair()
+  players.forEach((d, i) => d.pick(i, 0, true))
+  sync()
+  for (const d of players) {
+    const b = d.battle!
+    b.state = 'fight'
+    b.players[0].x = 350
+    b.players[1].x = 470
+    b.players[1].hp = 1
+  }
+  const shown = [0, 0]
+  for (let t = 0; t < finishFrames + 30; t++) {
+    for (const [side, d] of players.entries()) {
+      d.step(() => [new Set(!side && !t ? ['lp'] : []), new Set()])
+      // Direct delivery between two 60 Hz paints can look like a one-tick lead.
+      sync()
+      if (d.battle!.finisher) shown[side]++
+    }
+  }
+  for (const frames of shown) assert.ok(Math.abs(frames - finishFrames) <= 2, String(frames))
+  assert.deepEqual(errors, [])
+})
+
 test('A real KO and result are committed exactly once across a high-jitter match', () => {
   const { players, sync, errors, wins, sounds } = pair()
   players.forEach((d, i) => d.pick(i ? 0 : 3, 0, true))
@@ -268,10 +293,11 @@ test('A real KO and result are committed exactly once across a high-jitter match
     b.players[1].x = 470
     b.players[1].hp = 1
   }
-  for (let t = 0; t < 230; t++) {
+  for (let t = 0; t < finishFrames + 100; t++) {
     players[0].step(() => [new Set(!t ? ['lp'] : []), new Set()])
     players[1].step(() => [new Set(), new Set()])
     if (t % 17 === 16) sync()
+    if (t < finishFrames) assert.deepEqual(wins, [0, 0])
     if (t < 17) {
       assert.deepEqual(
         players.map((d) => d.battle!.state),
@@ -283,6 +309,9 @@ test('A real KO and result are committed exactly once across a high-jitter match
   assert.deepEqual(errors, [])
   assert.deepEqual(wins, [1, 1])
   for (const [i, d] of players.entries()) {
+    assert.equal(d.battle!.state, 'end')
+    assert.equal(d.me.played, 1 + d.battle!.players[0].data.basics.lp.startup + finishFrames)
+    assert.deepEqual(d.battle!.wins, [2, 0])
     assert.equal(d.battle!.finisher, d.battle!.players[0])
     assert.deepEqual(sounds[i].filter((s) => s === 'ko' || s.startsWith('finish')), ['finish3'])
   }

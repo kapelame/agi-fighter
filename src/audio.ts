@@ -1,3 +1,5 @@
+import { finishAction, finishImpact, finishStamp } from './engine/finish'
+
 // Local arcade sound chip. Render a mono cartridge once per cue, then reuse the
 // buffer. Timing here is in seconds and is independent of game hitstop.
 const RATE = 24000
@@ -6,7 +8,7 @@ type Wave = 'tri' | 'pulse' | 'sine' | 'saw' | 'noise'
 const finisher = /^finish[0-8]$/
 
 function synthesize(ctx: AudioContext, cue: string): AudioBuffer | undefined {
-  const mix = new Float32Array(2 * RATE)
+  const mix = new Float32Array((finisher.test(cue) ? 5 : 2) * RATE)
   let end = 0
   let seed = 0x5fab
   const noise = () => {
@@ -76,81 +78,93 @@ function synthesize(ctx: AudioContext, cue: string): AudioBuffer | undefined {
   // Render the entire sting as one clip. Rollback only needs to deduplicate
   // the opening hit, and muting the bus also stops the delayed impacts.
   function finish() {
-    const impact = 41 / 60
-    const stamp = 56 / 60
+    const action = finishAction / 60
+    const impact = finishImpact / 60
+    const stamp = finishStamp / 60
+    const windup = impact - action
+    const at = (fraction: number) => action + fraction * windup
+
+    // The first hit pitches down into slow motion. Air rushes back in
+    // just before the partner appears, then each cast follows its own arc.
     layer('noise', 0, 0.09, 16000, 3600, 0.38, 0.001)
     layer('sine', 0, 0.28, 176, 40, 0.51)
+    layer('tri', 0.08, action - 0.08, 123, 35, 0.25, 0.11, 1.35)
+    layer('noise', 0.2, action - 0.2, 270, 8100, 0.31, action - 0.29, 0.34)
+    layer('sine', action - 0.48, 0.48, 54, 205, 0.22, 0.38, 0.39)
+    layer('noise', action, 0.23, 11200, 420, 0.29)
+    layer('tri', action, 0.32, 231, 62, 0.31)
     switch (cue) {
       case 'finish0': // GPT: coins spinning up inside a charged beam
-        for (const at of [0.09, 0.24, 0.36, 0.45, 0.51])
-          layer('sine', at, 0.11, 2740, 2320, 0.11)
-        layer('tri', 0.14, 0.55, 82, 1370, 0.28, 0.34, 0.45)
-        layer('pulse', impact, 0.29, 1520, 49, 0.22)
+        for (const t of [0.08, 0.29, 0.46, 0.6, 0.71, 0.8, 0.87, 0.92])
+          layer('sine', at(t), 0.14, 2740, 2320, 0.11)
+        layer('tri', at(0.13), windup * 0.87, 82, 1370, 0.28, windup * 0.57, 0.45)
+        layer('pulse', impact, 0.49, 1520, 49, 0.22)
         break
       case 'finish1': // Claude: ratcheting lock, then a heavy rubber seal
-        for (const at of [0.16, 0.24, 0.32, 0.39]) {
-          layer('noise', at, 0.041, 12000, 750, 0.27)
-          layer('tri', at, 0.055, 620, 184, 0.15)
+        for (const t of [0.11, 0.16, 0.36, 0.41, 0.58, 0.63]) {
+          layer('noise', at(t), 0.053, 12000, 750, 0.31)
+          layer('tri', at(t), 0.079, 620, 184, 0.19)
         }
-        layer('noise', 0.46, 0.22, 1030, 8900, 0.36, 0.16, 0.45)
-        layer('tri', impact + 0.026, 0.145, 274, 43, 0.36)
+        layer('noise', at(0.64), windup * 0.36, 1030, 8900, 0.36, windup * 0.27, 0.45)
+        layer('tri', impact + 0.026, 0.225, 274, 43, 0.36)
         break
       case 'finish2': // Gemini: opposing sweeps meet, two starbursts
-        layer('sine', 0.1, 0.58, 255, 1360, 0.2, 0.26, 0.8)
-        layer('sine', 0.1, 0.58, 2080, 614, 0.16, 0.26, 0.8)
-        for (const at of [impact - 0.06, impact + 0.055])
-          for (const hz of [750, 1573, 2617]) layer('tri', at, 0.21, hz, hz * 1.44, 0.11)
+        layer('sine', action, windup, 255, 1360, 0.2, windup * 0.58, 0.8)
+        layer('sine', action, windup, 2080, 614, 0.16, windup * 0.58, 0.8)
+        for (const t of [impact - 0.09, impact + 0.11])
+          for (const hz of [750, 1573, 2617]) layer('tri', t, 0.35, hz, hz * 1.44, 0.11)
         break
       case 'finish3': // DeepSeek: breaching whale and a broken wave
-        layer('sine', 0.035, 0.62, 67, 293, 0.27, 0.22, 0.8)
-        layer('noise', 0.16, 0.95, 620, 10500, 0.42, 0.55, 0.7)
+        layer('sine', action, windup, 67, 293, 0.27, windup * 0.36, 0.8)
+        layer('noise', at(0.22), windup * 0.78 + 0.6, 620, 10500, 0.42, windup * 0.78, 0.7)
         for (let i = 0; i < 12; i++)
-          layer('sine', impact + 0.035 * i, 0.074, 560 + noise() * 370, 1820, 0.1)
+          layer('sine', impact + 0.046 * i, 0.074, 560 + noise() * 370, 1820, 0.1)
         break
       case 'finish4': // Kimi: successive crescent cuts
-        for (const at of [0.12, 0.34, 0.51, impact]) {
-          layer('noise', at - 0.06, 0.17, 970, 13600, 0.33, 0.061, 1.2)
-          layer('tri', at, 0.132, 1870, 200, 0.18)
+        for (const t of [0.14, 0.45, 0.7, 0.87, 1]) {
+          layer('noise', at(t) - 0.09, 0.27, 970, 13600, 0.33, 0.09, 1.2)
+          layer('tri', at(t), 0.175, 1870, 200, 0.18)
         }
         break
       case 'finish5': // GLM: mouse click, drag, digital crumble
-        for (const at of [0.13, 0.19, impact - 0.034]) {
-          layer('noise', at, 0.029, 12400, 3270, 0.34)
-          layer('pulse', at, 0.028, 940, 481, 0.19)
+        for (const t of [at(0.14), at(0.2), impact - 0.034]) {
+          layer('noise', t, 0.029, 12400, 3270, 0.34)
+          layer('pulse', t, 0.028, 940, 481, 0.19)
         }
-        layer('pulse', 0.24, 0.43, 321, 1720, 0.15, 0.09, 0.65)
-        for (let i = 0; i < 8; i++)
+        layer('pulse', at(0.23), windup * 0.75, 321, 1720, 0.13, windup * 0.32, 0.65)
+        for (let i = 0; i < 12; i++)
           layer('noise', impact + i * 0.031, 0.034, 7400 / (i + 1), 240, 0.32)
         break
       case 'finish6': // MiniMax: film sprockets and shutter blades
-        for (let i = 0; i < 11; i++)
-          layer('noise', 0.115 + i * 0.044, 0.032, 4100, 1800, 0.24)
-        for (const at of [impact - 0.08, impact, impact + 0.12]) {
-          layer('noise', at, 0.078, 15600, 730, 0.48)
-          layer('tri', at, 0.055, 947, 221, 0.25)
+        for (let t = at(0.09); t < impact - 0.12; t += 0.044)
+          layer('noise', t, 0.032, 4100, 1800, 0.24)
+        for (const t of [impact - 0.08, impact, impact + 0.12]) {
+          layer('noise', t, 0.078, 15600, 730, 0.48)
+          layer('tri', t, 0.055, 947, 221, 0.25)
         }
         break
       case 'finish7': // Hunyuan: spreading ice fractures, falling shards
-        for (let i = 0; i < 22; i++) {
-          const at = 0.09 + i * 0.045 + noise() * 0.017
+        for (let i = 0; i < 34; i++) {
+          const t = at(0.08) + i * 0.053 + noise() * 0.017
           const hz = 2130 + noise() * 1430
-          layer('noise', at, 0.038, 13500, 1200, 0.24)
-          layer('sine', at, at < impact ? 0.088 : 0.26, hz, hz * 0.89, 0.11)
+          layer('noise', t, 0.038, 13500, 1200, 0.24)
+          layer('sine', t, t < impact ? 0.088 : 0.26, hz, hz * 0.89, 0.11)
         }
         break
       case 'finish8': // MiMo: electric drive winding up, skid, pass-by
-        layer('saw', 0.05, 0.65, 82, 569, 0.32, 0.39, 0.46)
-        layer('sine', 0.19, 0.52, 298, 1580, 0.17, 0.19, 0.63)
-        layer('noise', 0.38, 0.71, 9300, 1460, 0.28, 0.18, 1)
-        layer('saw', impact, 0.46, 468, 54, 0.32)
+        layer('saw', action, windup, 82, 569, 0.32, windup * 0.63, 0.46)
+        layer('sine', at(0.25), windup * 0.75, 298, 1580, 0.17, windup * 0.31, 0.63)
+        layer('noise', at(0.68), windup * 0.32 + 0.36, 9300, 1460, 0.28, windup * 0.19, 1)
+        layer('saw', impact, 0.61, 468, 54, 0.32)
         break
     }
-    layer('noise', impact, 0.263, 16900, 370, 0.45)
-    layer('sine', impact, 0.39, 144, 33, 0.6)
+    layer('noise', impact, 0.46, 16900, 370, 0.45)
+    layer('sine', impact, 0.65, 144, 33, 0.6)
+    layer('noise', stamp - 0.31, 0.31, 840, 12000, 0.32, 0.25, 0.48)
     layer('noise', stamp, 0.13, 12200, 1180, 0.38)
-    layer('tri', stamp, 0.35, 170, 37, 0.34)
+    layer('tri', stamp, 0.49, 170, 37, 0.34)
     for (const hz of [459, 1094, 1831])
-      layer('sine', stamp, 0.58, hz, hz * 0.974, 0.087, 0.001, 2.9)
+      layer('sine', stamp, 0.92, hz, hz * 0.974, 0.087, 0.001, 2.9)
   }
 
   switch (cue) {

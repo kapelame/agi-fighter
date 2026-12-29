@@ -77,6 +77,16 @@ export function mark(c: Ctx, id: number, x: number, y: number, size: number) {
 // hips stay put through the transition from anticipation to the striking cel.
 const heights = [1, 1, 0.84, 0.89, 0.9, 0.98, 0.94, 1.09, 0.64, 0.99, 0.93, 1]
 const pivot = [0.52, 0.52, 0.59, 0.5, 0.49, 0.48, 0.45, 0.5, 0.42, 0.4, 0.56, 0.52]
+
+// Use the gameplay atlas and its foot pivots for the scripted follow-up.
+export function drawPartnerCel(c: Ctx, id: number, cel: number, x: number, y: number, h: number, dir: number) {
+  c.save()
+  c.translate(round(x), round(y))
+  c.scale(dir, 1)
+  c.imageSmoothingEnabled = false
+  stamp(c, sprite('r' + id, cel), 0, 0, h * heights[cel], pivot[cel])
+  c.restore()
+}
 const windup = [0.48, 0.63, 0.38, 0.57, 0.5, 0.61, 0.39, 0.72, 0.32]
 const stride = [6, 7, 5, 7, 6, 6, 5, 7, 4]
 const contactCel = { lp: 5, hp: 6, lk: 8, hk: 9, a: 6, b: 7, c: 10, d: 7 }

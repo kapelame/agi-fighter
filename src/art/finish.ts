@@ -3,9 +3,11 @@ import { summons } from '../data/summons'
 import type { Battle, Player } from '../engine/battle'
 import { drawSummonFace } from './summons'
 import { glow, strikes, unit } from './finish-strikes'
+import { finishAction, finishImpact, finishReply, finishStamp } from '../engine/finish'
+import { dialogue } from '../data/finishers'
+import { followUp } from './finish-actions'
 
-const impact = 41
-const cardStart = 49
+const cardStart = finishStamp - 7
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 export const showFinishCard = (b: Battle) =>
   reduced.matches || b.state === 'end' || b.age >= cardStart
@@ -41,76 +43,121 @@ function title(s: string, size: number, width: number, color: string, shade: str
   if (!big) c.fillText(s, 3, 0, width)
 }
 
-// Follow the loser through the existing zoom and knockback. Keep the effect
-// inside the frame even when an airborne KO happens at a corner.
-export function drawStrike(p: Player, t: number, x: number, y: number, direction: number) {
+// The hit can happen in a corner, off the ground, or across the entire stage.
+// Pan the foreground to make space on the attacker's side, then let the target
+// drop out of the freeze on the second impact.
+export function frameStrike(age: number, x: number, y: number, dir: number) {
+  const view = c.getTransform()
+  const at = view.transformPoint({ x, y })
+  const pan = unit((age - finishAction + 24) / 38)
+  const travel = pan * pan * (3 - 2 * pan)
+  const fall = ease((age - finishImpact) / 30)
+  const aimX = 640 + dir * (235 + 102 * fall)
+  const aimY = 336 + 136 * fall
+  const high = Math.max(0, 218 - at.y)
+  c.translate(
+    Math.round((aimX - at.x) * travel / view.a),
+    Math.round(((aimY - at.y) * travel + high * (1 - travel)) / view.d),
+  )
+  return c.getTransform().transformPoint({ x, y })
+}
+
+function subtitle(p: Player, opponent: number, age: number) {
+  const { color } = strikes[p.id]
+  const { call, reply } = dialogue(p.id, opponent)
+  const second = age >= finishReply
+  const speaker = second ? summons[p.id].model : p.data.name
+  const line = second ? reply : call
+  const width = Math.min(820, line.length * 42)
+  const start = Math.round((1280 - width - 237) / 2)
+  c.save()
+  rect(0, 630, 1280, 90, ink)
+  rect(0, 630, 1280, 4, color)
+  c.translate(start, 677)
+  poly([-14, -25, 208, -25, 189, 25, -33, 25], color)
+  poly([-40, -25, -26, -25, -45, 25, -59, 25], color)
+  txt(speaker, 88, -1, 31, ink, 'center', 188, false, 1)
+  txt(line, 234, -2, 41, white, 'left', width, false, 1)
+  c.restore()
+}
+
+function burst(t: number, color: string) {
+  const u = unit(t / 24)
+  c.save()
+  c.globalAlpha = (1 - u) ** 2
+  for (let j = 0; j < 21; j++) {
+    c.rotate(2.4)
+    const len = (110 + jitter(j) * 480) * (0.6 + ease(u))
+    poly([0, -27, len, 0, 0, 25], j % 2 ? white : color)
+  }
+  glow(0, 0, 180 + u * 380, white)
+  c.restore()
+}
+
+export function drawStrike(p: Player, opponent: number, age: number, x: number, y: number, dir: number) {
   const fx = strikes[p.id]
-  const margin = p.id === 1 ? 231 : 190
-  x = Math.round(Math.max(margin, Math.min(1280 - margin, x)))
-  y = Math.round(Math.max(238, Math.min(482, y)))
+  const slow = age < finishAction
   c.save()
-  c.translate(x, y)
-  if (!reduced.matches) {
+  c.translate(Math.round(x), Math.round(y))
+  c.save()
+  c.globalAlpha = slow ? 0.31 : 0.56
+  rays(-age * (slow ? 0.23 : 0.86), fx.color, slow ? 330 : 199, 82)
+  glow(0, 0, slow ? 187 : 288, fx.shade)
+  c.restore()
+  if (!slow) {
+    const elapsed = age - finishAction
+    const after = age - finishImpact
+    // The original prop drawings use a local clock with contact on frame 41.
+    const t = after < 0 ? 41 * elapsed / (finishImpact - finishAction) : 41 + after * 0.4
     c.save()
-    c.globalAlpha = 0.62
-    rays(-t, fx.color, 230 - 3 * Math.min(t, 36), 90)
-    glow(0, 0, 164 + t * 3, fx.shade)
+    c.globalAlpha = unit(elapsed / 12) * unit((24 - after) / 14)
+    if (p.id === 8 || p.id === 4 || p.id === 3) c.scale(dir, 1)
+    fx.draw(t, dir === 1 ? x : 1280 - x, dir)
     c.restore()
     c.save()
-    c.globalAlpha = unit(t / 6)
-    // Directional props need to face the target. Leave text upright.
-    if (p.id === 8 || p.id === 4 || p.id === 3) c.scale(direction, 1)
-    fx.draw(t, direction === 1 ? x : 1280 - x)
+    c.scale(dir, 1)
+    // Keep the actor's feet on the same plane when the opponent drops.
+    followUp(p.id, age, 536 - y)
     c.restore()
-    if (t >= impact) {
-      const u = (t - impact) / (cardStart - impact)
-      for (let j = 0; j < 21; j++) {
-        c.rotate(2.4)
-        const len = (110 + jitter(j) * 500) * (0.5 + u)
-        poly([0, -39, len, 0, 0, 28], j % 2 ? white : fx.color)
-      }
-      glow(0, 0, 180 + u * 470, white)
-    }
+    if (after >= 0) burst(after, fx.color)
   }
   c.restore()
-  const bars = Math.round(65 * ease(t / 10))
-  rect(0, 0, 1280, bars, ink)
-  rect(0, 720 - bars, 1280, bars, ink)
+
   c.save()
-  c.globalAlpha = unit((t - 4) / 8)
-  en('FINAL HIT', 640, 35, 24, fx.color, 'center')
-  txt(p.data.name + '   /   ' + fx.name, 640, 684, 32, white, 'center', 1050, false, 1)
-  c.restore()
-  if (!reduced.matches && t > impact) {
-    const u = (t - impact) / (cardStart - impact)
-    const sweep = 1640 * u * u
-    c.save()
-    if (p.index) {
-      c.translate(1280, 0)
-      c.scale(-1, 1)
+  rect(0, 0, 1280, 62, ink)
+  rect(0, 62, 1280, 4, fx.color + '6b')
+  rect(0, 62, 1280 * unit(age / finishImpact), 4, fx.color)
+  poly([0, 0, 277, 0, 251, 62, 0, 62], fx.color)
+  en(slow ? 'FINAL HIT' : 'FINISH', 132, 32, 21, ink, 'center')
+  if (slow) {
+    en('0.2X', 345, 31, 23, white, 'center')
+    for (let i = 0; i < 5; i++) {
+      rect(416 + i * 14, 21, 7, 21, i <= (age / finishAction) * 5 ? fx.color : '#474463')
     }
-    poly([0, 0, sweep + 188, 0, sweep - 184, 720, 0, 720], fx.color)
-    poly([0, 0, sweep + 116, 0, sweep - 250, 720, 0, 720], white)
-    c.restore()
+  } else {
+    txt(summons[p.id].model, 291, 29, 33, white, 'left', 270, false, 1)
   }
+  txt(fx.name, 1218, 29, 39, fx.color, 'right', 354, false, 2)
+  subtitle(p, opponent, age)
+  c.restore()
 }
 
 // The model's cut-in occupies the winner's side; type is never mirrored.
 // The scoreboard always keeps 1P on the left, including a 2P or CPU victory.
 export function drawFinishCard(b: Battle, p: Player, age: number) {
-  const t = reduced.matches ? 101 : age
+  const t = reduced.matches ? 78 : age - cardStart
   const { color, name, shade } = strikes[p.id]
   const right = p.index === 1
   const side = right ? (b.mode === 'ai' ? 'CPU' : '2P') : '1P'
   const match = b.wins[p.index] === 2
-  const enter = ease((t - cardStart) / 10)
-  const zoom = unit((t - 59) / 65)
+  const enter = ease(t / 10)
+  const zoom = unit((t - 10) / 89)
   const base = right ? 368 : 912
   c.save()
   rect(0, 0, 1280, 720, grad(0, 720, ink, shade, '#070320'))
   c.save()
   c.translate(base, 320)
-  rays(t, color, 128, 114)
+  rays(t * 0.42, color, 128, 114)
   glow(0, 0, 425, shade)
   c.restore()
   // Halftone corners laid out on the same grid as the portrait's pixels.
@@ -143,7 +190,7 @@ export function drawFinishCard(b: Battle, p: Player, age: number) {
   rect(0, 477, 720, 243, grad(477, 243, '#07062500', '#070625cc', ink))
   c.restore()
   for (let i = 0; i < 24; i++) {
-    const x = ((i * 211 + (right ? -1 : 1) * (t - 50) * (i % 4 + 1)) + 1280) % 1280
+    const x = ((i * 211 + (right ? -1 : 1) * (t - 1) * (i % 4 + 1)) + 1280) % 1280
     const y = 59 + ((i * 157 + 30) % 606)
     if (y < 146 || y > 567) star(x, y, 3 + i % 6, i % 3 ? white : color)
   }
@@ -155,7 +202,7 @@ export function drawFinishCard(b: Battle, p: Player, age: number) {
   c.scale(slam, slam)
   title('K.O.', 154, 601, match ? '#ffcb22' : color, match ? '#de3c10' : shade, true)
   c.restore()
-  const reveal = ease((t - 55) / 12)
+  const reveal = ease((t - 6) / 12)
   c.save()
   c.globalAlpha = reveal
   c.translate(base - (right ? 70 : -70) * (1 - reveal), 438)
@@ -165,8 +212,8 @@ export function drawFinishCard(b: Battle, p: Player, age: number) {
   title(name, 99, 556, color, shade)
   c.restore()
   c.save()
-  c.globalAlpha = unit((t - 57) / 7)
-  c.translate(right ? 1011 : 269, 600)
+  c.globalAlpha = unit((t - 8) / 7)
+  c.translate(right ? 1011 : 269, 571)
   c.transform(1, -0.045, -0.14, 1, 0, 0)
   poly([-235,-36,240,-36,215,36,-235,36], ink)
   rect(-235, -35, 97, 70, color)
@@ -174,7 +221,7 @@ export function drawFinishCard(b: Battle, p: Player, age: number) {
   txt(p.data.name, 28, -2, 40, white, 'center', 320, false, 2)
   c.restore()
   const score = b.wins[0] + ' - ' + b.wins[1]
-  c.globalAlpha = unit((t - 61) / 9)
+  c.globalAlpha = unit((t - 12) / 9)
   const info = (match ? '决胜' : '第 ' + b.round + ' 局') + '   /   ' + summons[p.id].model
   txt(info, base - 95, 572, 30, white, 'center', 310, false, 1, 3)
   rect(base + 78, 556, 4, 34, color)
@@ -182,11 +229,10 @@ export function drawFinishCard(b: Battle, p: Player, age: number) {
   c.globalAlpha = 1
   rect(0, 0, 1280, 34, ink)
   rect(0, 34, 1280, 5, color)
-  rect(0, 681, 1280, 5, color)
-  rect(0, 686, 1280, 34, ink)
-  if (t < 55) {
-    c.globalAlpha = (55 - t) / 7
-    rect(0, 0, 1280, 720, white)
+  if (t < 7) {
+    c.globalAlpha = (7 - t) / 10
+    rect(0, 0, 1280, 630, shade)
   }
   c.restore()
+  subtitle(p, b.players[1 - p.index].id, age)
 }

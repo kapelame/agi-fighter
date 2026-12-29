@@ -1,6 +1,7 @@
 import { fighters, type Move, type Special } from '../data/fighters.ts'
 import { summons } from '../data/summons.ts'
 import { partnerStep } from './partner.ts'
+import { advanceFinish, finishAction, finishFrames } from './finish.ts'
 import {
   readDirection,
   getDirectionMove,
@@ -606,17 +607,24 @@ export class Battle {
     this.shake = Math.max(0, this.shake - 0.7)
     if (this.state === 'ko') {
       this.age++
-      if (this.age % 3 === 0 || this.age > 72) {
+      const finisher = this.finisher
+      // Hold the winning move at its actual contact pose while the victim
+      // launches. We only integrate motion here, never another attack.
+      if (finisher && this.age === finishAction) {
+        finisher.stopAttack()
+        finisher.anim('win')
+      }
+      if (finisher ? advanceFinish(this.age) : this.age % 3 === 0 || this.age > 72) {
         this.tick++
         for (const p of this.living) {
           p.frame++
           p.flash = Math.max(0, p.flash - 1)
           this.physics(p)
-          p.phase = Math.min(1, p.frame / 18)
+          if (p !== finisher || this.age >= finishAction) p.phase = Math.min(1, p.frame / 18)
         }
         this.effects = this.effects.filter((e) => ++e.age < e.life)
       }
-      if (this.age >= 125) {
+      if (this.age >= (finisher ? finishFrames : 125)) {
         if (this.winner >= 0 && this.wins[this.winner] >= 2) {
           this.state = 'end'
           this.age = 0
@@ -791,8 +799,9 @@ export class Battle {
     this.sound(finisher ? 'finish' + finisher.id : 'ko')
     this.effects = this.effects.filter((e) => ['hit', 'heavy', 'blast', 'dust'].includes(e.kind))
     for (const p of this.living) {
-      p.stopAttack()
       p.throwAge = 0
+      if (p === finisher) continue
+      p.stopAttack()
       p.anim(p.index === this.winner ? 'win' : 'ko')
       if (p.index !== this.winner && !p.hp) {
         p.vy = -11

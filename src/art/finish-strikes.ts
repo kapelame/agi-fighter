@@ -23,9 +23,11 @@ function ring(r: number, width: number, color: string, a = 0, span = tau) {
   c.stroke()
 }
 
-function funding(t: number) {
+function funding(t: number, _runway: number, dir: number) {
   const charge = out((t - 4) / 22)
-  const fire = unit((t - 28) / 12)
+  const fire = unit((t - 31) / 10)
+  // Charge at the forward hand, then send the coin down the beam.
+  c.translate(-dir * 281 * (1 - fire ** 2), -34 * Math.sin(charge * Math.PI))
   c.rotate(-0.11)
   for (let i = 0; i < 20; i++) {
     const a = i * 2.4 - t * 0.04
@@ -69,9 +71,9 @@ function ban(t: number) {
   }
   c.restore()
   if (t < 13) return
-  const stamp = unit((t - 13) / 25)
-  const scale = 1 + 0.65 * (1 - stamp) ** 2
-  c.translate(0, -225 * (1 - stamp) ** 2)
+  const stamp = unit((t - 32) / 9)
+  const scale = 0.68 + 0.32 * stamp
+  c.translate(0, -168 * (1 - stamp ** 2))
   c.rotate(-0.24)
   c.scale(scale, scale)
   c.globalAlpha *= unit((t - 13) / 9)
@@ -194,7 +196,7 @@ function recycle(t: number) {
 }
 
 function slate(t: number) {
-  const y = 190 - 133 * unit((t - 27) / 13) ** 2
+  const y = 190 - 133 * unit((t - 27) / 14) ** 2
   for (const sign of [-1, 1]) {
     c.save()
     c.scale(sign, sign)
@@ -213,7 +215,7 @@ function slate(t: number) {
   rect(-153, -3, 306, 6, '#ff709b')
   rect(-3, -114, 6, 228, '#ff709b')
   box(-89, -y - 56, 178, 47, '#ff245f')
-  en(t < 37 ? 'REC' : 'CUT!', 0, -y - 32, 26, white, 'center')
+  en(t < 41 ? 'REC' : 'CUT!', 0, -y - 32, 26, white, 'center')
 }
 
 function glacier(t: number) {
@@ -226,8 +228,8 @@ function glacier(t: number) {
   }
   c.restore()
   for (let i = -4; i <= 4; i++) {
-    const h = (320 - Math.abs(i) * 36) * out((t - Math.abs(i) * 3) / 19)
-    const burst = unit((t - 35) / 9) ** 2
+    const h = (320 - Math.abs(i) * 36) * out((t - 9 - (4 - Math.abs(i)) * 4) / 14)
+    const burst = unit((t - 41) / 9) ** 2
     c.save()
     c.translate(i * (39 + 49 * burst), 137 - 260 * burst)
     c.rotate((i * 0.11) * (1 + burst))

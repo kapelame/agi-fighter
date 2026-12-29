@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | 调整拳脚、蓄力和状态 | [角色数据](src/data/fighters.ts)、[战斗判定](src/engine/battle.ts)、[方向组合](src/engine/directions.ts)、[专属机制](src/engine/signatures.ts) | 左右换边后判定一致。检查纵深、蓄力中断、受控保护和对手能否走出攻击范围 |
 | 调整召唤物 | [伙伴数据](src/data/summons.ts)、[行动](src/engine/partner.ts)、[自动技能](src/engine/partner-skills.ts) | 满算力时默认单按 O 召唤。伙伴有独立血量，能自主施法。击倒伙伴后确认持续效果按设计结束 |
-| 调整单挑斩杀 | [命中特效](src/art/finish-strikes.ts)、[胜者画面](src/art/finish.ts)、[斩杀测试](tests/finish.test.ts) | 在角色图鉴预览，再换边实测。以 `Battle.finisher` 和 `Battle.age` 为准，保持 125 帧结算，避免在绘制时播放音效或更改伤害 |
+| 调整单挑斩杀 | [时间轴](src/engine/finish.ts)、[动作和台词](src/data/finishers.ts)、[追击](src/art/finish-actions.ts)、[命中特效](src/art/finish-strikes.ts)、[镜头与字幕](src/art/finish.ts)、[测试](tests/finish.test.ts) | 用 `Battle.finisher` 和 `Battle.age` 驱动 300 帧演出，普通 KO 仍为 125 帧。预览后在联机单挑换边检查慢放、字幕、音效和下一局。绘制时不播放音效或改动伤害 |
 | 改键或调整触控 | [键位](src/engine/bindings.ts)、[动作解析](src/engine/control.ts)、[移动端](src/ui/mobile.ts)、[出招表](src/ui/movelist.ts) | 测简单、组合、街机三套模式。改键后刷新仍生效。手机横屏同时推摇杆和按技能，松手后停止移动 |
 | 修改表现 | [页面](src/page.html)、[主程序](src/main.ts)、[动作编排](src/art/choreography.ts)、[音效](src/audio.ts) | 动作与命中帧对齐。保留音效开关，不加入人声或台词气泡 |
 | 调整房间或 2v2 | [房间服务](net/server.mjs)、[单挑同步](src/net/duel.ts)、[选位](src/net/seating.ts)、[组队同步](src/net/squad-sync.ts) | 用 2 至 4 个独立窗口验证换边、换位、电脑补位和开战后各端的血量与胜负 |
