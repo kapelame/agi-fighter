@@ -9,3 +9,11 @@ test('Only an unchanged page revalidates, including through a compressing proxy'
   for (const header of [tag, 'W/' + tag, '"old", ' + tag, '*']) assert.ok(isFresh(header, tag), header)
   for (const header of [undefined, '', '"old"', pageTag(Buffer.from('two'))]) assert.ok(!isFresh(header, tag))
 })
+
+test('Only a standalone wildcard matches every page', () => {
+  const tag = pageTag(Buffer.from('one'))
+  assert.ok(isFresh('  *  ', tag))
+  assert.ok(!isFresh('"a,*,b"', tag))
+  assert.ok(!isFresh('"old", *', tag))
+  assert.ok(isFresh('"a,*,b", W/' + tag, tag))
+})

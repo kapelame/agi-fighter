@@ -5,5 +5,6 @@ export const pageTag = (page) => '"' + createHash('sha256').update(page).digest(
 // A reverse proxy that compresses the page may weaken the tag it forwards.
 export function isFresh(header, tag) {
   if (!header) return false
-  return header.split(',').some((value) => ['*', tag].includes(value.trim().replace(/^W\//, '')))
+  if (header.trim() === '*') return true
+  return header.split(',').some((value) => value.trim().replace(/^W\//, '') === tag)
 }
