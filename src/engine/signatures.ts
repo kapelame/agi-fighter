@@ -1,4 +1,5 @@
 import type { Effect, Player, Strike } from './battle.ts'
+import { citations, inZone } from './zones.ts'
 import type { Special } from '../data/fighters.ts'
 
 /** The same collision, input, counter and meter rules apply to all techniques.
@@ -8,7 +9,9 @@ export type Script = {
   q: Player
   skill: Special
   attack: Strike
-  hit: (attack: Strike) => boolean
+  hit: (attack: Strike, target?: Player) => boolean
+  enemies: () => Player[]
+  warn: (x: number, z: number, rx: number, rz: number, delay: number) => Effect
   fx: (kind: string, x: number, y: number, life: number, extra?: Partial<Effect>) => Effect
   shot: (
     kind: string,
@@ -59,8 +62,8 @@ export function signature(s: Script) {
   const dx = Math.abs(p.x - q.x)
   const release = p.sequence
   const capture = q.escapes
-  // Delayed locks belong to the captured fighter. An escape breaks
-  // the lock even if they later step back onto the same spot.
+  // An escape cancels the follow-up on the captured fighter,
+  // even if they later step back onto the same spot.
   const escaped = () => q.escapes !== capture
   const aligned = (z: number, radius: number) => Math.abs(q.z - z) <= radius
   switch (skill.technique) {
@@ -69,19 +72,24 @@ export function signature(s: Script) {
       shot('agree', p.x + facing * 50, chest, facing * 15, 94, 67, 32, { ...a, agree: true })
       break
     case 'research': {
-      const e = fx('research', q.x, q.y - 119, 72, { z: q.z })
+      const { x, z } = p.aim!
+      const { rx, rz, first, repeat, hits } = citations
+      const last = first + (hits - 1) * repeat
+      const e = fx('research', x, FLOOR - 103, last + 13, { z })
+      s.warn(x, z, rx, rz, first)
       e.update = (f) => {
-        if (escaped()) {
-          f.life = 0
-          return
+        const beat = f.age - first
+        if (beat < 0 || beat % repeat || f.age > last) return
+        // All three pages land on the same patch of floor. A player can
+        // leave after a hit, or walk into a later page in a team fight.
+        // The first two pages leave 13 frames to sidestep the next one.
+        const blow =
+          f.age === last ? { ...a, push: 13, launch: 12, stun: 27, heavy: true } : { ...a, stun: 7 }
+        for (const target of s.enemies()) {
+          if (!inZone(target, x, z, rx, rz) || FLOOR - target.y > 148) continue
+          hit(blow, target)
         }
-        // Tracking speed is deliberately capped so a dash can evade a citation.
-        f.x += clamp(q.x - f.x, -9, 9)
-        f.y += clamp(q.y - 119 - f.y, -13, 13)
-        f.z += clamp(q.z - f.z, -1.25, 1.25)
-        if (![18, 34, 50].includes(f.age)) return
-        if (!aligned(f.z, 34) || Math.abs(q.x - f.x) > 96 || Math.abs(q.y - 119 - f.y) > 148) return
-        hit(f.age === 50 ? { ...a, push: 13, launch: 12, stun: 27, heavy: true } : a)
+        if (f.age < last) s.warn(x, z, rx, rz, repeat)
       }
       break
     }
@@ -106,25 +114,30 @@ export function signature(s: Script) {
       break
     }
     case 'compact': {
-      const e = fx('compact', dx > reach ? origin + facing * reach : q.x, q.y - 115, 45)
+      const x = dx > reach ? origin + facing * reach : q.x
+      const y = q.y
+      const e = fx('compact', x, y - 115, 55)
+      const inside = markedArea(s, x, y, lane, 106, 44, 120, 18)
       e.update = (f) => {
-        if (escaped() || (f.removed !== undefined && !aligned(f.z, 44))) {
+        if (escaped()) {
           f.life = 0
           return
         }
-        if (f.age === 8 && aligned(f.z, 44) && Math.abs(q.x - f.x) < 106 && Math.abs(q.x - origin) <= reach) {
-          if (hit({ ...a, damage: 22, push: 0, launch: 0, root: 26, stun: 14 })) {
-            f.removed = Math.min(30, q.meter)
-            add(q, -f.removed)
-            label(q, '−' + Math.floor(f.removed) + '% TOKEN')
+        if (f.age === 18) {
+          if (
+            !inside() ||
+            Math.abs(q.x - origin) > reach ||
+            !hit({ ...a, damage: 22, push: 0, launch: 0, root: 26, stun: 14 })
+          ) {
+            f.life = 0
+            return
           }
+          f.removed = Math.min(30, q.meter)
+          add(q, -f.removed)
+          label(q, '−' + Math.floor(f.removed) + '% TOKEN')
         }
-        if (f.removed !== undefined) {
-          f.x = q.x
-          f.y = q.y - 115
-          f.z = q.z
-          if (f.age === 34) hit({ ...a, damage: a.damage + f.removed * 2 })
-        }
+        if (f.age === 44 && f.removed !== undefined && inside())
+          hit({ ...a, damage: a.damage + f.removed * 2 })
       }
       break
     }
@@ -141,8 +154,9 @@ export function signature(s: Script) {
     case 'veo': {
       const [x, y, z] = [q.x, q.y, q.z]
       fx('veo', x, y - 119, 62, { z, targetMate: q.mate })
+      const inside = markedArea(s, x, y, z, 112, 44, 135, 44)
       after(44, () => {
-        if (escaped() || !aligned(z, 44) || !hit(a)) return
+        if (escaped() || !inside() || !hit(a)) return
         fx('dust', q.x, q.y, 15, { z: q.z })
         q.x = x
         q.y = y
@@ -164,19 +178,18 @@ export function signature(s: Script) {
     }
     case 'reason': {
       const previous = q.sequence
+      const y = p.y
       p.thinking = 63
       const e = fx('reason', p.x, chest, p.thinking)
       e.update = (f) => {
-        f.x = p.x
-        f.y = p.y - 119
-        f.z = p.z
         const observed = Math.min(3, q.sequence - previous)
         f.text = String(observed)
         if (f.age !== 63) return
-        const dir = p.x < q.x ? 1 : -1
-        fx('inference', p.x, p.y - 114, 18, { dir })
+        fx('inference', origin, y - 114, 18, { dir: facing, z: lane })
         sound('special')
-        if (aligned(f.z, 45) && Math.abs(p.y - q.y) < 184) hit({ ...a, damage: a.damage + 24 * observed, dir })
+        const ahead = (q.x - origin) * facing
+        if (ahead > 0 && ahead <= reach && aligned(lane, 45) && Math.abs(y - q.y) < 184)
+          hit({ ...a, damage: a.damage + 24 * observed, dir: facing })
       }
       break
     }
@@ -232,22 +245,21 @@ export function signature(s: Script) {
       const y = q.y
       const end = facing > 0 ? 1218 : 62
       const e = fx('cursor', x, y - 125, 63)
+      const inside = markedArea(s, x, y, lane, 84, 36, 130, 18)
       e.update = (f) => {
         if (escaped() || (f.grabbed && !aligned(f.z, 36))) {
           f.life = 0
           return
         }
-        if (
-          f.age === 18 &&
-          aligned(f.z, 36) &&
-          Math.abs(q.x - x) < 79 &&
-          Math.abs(q.y - y) < 130 &&
-          Math.abs(q.x - origin) <= reach
-        ) {
-          f.grabbed = hit({ ...a, damage: 27, push: 0, launch: 0, stun: 29, root: 30 })
+        if (f.age === 18) {
+          f.grabbed =
+            inside() &&
+            Math.abs(q.x - origin) <= reach &&
+            hit({ ...a, damage: 27, push: 0, launch: 0, stun: 29, root: 30 })
+          if (!f.grabbed) f.life = 0
         }
         if (!f.grabbed || f.age > 48) return
-        const progress = clamp((f.age - 18) / 30, 0, 1)
+        const progress = (f.age - 18) / 30
         q.x = x + (end - x) * (1 - Math.pow(1 - progress, 2))
         q.y = y + (FLOOR - y) * progress - 139 * Math.sin(progress * Math.PI)
         q.vx = q.vy = 0
@@ -281,17 +293,18 @@ export function signature(s: Script) {
           ![10, 20, 30].includes(f.age) ||
           dx > reach ||
           !aligned(f.z, 36) ||
+          (q.x - p.x) * facing < 0 ||
           Math.abs(q.x - p.x) > 180 ||
           Math.abs(q.y - p.y) > 145
         )
           return
         if (f.age === 30) {
+          if (!hit({ ...a, dir: -facing, launch: 10, push: 15, stun: 25, heavy: true })) return
           const dest = clamp(q.x + facing * 111)
           if (Math.abs(q.x - dest) < 94) q.x = dest - facing * 99
           p.x = dest
           f.x = dest
           p.dir = facing > 0 ? -1 : 1
-          hit({ ...a, dir: -facing, launch: 10, push: 15, stun: 25, heavy: true })
         } else hit({ ...a, dir: facing })
       }
       break
@@ -305,22 +318,24 @@ export function signature(s: Script) {
       break
     }
     case 'packet': {
+      // All five parcels fall on the original tile, even when the target crosses lanes.
+      const x = q.x
+      const z = q.z
       for (let i = 0; i < 5; i++)
         after(i * 9, () => {
-          // New aim per packet. Red envelopes fall vertically in a loose spread.
           const drift = [-40, 38, 0, -29, 25][i]
           const last = i === 4
           shot(
             'packet',
-            clamp(q.x + drift),
+            clamp(x + facing * drift),
             125,
             facing * 0.1,
             39,
             20,
             26,
             { ...a, level: 'high', refund: 4, push: last ? 12 : 1, launch: last ? 11 : 0 },
-            16,
-          ).z = q.z
+            12,
+          ).z = z
         })
       break
     }
@@ -333,26 +348,28 @@ export function signature(s: Script) {
         fx('decode', origin + facing * reach, chest, 17, { dir: facing })
         return
       }
-      // A longer RL streak validates more speculative predictions.
+      // Extra predictions extend the series at the original point. Missing
+      // the first cut must never teleport MiMo onto a fleeing opponent.
+      const x = q.x
+      const y = q.y
+      const inside = markedArea(s, x, y, lane, 110, 38, 135, 18)
       for (let i = 0; i < count; i++)
-        after(5 * i, () => {
+        after(18 + 5 * i, () => {
           if (
             p.sequence !== release ||
+            p.move !== 'd' ||
             escaped() ||
-            !aligned(p.z, 38) ||
             p.stun ||
             p.root ||
-            Math.abs(q.x - origin) > reach + 90
+            p.hp <= 0 ||
+            p.fallen
           )
             return
           const dir = i % 2 ? -facing : facing
           const last = i === count - 1
-          fx('decode', q.x, q.y - 119, 17, { dir, z: q.z })
-          if (i === 0) {
-            p.x = clamp(q.x - facing * 108)
-            p.y = q.y
-          }
-          hit({
+          fx('decode', x, y - 119, 17, { dir, z: lane })
+          if (!inside() || Math.abs(q.x - origin) > reach) return
+          const landed = hit({
             ...a,
             dir,
             heavy: last,
@@ -361,8 +378,27 @@ export function signature(s: Script) {
             damage: a.damage + (last ? 24 : 0),
             stun: last ? 24 : 15,
           })
+          if (landed && i === 0) {
+            p.x = clamp(x - facing * 108)
+            p.y = y
+          }
         })
       break
     }
   }
+}
+
+// Share the same footprint between the telegraph and its collision check.
+function markedArea(
+  s: Script,
+  x: number,
+  y: number,
+  z: number,
+  rx: number,
+  rz: number,
+  height: number,
+  delay: number,
+) {
+  s.warn(x, z, rx, rz, delay)
+  return () => Math.abs(s.q.y - y) <= height && inZone(s.q, x, z, rx, rz)
 }

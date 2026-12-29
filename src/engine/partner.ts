@@ -7,34 +7,32 @@ type Style = {
   gap: number
   rest: number
   block: number
-  role: 'escort' | 'flank' | 'chase'
+  role: 'flank' | 'chase'
   attacks: (Normal | 'lift')[]
 }
 
 // Individual footwork, guard tendencies and attack rhythms. Rest starts at
 // the end of recovery. A partner never cancels a normal into another hit.
 const styles: Style[] = [
-  { speed: 5.5, gap: 115, rest: 35, block: 2, role: 'chase', attacks: ['lift', 'lp', 'hk', 'lk'] }, // GPT
-  { speed: 4.9, gap: 123, rest: 40, block: 4, role: 'escort', attacks: ['hp', 'lk', 'lp', 'lift'] }, // Claude
-  { speed: 6.3, gap: 112, rest: 30, block: 1, role: 'flank', attacks: ['lk', 'lift', 'hk'] }, // Gemini
+  { speed: 5.5, gap: 115, rest: 39, block: 2, role: 'chase', attacks: ['lift', 'lp', 'hk', 'lk'] }, // GPT
+  { speed: 4.9, gap: 123, rest: 40, block: 4, role: 'chase', attacks: ['hp', 'lk', 'lp', 'lift'] }, // Claude
+  { speed: 6.3, gap: 112, rest: 46, block: 1, role: 'chase', attacks: ['lk', 'lift', 'hk'] }, // Gemini
   { speed: 5.1, gap: 127, rest: 41, block: 3, role: 'chase', attacks: ['lk', 'hp', 'lift'] }, // DeepSeek
-  { speed: 5.8, gap: 108, rest: 29, block: 1, role: 'flank', attacks: ['lp', 'lk', 'hk', 'lift'] }, // Kimi
-  { speed: 5.5, gap: 112, rest: 36, block: 3, role: 'escort', attacks: ['lp', 'hp', 'lk', 'hk'] }, // GLM
-  { speed: 5.4, gap: 133, rest: 38, block: 2, role: 'chase', attacks: ['hp', 'hk', 'lp'] }, // MiniMax
-  { speed: 5.2, gap: 127, rest: 42, block: 4, role: 'escort', attacks: ['hk', 'lift', 'lk', 'hp'] }, // Hunyuan
-  { speed: 6.7, gap: 105, rest: 28, block: 1, role: 'flank', attacks: ['hk', 'lp', 'lift', 'hp'] }, // MiMo
+  { speed: 5.8, gap: 108, rest: 48, block: 1, role: 'flank', attacks: ['lp', 'lk', 'hk', 'lift'] }, // Kimi
+  { speed: 5.5, gap: 112, rest: 36, block: 3, role: 'flank', attacks: ['lp', 'hp', 'lk', 'hk'] }, // GLM
+  { speed: 5.4, gap: 133, rest: 32, block: 2, role: 'flank', attacks: ['hp', 'hk', 'lp'] }, // MiniMax
+  { speed: 5.2, gap: 127, rest: 36, block: 4, role: 'flank', attacks: ['hk', 'lift', 'lk', 'hp'] }, // Hunyuan
+  { speed: 6.7, gap: 105, rest: 40, block: 1, role: 'flank', attacks: ['hk', 'lp', 'lift', 'hp'] }, // MiMo
 ]
 
-function targetOf(a: Player, owner: Player, enemy: Player, style: Style) {
+function targetOf(a: Player, enemy: Player, style: Style) {
   const rival = enemy.ally
   if (!rival || rival.hp <= 0) return enemy
-  const threat = Math.abs(owner.x - rival.x) < 196 && Math.abs(owner.z - rival.z) <= 40
-  if (style.role === 'escort' && threat) return rival
   const rivalRange = Math.abs(a.x - rival.x) + Math.abs(a.z - rival.z) * 1.5
   const enemyRange = Math.abs(a.x - enemy.x) + Math.abs(a.z - enemy.z) * 1.5
   // An intervening opponent is worth engaging. A flanker can instead
   // pressure its captain, particularly when the captain is vulnerable.
-  const bias = style.role === 'flank' ? 74 : style.role === 'escort' ? -65 : 0
+  const bias = style.role === 'flank' ? 74 : 0
   return rivalRange + bias < enemyRange ? rival : enemy
 }
 
@@ -82,7 +80,7 @@ export function partnerStep(
 
   if (partnerSkillStep(a, owner, enemy, hooks)) return
 
-  const target = targetOf(a, owner, enemy, style)
+  const target = targetOf(a, enemy, style)
   const dx = target.x - a.x,
     dz = target.z - a.z
   const distance = Math.abs(dx)
@@ -110,11 +108,11 @@ export function partnerStep(
   const opening =
     !target.protection && !target.inv && !target.throwAge && !(target.locked && target.pressureHits >= 2)
   // Let the original summoning technique play and let a defender escape.
-  // GLM's first autonomous tracking shot and MiniMax's final camera beat
+  // GLM's first autonomous shot and MiniMax's final camera beat
   // both need a little more room than the other opening effects.
   const ready = age >= (a.id === 5 || a.id === 6 ? 108 : 96) && !a.partnerWait
   const offset = Math.abs(owner.x - target.x)
-  const flankAt = style.role === 'escort' ? 212 : style.role === 'flank' ? 305 : 245
+  const flankAt = style.role === 'flank' ? 305 : 245
   let side = owner.x < target.x ? -1 : 1
   const flankSpace = side < 0 ? 1218 - target.x : target.x - 62
   if (offset < flankAt && flankSpace >= 88) side *= -1
@@ -143,7 +141,7 @@ export function partnerStep(
 
   // Slide to the other side when the owner closes in. If a wall blocks
   // that route, stand abreast then advance or withdraw between punches.
-  let spacing = style.gap + (a.partnerWait > 12 && style.role !== 'escort' ? 47 : 0)
+  let spacing = style.gap + (a.partnerWait > 12 ? 47 : 0)
   if (pinned) {
     // Use the front of the lane when possible. At the edge of the stage
     // the only space for a third fighter may be between the other two.

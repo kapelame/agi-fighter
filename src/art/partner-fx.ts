@@ -1,5 +1,5 @@
 import type { Battle, Effect } from '../engine/battle'
-import { banDepth, banRange, inBanField } from '../engine/battle'
+import { banField, inBanField } from '../engine/battle'
 import { actorHeight, companionH } from './battle-layout'
 import { mark, tones } from './model-fighter'
 
@@ -31,7 +31,8 @@ export function drawBanFields(c: Ctx, b: Battle) {
   for (const owner of roster) {
     const claude = owner.ally
     if (!claude?.hp || !claude.model || claude.id !== 1 || owner.fallen || !owner.hp) continue
-    const active = roster.some((p) => !p.fallen && p.hp > 0 && inBanField(claude, p))
+    const { rx: banRange, rz: banDepth } = banField(claude, roster)
+    const active = roster.some((p) => !p.fallen && p.hp > 0 && inBanField(claude, p, roster))
     const [light, edge, glint] = tones[1]
     const color = active ? glint : light
     c.save()
@@ -109,6 +110,8 @@ function windup(c: Ctx, id: number, e: Effect, x: number, y: number, front: bool
   const [light, edge, glint] = tones[id]
   const u = unit(e.age / e.life)
   if (!front) {
+    // The common floor marker already depicts an offensive cast.
+    if (e.rx) return
     const w = 108 - 44 * u
     const fy = 526 + e.z
     ring(c, e.x, fy, w, 0.26 * w, edge, 7)

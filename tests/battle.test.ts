@@ -208,27 +208,38 @@ test('Sora strikes six times and drains four 15-point meter pulses', () => {
   q.meter = 80
   summon()
   p.ally!.cooldowns[0] = 250 // isolate entry pulses from GPT's recurring drain
-  ticks(65)
+  ticks(17)
+  assert.equal(p.drain, 0)
+  ticks(1)
+  assert.equal(p.drain, 240)
+  ticks(47)
   assert.equal(p.combo, 6)
   assert(p.drain > 0)
-  ticks(175)
+  ticks(193)
   assert.equal(p.drain, 0)
   assert.equal(p.meter, 64)
   assert(q.meter < 80)
 })
 
-test('Claude interrupts and breaks guard without global silence', () => {
-  const { p, q, step, ticks, summon } = duel(1)
+test('Claude interrupts after the warning and the crab breaks guard without global silence', () => {
+  const { p, q, step, ticks, summon } = duel(1, 0, 350)
+  summon()
+  ticks(18)
   step('', 'hp')
   assert.equal(q.move, 'hp')
-  summon()
+  assert.equal(q.hp, q.maxHp)
+  ticks(1)
   assert.equal(q.move, null)
   assert.equal(q.silence, 0)
-  ticks(65, '', 'down')
-  assert(q.hp < q.data.hp)
-  ticks(115)
+  ticks(38)
+  assert.equal(q.maxHp - q.hp, 185)
+  ticks(40)
   assert.equal(q.silence, 0)
   assert.equal(p.assist, 0)
+  const guard = duel(1, 0, 350)
+  guard.summon()
+  guard.ticks(37, '', 'down')
+  assert(guard.sounds.includes('block') && guard.sounds.includes('break'))
 })
 
 test('Gemini alternates clone positions and accelerates for 300 ticks', () => {
@@ -291,7 +302,7 @@ test('Kimi 240-frame recording replays actual attacks alongside the prism', () =
   assert(!b.effects.some((e) => e.kind === 'echo'))
 })
 
-test('GLM blocks a projectile once, applies Z, then tracks the victim', () => {
+test('GLM blocks a projectile once, applies Z, then shoots its own lane', () => {
   const { b, p, q, step, ticks, summon } = duel(5, 0, 340)
   summon()
   step('', 'a')
@@ -319,13 +330,17 @@ test('GLM blocks a projectile once, applies Z, then tracks the victim', () => {
   assert.equal(p.follow, 0)
 })
 
-test('MiniMax locks only a target within the shooting frame', () => {
+test('MiniMax briefly freezes the first contact, then hits only occupants of the frame', () => {
   const a = duel(6, 0, 350)
   a.summon()
   const start = a.q.x
-  a.ticks(89) // With no escape input the full shot plays out.
+  a.ticks(17)
+  assert.equal(a.q.root, 0)
+  a.ticks(1)
+  assert.equal(a.q.root, 15)
+  a.ticks(71)
   assert.equal(a.q.x, start)
-  assert.equal(a.q.root, 1)
+  assert.equal(a.q.root, 0)
   a.ticks(2)
   assert(a.q.y < 590)
   const away = duel(6, 0, 1000)
@@ -340,7 +355,9 @@ test('Hunyuan reflects, then empowers exactly one guard-piercing skill', () => {
   step('', 'a')
   ticks(31)
   assert(b.effects.some((e) => e.kind === 'wave' && e.owner === 0))
-  ticks(149)
+  ticks(137)
+  // Hold before the ally's swing so this tests ordinary block rather than a perfect guard.
+  ticks(12, '', 'down')
   assert.equal(p.reflect, 0)
   assert(p.nextBoost)
   p.meter = 100
@@ -490,14 +507,14 @@ test('Compaction converts available opponent meter into a larger burst', () => {
     q.meter = meter
     p.meter = 60
     step('d')
-    ticks(50)
+    ticks(56)
     return { damage: q.data.hp - q.hp, meter: q.meter }
   }
   assert(run(90).damage > run(0).damage)
   assert(run(90).meter < 90)
 })
 
-test('Nano Banana can be jumped over; Veo moves the target to frame one', () => {
+test('Nano Banana can be jumped over; Veo rewinds only an opponent still inside the frame', () => {
   const trap = duel(2, 0, 320)
   trap.step('c')
   trap.ticks(8)
@@ -509,12 +526,19 @@ test('Nano Banana can be jumped over; Veo moves the target to frame one', () => 
   video.step('d')
   video.ticks(12)
   const start = video.q.x
-  video.ticks(42, '', 'right')
-  assert(video.q.x > start + 90)
-  video.ticks(2)
+  video.ticks(8, '', 'right')
+  assert(video.q.x > start)
+  video.ticks(36)
   assert.equal(video.q.x, start)
   video.ticks(1)
   assert(video.q.y < 590)
+  const escaped = duel(2, 0, 320)
+  escaped.p.meter = 80
+  escaped.step('d')
+  escaped.ticks(12)
+  escaped.ticks(44, '', 'right')
+  assert(escaped.q.x > start + 112)
+  assert.equal(escaped.q.hp, escaped.q.maxHp)
 })
 
 test('503 caches one hostile projectile and R1 observes enemy actions', () => {
@@ -620,7 +644,7 @@ test('Vacuum sweeps both directions; each RL stack adds one decoding hit', () =>
     p.meter = 90
     p.reward = stacks
     step('d')
-    ticks(36)
+    ticks(52)
     assert.equal(p.combo, 3 + stacks)
   }
 })

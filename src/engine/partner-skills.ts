@@ -1,3 +1,4 @@
+import { inZone, partnerArea } from './zones.ts'
 import type { Effect, Player, Strike } from './battle.ts'
 
 export type PartnerHooks = {
@@ -140,8 +141,8 @@ export function partnerSkillStep(a: Player, owner: Player, enemy: Player, hooks:
     return true
   }
 
-  // Keep the telegraphed target in a 2v2 even when their teammate crosses
-  // in front. Only the target's position tracks during the windup.
+  // Offensive casts commit to one footprint at the very start of the tell.
+  // A shield or healing spell can still travel with its owner.
   const target = 'support' in skill ? owner : enemy
   a.dash = 0
   a.cast = windup
@@ -154,6 +155,7 @@ export function partnerSkillStep(a: Player, owner: Player, enemy: Player, hooks:
   a.anim('cast')
   hooks.sound('special')
   const cue = hooks.fx('partnerCast', target.x, target.y, windup + 1, {
+    ...('hit' in skill ? partnerArea : {}),
     text: skill.name,
     dir: a.dir,
     z: target.z,
@@ -172,11 +174,11 @@ export function partnerSkillStep(a: Player, owner: Player, enemy: Player, hooks:
         e.life = 0
         return
       }
-      if (a.x !== enemy.x) a.dir = enemy.x > a.x ? 1 : -1
+      if (a.x !== e.x && !('support' in skill)) a.dir = e.x > a.x ? 1 : -1
       e.dir = a.dir
       e.vx = a.x
       e.vy = a.y + a.z
-      track(e, target)
+      if ('support' in skill) track(e, owner)
       if (a.cast) return
       e.kind = 'partnerBlast'
       e.life = 36
@@ -190,8 +192,8 @@ export function partnerSkillStep(a: Player, owner: Player, enemy: Player, hooks:
     // Each pass can be dodged, blocked or stopped by combo protection.
     const hit = e.age === impact ? skill.hit : e.age === impact + 10 ? skill.followup : undefined
     if (!hit || target.hp <= 0 || target.fallen || target.inv || target.protection || target.throwAge) return
-    if (target.pressureHits >= 2 || Math.abs(target.z - e.z) > 40) return
-    if (Math.abs(target.x - e.x) > 100 || Math.abs(target.y - e.y) > 95) return
+    if (target.pressureHits >= 2 || Math.abs(target.y - e.y) > 95) return
+    if (!inZone(target, e.x, e.z, partnerArea.rx, partnerArea.rz)) return
     const bonus = hit === skill.followup && skill.bonus ? skill.bonus(owner) : 0
     const landed = hooks.hit(target, { ...hit, damage: hit.damage + bonus, partner: true, dir: e.dir })
     if (landed && bonus) hooks.label(target, '上下文 ×' + bonus / 4 + '  +' + bonus)

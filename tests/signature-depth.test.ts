@@ -97,24 +97,30 @@ test('Veo captures the depth coordinate, but a sidestep out of frame breaks the 
   }
 })
 
-test('Research can be outpaced, while each falling packet aims once at its own release', () => {
+test('Research stays on the original lane for all three impacts', () => {
   const r = setup(0)
   r.q.z = 68
   r.cast('d')
   r.q.z = -65
   r.advance(18)
-  assert.equal(r.effect('research').z, 68 - 1.25 * 18)
-  r.advance(36)
+  assert.equal(r.effect('research').z, 68)
+  r.advance(52)
   assert.equal(r.q.hp, r.q.data.hp)
+})
+
+test('All five falling packets share the first aim point despite a lane change', () => {
   const a = setup(7)
   a.q.z = 61
   a.cast('d')
   a.q.z = -44
-  a.advance(9)
+  a.q.x += 210
+  a.advance(36)
   assert.deepEqual(
     a.b.effects.filter((e) => e.kind === 'packet').map((e) => e.z),
-    [61, -44],
+    [61, 61, 61, 61, 61],
   )
+  a.advance(44)
+  assert.equal(a.q.hp, a.q.maxHp)
 })
 
 test('Claude restores the saved lane and only recovers the lost health up to the cap', () => {

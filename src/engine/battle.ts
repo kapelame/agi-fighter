@@ -8,20 +8,32 @@ import {
   type CommandDirection,
   type DirectionMove,
 } from './directions.ts'
+import { inZone } from './zones.ts'
 import { CPU } from './ai.ts'
 import { occupied, signature } from './signatures.ts'
 
-// A moving ellipse on the stage floor, shared by simulation and renderer.
-export const banRange = 194
-export const banDepth = 59
-export function inBanField(claude: Player, target: Player) {
-  return (
-    claude.model &&
-    claude.id === 1 &&
-    claude.hp > 0 &&
-    claude.index !== target.index &&
-    ((claude.x - target.x) / banRange) ** 2 + ((claude.z - target.z) / banDepth) ** 2 <= 1
+// Two allied Claudes split their coverage while both are on the field.
+// Derive the radius from the live roster so a KO or rollback restores it immediately.
+const singleField = { rx: 180, rz: 54 }
+const sharedField = { rx: 172, rz: 50 }
+export function banField(claude: Player, roster: Player[]) {
+  return roster.some(
+    (p) =>
+      p.index === claude.index &&
+      !p.fallen &&
+      p.hp > 0 &&
+      p.ally &&
+      p.ally !== claude &&
+      p.ally.id === 1 &&
+      p.ally.hp > 0,
   )
+    ? sharedField
+    : singleField
+}
+export function inBanField(claude: Player, target: Player, roster: Player[]) {
+  if (!claude.model || claude.id !== 1 || claude.hp <= 0 || claude.index === target.index) return false
+  const { rx, rz } = banField(claude, roster)
+  return inZone(target, claude.x, claude.z, rx, rz)
 }
 
 // All durations are simulation frames. The renderer and the AI see the same world.
@@ -84,6 +96,8 @@ export type Effect = {
   vx?: number
   vy?: number
   projectile?: boolean
+  rx?: number
+  rz?: number
   // Mutable script state lives on each effect so a correction can rewind it.
   returning?: boolean
   swept?: boolean
@@ -96,7 +110,8 @@ export type Effect = {
   update?: (effect: Effect, p: Player, target: Player) => void
 }
 export const skillCooldowns = [90, 120, 150, 240]
-export const partnerHP = [560, 640, 510, 620, 500, 600, 530, 590, 500]
+// Claude can silence both enemies and inherits 12% defense. Make punching out the field viable.
+export const partnerHP = [540, 420, 360, 580, 400, 600, 530, 590, 420]
 const GROUND = 590
 const clamp = (x: number, a = 62, b = 1218) => Math.max(a, Math.min(x, b))
 const actions: Button[] = ['up', 'lp', 'lk', 'hp', 'hk', 'a', 'b', 'c', 'd', 'summon']
@@ -210,6 +225,8 @@ export class Player {
   boosted = false
   intercept = false
   drain = 0
+  drainTarget = false
+  aim?: { x: number; z: number }
   follow = 0
   recovery = 0
   throwAge = 0
@@ -322,6 +339,7 @@ export class Player {
   }
   stopAttack() {
     this.directional = undefined
+    this.aim = undefined
     this.move = null
     this.runningBlow = false
     this.moveAge = this.stepProgress = 0
@@ -499,12 +517,16 @@ export class Battle {
   private refreshFields() {
     const roster = this.roster
     for (const p of roster)
-      p.banned = p.hp > 0 && roster.some((o) => o.hp > 0 && !o.fallen && o.ally && inBanField(o.ally, p))
+      p.banned =
+        p.hp > 0 && roster.some((o) => o.hp > 0 && !o.fallen && o.ally && inBanField(o.ally, p, roster))
   }
   private fx(p: Player, kind: string, x: number, y: number, life: number, extra: Partial<Effect> = {}) {
     const e: Effect = { owner: p.index, mate: p.mate, kind, x, y, z: p.z, dir: p.dir, age: 0, life, ...extra }
     this.effects.push(e)
     return e
+  }
+  private warn(p: Player, x: number, z: number, rx: number, rz: number, delay: number) {
+    return this.fx(p, 'warning', x, GROUND, delay + 1, { z, rx, rz })
   }
   private label(p: Player, text: string) {
     this.fx(p, 'label', clamp(p.x, 166, 1114), Math.max(190, p.y - 285), 54, { text })
@@ -840,10 +862,14 @@ export class Battle {
     if (p.comboClock > 0 && --p.comboClock === 0) p.combo = 0
     if (!p.follow) p.intercept = false
     if (p.drain > 0 && --p.drain % 60 === 0) {
-      const n = Math.min(q.meter, 15)
-      this.add(q, -n)
-      this.add(p, n)
-      if (n > 0) this.label(p, '+' + Math.round(n) + '%')
+      const victim = (p.drainTarget && this.mates ? this.mates : this.players)[1 - p.index]
+      if (victim.hp <= 0 || victim.fallen) p.drain = 0
+      else {
+        const n = Math.min(victim.meter, 15)
+        this.add(victim, -n)
+        this.add(p, n)
+        if (n > 0) this.label(p, '+' + Math.round(n) + '%')
+      }
     }
     if (!p.move && !p.stun && !p.root && !p.dash && !p.guardstun) p.dir = p.x <= q.x ? 1 : -1
     if (this.clock % 60 === 0) this.add(p, 1)
@@ -1014,6 +1040,8 @@ export class Battle {
         p.boosted = p.nextBoost && special.damage > 0
         if (p.boosted) p.nextBoost = false
         const spec = special
+        // Sample the floor when the button is accepted, before windup or a 2v2 crossing.
+        if (spec.technique === 'research' || spec.technique === 'shadows') p.aim = { x: q.x, z: q.z }
         p.inv = Math.max(p.inv, spec.inv ?? 0)
         p.armor = spec.armor ?? 0
         if (spec.retreat) {
@@ -1176,8 +1204,18 @@ export class Battle {
       const helper = this.effects.find((e) => e.owner === q.index && e.mate === q.mate && e.kind === 'assist')
       if (helper) helper.life = 0
       this.label(q, '进食中断')
-      this.fx(q, 'whale', p.x, GROUND - 110, 54)
-      this.strike(q, { damage: 330, stun: 35, push: 24, launch: 17, bypass: true, heavy: true }, p)
+      const { x, z } = p
+      const retaliate = () => {
+        if (q.fallen || !q.hp) return
+        this.fx(q, 'whale', x, GROUND - 110, 54, { z })
+        if (inZone(p, x, z, 124, 41))
+          this.strike(q, { damage: 330, stun: 35, push: 24, launch: 17, bypass: true, heavy: true }, p)
+      }
+      if (Math.abs(q.x - x) < 192 && Math.abs(q.z - z) <= 40) retaliate()
+      else {
+        this.warn(q, x, z, 124, 41, 24)
+        this.after(24, retaliate)
+      }
       return false
     }
     if (q.shield && !a.bypass) {
@@ -1185,8 +1223,11 @@ export class Battle {
       q.stopAttack()
       q.inv = 12
       this.fx(q, 'perfect', impactX, impactY, 22)
-      this.label(q, '反震！')
-      this.strike(q, { ...counter, bypass: true, heavy: true, status: 'fracture' }, p)
+      // Distant projectiles can be parried, but a shockwave cannot cross the map.
+      if (Math.abs(q.x - p.x) <= counter.hitbox.reach + 50 && Math.abs(q.z - p.z) <= 40) {
+        this.label(q, '反震！')
+        this.strike(q, { ...counter, bypass: true, heavy: true, status: 'fracture' }, p)
+      }
       return false
     }
     const guard =
@@ -1352,11 +1393,6 @@ export class Battle {
       p.recorded.push({ shot: [kind, x, y, vx, life, w, h, a, vy, text] })
     const e = this.fx(p, kind, x, y, life, { z, vx, vy, text, projectile: true, dir: vx >= 0 ? 1 : -1 })
     e.update = (f, owner, target) => {
-      if (kind === 'cube') {
-        f.z += clamp(target.z - f.z, -2.1, 2.1)
-        f.vx = clamp((target.x - f.x) * 0.17, -14, 14)
-        f.vy = clamp((target.y - 115 - f.y) * 0.17, -11, 11)
-      }
       f.x += f.vx!
       f.y += f.vy!
       if (
@@ -1475,10 +1511,13 @@ export class Battle {
   private falling(p: Player, kind: 'go' | 'scroll', x: number, attack: Strike, z = this.opponent(p).z) {
     const go = kind === 'go'
     const e = this.fx(p, kind, x, GROUND, go ? 44 : 33, { z })
+    const delay = go ? 30 : 18
+    const radius = go ? 120 : 100
+    this.warn(p, x, z, radius, 40, delay)
     e.update = (f, owner, target) => {
-      if (f.age !== (go ? 30 : 18) || Math.abs(target.z - f.z) > 42) return
+      if (f.age !== delay || !inZone(target, x, z, radius, 40)) return
       this.shake = Math.max(5, this.shake)
-      if (this.overlaps(target, f.x, GROUND - 140, go ? 85 : 115, 140)) this.strike(owner, attack, target)
+      if (target.y >= GROUND - 280) this.strike(owner, attack, target)
     }
   }
   private execute(p: Player, normals: [Player, Strike, Player][]) {
@@ -1514,7 +1553,9 @@ export class Battle {
             attack: a,
             fx: (...args) => this.fx(p, ...args),
             shot: (...args) => this.missile(p, ...args),
-            hit: (attack) => this.strike(p, { status: a.status, ...attack }, q),
+            warn: (x, z, rx, rz, delay) => this.warn(p, x, z, rx, rz, delay),
+            enemies: () => (this.mates ? this.living.filter((t) => t.index !== p.index) : [q]),
+            hit: (attack, target = q) => this.strike(p, { status: a.status, ...attack }, target),
             add: (player, n) => this.add(player, n),
             label: (player, text) => this.label(player, text),
             sound: (key) => this.sound(key),
@@ -1555,12 +1596,10 @@ export class Battle {
             return
           case 'blink': {
             const from = p.x
-            p.z = q.z
-            const destination = clamp(q.x + p.dir * 110)
-            if (Math.abs(destination - q.x) < 95) q.x = destination - p.dir * 98
+            const destination = clamp(from + p.dir * 460)
             this.fx(p, 'candles', from, p.y - 75, 24, { vx: destination - from })
             p.x = destination
-            p.dir = p.dir > 0 ? -1 : 1
+            p.dir = p.x <= q.x ? 1 : -1
             p.contacts++
             return
           }
@@ -1615,13 +1654,20 @@ export class Battle {
       if (tech === 'shadows') {
         if (p.contacts >= skill.count! || t < p.contacts * skill.spacing!) return
         const dir = p.contacts ? -p.dir : p.dir
-        this.fx(p, 'echo', clamp(q.x - dir * 124), q.y, 18, {
+        const aim = p.aim!
+        const x = clamp(p.x + p.dir * clamp((aim.x - p.x) * p.dir, 0, m.hitbox.reach))
+        this.fx(p, 'echo', clamp(x - dir * 124), p.y, 18, {
           pose: p.contacts ? 'hk' : 'hp',
           phase: 0.45,
           dir,
         })
         p.contacts++
-        if (Math.abs(p.z - q.z) <= 38 && this.strike(p, { ...a, dir })) p.connected = true
+        if (
+          Math.abs(q.x - x) <= 64 &&
+          this.melee(p, p.x, p.y, p.dir, m.hitbox, p.z, q, 38) &&
+          this.strike(p, { ...a, dir }, q)
+        )
+          p.connected = true
         return
       }
       if (skill.count && skill.spacing) {
@@ -1786,6 +1832,21 @@ export class Battle {
   // a round reset, and hitstop freezes the support actor and its targets alike.
   private castAssist(p: Player) {
     const q = this.opponent(p)
+    const aimX = q.x,
+      aimZ = q.z,
+      facing = p.dir,
+      lane = p.z
+    // The opening aims once. A teammate can step into a marked area, but a
+    // defender who leaves it must not drag the next beat along with them.
+    const area = (rx: number, rz: number, delay: number, x = aimX) => {
+      this.warn(p, x, aimZ, rx, rz, delay)
+      const inside = (foe: Player) =>
+        foe.index !== p.index && !foe.fallen && foe.hp > 0 && inZone(foe, x, aimZ, rx, rz)
+      return () => {
+        const nearest = this.opponent(p, x, aimZ)
+        return inside(nearest) ? nearest : this.mates && this.roster.find(inside)
+      }
+    }
     const summon = summons[p.id]
     const buddy = (p.ally = new Player(p.id, p.index))
     buddy.mate = p.mate
@@ -1828,62 +1889,80 @@ export class Battle {
       ...opts,
     })
     const cast = (kind: string, speed: number, w: number, h: number, a: Strike, y = GROUND - 100) => {
-      const missile = this.missile(p, kind, helper.x, y, speed * p.dir, Math.ceil(1360 / speed), w, h, a)
-      missile.z = p.z
+      const missile = this.missile(p, kind, helper.x, y, speed * facing, Math.ceil(1360 / speed), w, h, a)
+      missile.z = kind === 'matrix' ? helper.z : lane
     }
     summon.onCast({
       sora: () => {
-        p.drain = 240
-        const rain = this.fx(p, 'rain', q.x, 230, 78, { z: q.z })
+        const occupant = area(136, 48, 18)
+        const rain = this.fx(p, 'rain', aimX, 230, 78, { z: aimZ })
         rain.update = (f) => {
-          f.x += clamp(q.x - f.x, -10, 10)
-          f.z += clamp(q.z - f.z, -2.2, 2.2)
-          if (
-            f.age >= 18 &&
-            f.age <= 63 &&
-            (f.age - 18) % 9 === 0 &&
-            Math.abs(f.x - q.x) < 136 &&
-            Math.abs(f.z - q.z) < 48
-          )
-            this.strike(p, f.age === 63 ? finisher(73) : quick(27), q)
+          if (!buddy.hp || p.fallen) {
+            f.life = 0
+            return
+          }
+          if (f.age < 18 || f.age > 63 || (f.age - 18) % 9) return
+          const foe = occupant()
+          if (!foe || !this.strike(p, f.age === 63 ? finisher(73) : quick(27), foe)) return
+          // Record the first successful contact on the rewindable effect.
+          if (f.targetMate === undefined) {
+            f.targetMate = foe.mate
+            p.drainTarget = foe.mate
+            p.drain = 240
+          }
         }
         scripted(() => {
           helper.y = GROUND - 105
         })
       },
       judge: () => {
-        if (q.protection) return
-        q.stopAttack()
-        q.stun = 30
-        q.guardstun = q.cast = 0
-        q.vx = 0
-        q.anim('hit')
-        this.fx(p, 'bars', q.x, q.y - 115, 49, { z: q.z })
-        this.label(q, '宪法圣裁 · 打断')
+        const occupant = area(114, 40, 20)
         scripted((t) => {
-          if (t === 9) cast('crab', 22, 56, 37, finisher(185, { bypass: true, level: 'low' }), GROUND - 35)
+          if (t !== 20) return
+          const foe = occupant()
+          if (!foe || foe.inv || foe.protection || foe.throwAge || !foe.grounded) return
+          this.fx(p, 'bars', aimX, GROUND - 115, 34, { z: aimZ })
+          if (this.strike(p, quick(25, { push: 0, stun: 18, dir: facing }), foe))
+            this.label(foe, '宪法圣裁 · 打断')
+          // The low follow-up can break a guard, but only travels across
+          // the original lane and never turns around to chase a sidestep.
+          const crab = this.missile(
+            p,
+            'crab',
+            aimX - facing * 210,
+            GROUND - 35,
+            22 * facing,
+            14,
+            56,
+            37,
+            finisher(160, { bypass: true, level: 'low' }),
+          )
+          crab.z = aimZ
         })
       },
       star: () => {
         p.haste = 300
+        const occupant = area(124, 42, 18)
+        const glyph = this.fx(p, 'text', aimX, GROUND - 380, 18, { z: aimZ })
+        glyph.update = (f) => {
+          f.y += 13
+        }
         scripted((t) => {
-          helper.x = q.x
-          helper.z = q.z
-          helper.y = Math.max(310, q.y - 210)
-          helper.dir = -p.dir
-          if (t === 4) this.missile(p, 'text', q.x, helper.y - 118, 0.01, 30, 24, 20, quick(32), 12).z = q.z
+          if (![18, 22, 32, 43, 49, 55, 64].includes(t)) return
+          const foe = occupant()
+          if (t === 18 && foe) this.strike(p, quick(32), foe)
           if (t === 22 || t === 32) {
             const side = t === 22 ? 1 : -1
-            this.fx(p, 'clone', q.x - 135 * side, q.y, 22, { z: q.z, dir: side })
-            this.strike(p, quick(27, { dir: side }), q)
+            this.fx(p, 'clone', aimX - 135 * side, GROUND, 22, { z: aimZ, dir: side })
+            if (foe) this.strike(p, quick(27, { dir: side }), foe)
           }
           if (t === 43 || t === 49 || t === 55) {
-            this.fx(p, 'sound', q.x, q.y - 115, 23, { z: q.z })
-            this.strike(p, quick(18), q)
+            this.fx(p, 'sound', aimX, GROUND - 115, 23, { z: aimZ })
+            if (foe) this.strike(p, quick(18), foe)
           }
           if (t === 64) {
-            this.fx(p, 'star', q.x, q.y - 115, 37, { z: q.z })
-            this.strike(p, finisher(78), q)
+            this.fx(p, 'star', aimX, GROUND - 115, 37, { z: aimZ })
+            if (foe) this.strike(p, finisher(78), foe)
           }
         })
       },
@@ -1915,12 +1994,15 @@ export class Battle {
           f.pose = s.pose
           f.phase = s.phase
           for (const event of s.events) {
-            if ('scroll' in event) this.falling(p, 'scroll', event.scroll, event.attack)
+            if ('scroll' in event) this.falling(p, 'scroll', event.scroll, event.attack, s.z)
             else if ('shot' in event) {
               const [kind, x, y, vx, life, w, h, a, vy, text] = event.shot
               this.missile(p, kind, x, y, vx, life, w, h, a, vy, text, true, s.z)
-            } else if (this.melee(p, s.x, s.y, s.dir, event.hitbox, s.z, undefined, event.depth))
-              this.strike(p, { ...event.attack, dir: s.dir, basic: false })
+            } else {
+              const foe = this.opponent(p, s.x, s.z)
+              if (this.melee(p, s.x, s.y, s.dir, event.hitbox, s.z, foe, event.depth))
+                this.strike(p, { ...event.attack, dir: s.dir, basic: false }, foe)
+            }
           }
         }
         scripted((t) => {
@@ -1933,48 +2015,35 @@ export class Battle {
         scripted((t) => {
           helper.y = GROUND - 66
           if (t === 8) cast('matrix', 23, 56, 81, quick(72, { mark: true }))
-          if (t % 48 === 0)
-            this.missile(
+          if (t % 48 === 0) {
+            const cube = this.missile(
               p,
               'cube',
               helper.x,
               helper.y - 105,
-              12 * p.dir,
+              12 * helper.dir,
               105,
               23,
               23,
               quick(21, { mark: true, stun: 11 }),
             )
+            cube.z = helper.z
+          }
         })
       },
       record: () => {
         this.label(p, '定格剪辑')
-        const captured = !q.protection && Math.abs(p.x - q.x) < 805
-        const center = captured ? q.x : p.x + p.dir * 430
-        const camera = this.fx(p, 'camera', center, q.y - 115, 95, { z: q.z })
-        const capture = q.escapes
-        if (!captured) return
-        q.root = 90
-        q.stopAttack()
-        q.anim('hit')
-        const sx = q.x,
-          sy = q.y
+        const center = Math.abs(p.x - aimX) < 805 ? aimX : p.x + facing * 430
+        const occupant = area(162, 44, 18, center)
+        this.fx(p, 'camera', center, GROUND - 115, 95, { z: aimZ })
+        const escapes = this.roster.map((fighter) => fighter.escapes)
         scripted((t) => {
-          if (q.escapes !== capture) {
-            camera.life = helper.life = 0
-            p.assist = 0
-            return
-          }
-          if (t < 90) {
-            q.x = sx
-            q.y = sy
-            q.vx = q.vy = 0
-          }
-          if (t >= 18 && t <= 78 && (t - 18) % 12 === 0) {
-            this.fx(p, 'sound', sx, sy - 98, 20, { z: q.z })
-            this.strike(p, quick(24, { push: 0 }), q)
-          }
-          if (t === 90) this.strike(p, finisher(76, { bypass: true }), q)
+          if (t < 18 || t > 90 || (t - 18) % 12) return
+          const foe = occupant()
+          if (t < 90) this.fx(p, 'sound', center, GROUND - 98, 20, { z: aimZ })
+          if (!foe || foe.escapes !== escapes[foe.index + (foe.mate ? 2 : 0)]) return
+          if (t === 90) this.strike(p, finisher(76, { bypass: true }), foe)
+          else this.strike(p, quick(24, { push: 0, stun: 5, root: t === 18 ? 15 : 0 }), foe)
         })
       },
       reflect: () => {
@@ -1992,31 +2061,39 @@ export class Battle {
       },
       flash: () => {
         const start = p.x
-        const facing = p.dir
-        const end = clamp(q.x - facing * 188)
+        const end = clamp(aimX - facing * 188)
         scripted((t) => {
           helper.x = start + (end - start) * clamp(t / 13, 0, 1) * (1 - clamp((t - 55) / 15, 0, 1))
           helper.y = GROUND - 21
-          helper.dir = q.x >= helper.x ? 1 : -1
+          helper.z = lane
+          helper.dir = facing
           if (t === 14 || t === 27 || t === 40) {
-            const dx = q.x - helper.x
-            this.missile(
+            const bomb = this.missile(
               p,
               'bomb',
               helper.x,
               GROUND - 105,
-              helper.dir * clamp(Math.abs(dx) / 24, 6, 30),
+              facing * clamp(Math.abs(aimX - helper.x) / 24, 6, 30),
               40,
               26,
               26,
               quick(39, { pro: true }),
               -5,
             )
+            bomb.z = lane
           }
           if (t === 72) {
-            this.fx(p, 'laser', helper.x, GROUND - 116, 30, { dir: helper.dir })
-            if (Math.abs(q.z - helper.z) < 54 && q.y > GROUND - 224)
-              this.strike(p, finisher(106, { pro: true, dir: helper.dir }), q)
+            this.fx(p, 'laser', helper.x, GROUND - 116, 30, { dir: facing, z: lane })
+            const foe = this.roster.find(
+              (f) =>
+                f.index !== p.index &&
+                !f.fallen &&
+                f.hp > 0 &&
+                (f.x - helper.x) * facing >= 0 &&
+                Math.abs(f.z - lane) < 54 &&
+                f.y > GROUND - 224,
+            )
+            if (foe) this.strike(p, finisher(106, { pro: true, dir: facing }), foe)
           }
         })
       },

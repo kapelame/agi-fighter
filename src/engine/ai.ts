@@ -1,3 +1,4 @@
+import { inZone } from './zones.ts'
 import type { Player, Effect } from './battle.ts'
 import type { Normal } from '../data/fighters.ts'
 
@@ -153,7 +154,7 @@ export class CPU {
         weights.d = d < 740 ? 9 : 0
         break
       case 6:
-        weights.a = d < 270 || blocking ? 6 : 0
+        weights.a = d < 185 ? 6 : 0
         weights.b = d > 185 && !e.reflect ? 4 : 0
         weights.c = high || e.reflect ? 0 : 4
         weights.d = d < 420 ? 16 : 0
@@ -194,6 +195,21 @@ export class CPU {
 
   private danger(p: Player, e: Player, effects: Effect[], d: number) {
     const level = this.level
+    // A bot can react only after the floor marker is visible. Move toward
+    // open ground, then stay clear until the indicated strike has landed.
+    const hazard = effects.find((f) =>
+      (f.kind === 'warning' || f.kind === 'partnerCast') &&
+      f.owner !== p.index && f.rx && f.rz && f.age >= level.think / 2 &&
+      inZone(p, f.x, f.z, f.rx, f.rz),
+    )
+    if (hazard && !p.dash && this.roll(level.chase)) {
+      const gap = hazard.rz! + 6
+      let side = p.z > hazard.z ? 1 : -1
+      if (Math.abs(hazard.z + side * gap) > LANE_EDGE) side = -side
+      const ticks = Math.ceil((gap - side * (p.z - hazard.z)) / (depthSpeed(p) * 1.6))
+      if (hazard.life - hazard.age >= ticks)
+        return this.hold('feint', ticks + 2, 'run', side > 0 ? 'south' : 'north')
+    }
     const incoming = effects.find(
       (fx) =>
         fx.projectile &&

@@ -239,10 +239,12 @@ function attackPose(id: number, motion: Motion) {
   }
   const run = tech && series[tech]
   if (run && skill?.spacing && beat < active) {
-    const slot = Math.floor(beat / skill.spacing)
+    const elapsed = tech === 'decode' ? beat - 18 : beat
+    if (elapsed < 0) return body(elapsed < -8 ? wind : launch, -8 + (beat / 18) * 14)
+    const slot = Math.floor(elapsed / skill.spacing)
     const count = tech === 'decode' ? 3 + (motion.reward ?? 0) : run.length
     if (slot >= count) return body(23)
-    const f = (beat % skill.spacing) / skill.spacing
+    const f = (elapsed % skill.spacing) / skill.spacing
     if (tech === 'longtake' && !slot)
       return body(f < 0.46 ? 19 : f < 0.8 ? 3 : 20, 5, -Math.sin(f * Math.PI) * 8)
     const k = tech === 'decode' && slot === count - 1 ? 22 : run[slot]

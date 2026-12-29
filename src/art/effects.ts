@@ -3,6 +3,7 @@
  * is sampled from the simulated tick so pause, KO slow motion and hitstop agree.
  */
 import type { Battle, Effect, Player } from '../engine/battle.ts'
+import { citations, inZone } from '../engine/zones'
 import { samplePose, strikeWeight } from './choreography.ts'
 import { drawFighter } from './fighters.ts'
 import { actorHeight as height, companionH, gaugeGap, gaugeHalf, pilotOffset } from './battle-layout.ts'
@@ -1162,7 +1163,7 @@ function status(c: Ctx, b: Battle, p: Player) {
     c.globalAlpha = 1
   }
   if (p.drain) {
-    const target = b.opponent(p)
+    const target = (p.drainTarget && b.mates ? b.mates : b.players)[1 - p.index]
     for (let i = 0; i < 8; i++) {
       const u = ((p.drain + i * 7) % 60) / 60
       const x = (target.x - p.x) * u
@@ -1255,7 +1256,26 @@ function projectileFootprint(c: Ctx, e: Effect, b: Battle) {
   ring(c, x, y, r, 5, color, 2, 0, PI)
 }
 
+// The rim is the real boundary. Only the thin inner timer moves.
+function dangerZone(c: Ctx, e: Effect) {
+  const { x, rx, rz } = e
+  if (!rx || !rz) return
+  const y = floorY(e)
+  const t = clamp(e.age / (e.life - 1))
+  const color = e.owner ? '#ff6177' : '#54e6ff'
+  const light = t > 0.74 ? '#ffe884' : WHITE
+  ring(c, x, y, rx, rz, color + (t > 0.74 ? '5a' : '2d'))
+  ring(c, x, y, rx, rz, '#150d36', 7)
+  ring(c, x, y, rx, rz, color, 3)
+  ring(c, x, y, rx - 6, rz - 5, light, 3, -PI / 2, -PI / 2 + tau * t)
+  for (const side of [-1, 1]) {
+    const edge = x + side * rx
+    poly(c, light, edge, y, edge + side * 9, y - 6, edge + side * 9, y + 6)
+  }
+}
+
 function onLayer(e: Effect, b: Battle, front: boolean) {
+  if (e.kind === 'warning') return !front
   if (e.kind === 'partnerCast' || e.kind === 'partnerBlast') return false
   if (e.kind === 'camera' || e.kind === 'decode') return true
   if (e.kind === 'assist') {
@@ -1286,7 +1306,7 @@ export function drawEffects(c: Ctx, b: Battle, front: boolean) {
   const roster = b.roster
   const moving = front && roster.some(hasMotion)
   const buffs = !front && roster.some((p) => !p.fallen && (hasStatus(p) || (p.ally?.hp && hasStatus(p.ally))))
-  if (!(front ? moving : buffs) && !b.effects.some((e) => (!front && e.projectile) || onLayer(e, b, front)))
+  if (!(front ? moving : buffs) && !b.effects.some((e) => (!front && (e.projectile || e.kind === 'partnerCast')) || onLayer(e, b, front)))
     return
   // Keep the complete atlas resolution of the fighters, shadows and assists.
   // Spark geometry is still snapped to a two-pixel grid by the helpers above.
@@ -1304,10 +1324,13 @@ export function drawEffects(c: Ctx, b: Battle, front: boolean) {
     for (const p of roster) if (hasMotion(p)) bodyMotion(ink, p, height(b, p) / 248)
   }
   if (!front) {
-    for (const e of b.effects) if (e.projectile) projectileFootprint(ink, e, b)
+    for (const e of b.effects) {
+      if (e.projectile) projectileFootprint(ink, e, b)
+      if (e.kind === 'warning' || e.kind === 'partnerCast') dangerZone(ink, e)
+    }
   }
   for (const e of b.effects) {
-    if (e.kind === 'label' || !onLayer(e, b, front)) continue
+    if (e.kind === 'label' || e.kind === 'warning' || !onLayer(e, b, front)) continue
     ink.save()
     ink.translate(pixel(e.x), pixel(screenY(e)))
     ink.scale(e.dir, 1)
@@ -1869,8 +1892,8 @@ function research(c: Ctx, e: Effect) {
   const left = e.x > 1090 ? -1 : e.x < 195 ? 1 : e.dir
   const anchor = left * e.dir
   // Each citation becomes a physical page before the next one is called.
-  for (let i = 0; i < 3; i++) {
-    const hit = 18 + 16 * i,
+  for (let i = 0; i < citations.hits; i++) {
+    const hit = citations.first + citations.repeat * i,
       dt = t - hit
     if (dt > 11 || dt < -21) continue
     const p = clamp((dt + 19) / 19)
@@ -1973,7 +1996,7 @@ function checkpoint(c: Ctx, e: Effect, b: Battle) {
 
 function compact(c: Ctx, e: Effect) {
   const t = e.age,
-    p = clamp(t / 34)
+    p = clamp(t / 44)
   const r = 164 - 132 * p ** 2
   const col = '#ff9f37'
   const h = 124 - p * 24
@@ -2001,14 +2024,14 @@ function compact(c: Ctx, e: Effect) {
   }
   badge(c, '/compact', 0, -144, 148, col, 26)
   badge(c, Math.round(200 - 196 * p * p) + 'K', 0, 113, 88, GOLD)
-  if (t >= 34) {
+  if (t >= 44) {
     for (let i = 0; i < 20; i++) {
-      const q = t - 34,
+      const q = t - 44,
         x = (hash(i) - 0.5) * q * 44,
         y = sin(i * 3.7) * q * 26
       rect(c, x, y, 17, 6, i % 2 ? col : GOLD)
     }
-    burst(c, t - 33, 12, 140, GOLD)
+    burst(c, t - 43, 12, 140, GOLD)
   }
 }
 
@@ -2063,7 +2086,7 @@ function videoStrip(c: Ctx, e: Effect, b: Battle) {
   badge(c, p < 1 ? 'Veo   01' : 'Veo   02', 0, -h, 154, WHITE, 24)
   rect(c, -w, h - 3, 2 * w * p, 5, '#86faff')
   poly(c, WHITE, -w + 2 * w * p - 8, h + 9, -w + 2 * w * p + 8, h + 9, -w + 2 * w * p, h - 7)
-  if (t > 34 && t < 44 && distance > 20) {
+  if (t > 34 && t < 44 && distance > 20 && inZone(opponent, e.x, e.z, 112, 44)) {
     for (let i = 0; i < 3; i++) line(c, prism[i + 4], 3, offset, dy + 35 * i - 35, 0, 35 * i - 35)
   }
   if (t >= 44) {

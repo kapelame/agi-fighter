@@ -189,6 +189,7 @@ test('Stale matches are ignored and contradictory, impossible or invalid masks a
     { rules: 'wrong' },
     { rules: 's1/2/0841/1111' },
     { rules: 's10/2/0841/1111' },
+    { rules: 's11/2/0841/1111' },
     { played: 10 },
     { start: 1, played: 1 },
   ]) {

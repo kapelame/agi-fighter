@@ -1,8 +1,8 @@
 import type { Battle, Player } from '../engine/battle'
 
 // Visual patches refresh the web client without splitting compatible rooms.
-export const rulesVersion = 11
-const webVersion = rulesVersion + '.1'
+export const rulesVersion = 12
+const webVersion = String(rulesVersion)
 export const hostedGame = 'https://agi-fighter-arcade.kape.chatgpt.site/?v=' + webVersion
 export function inviteUrl(kind: 'room' | 'team', code: string) {
   return location.origin + location.pathname + '?v=' + webVersion + '#' + kind + '=' + code
@@ -63,6 +63,10 @@ export function checksum(b: Battle) {
     p.cast,
     p.ward,
     p.banned,
+    p.drain,
+    p.drainTarget,
+    p.aim?.x,
+    p.aim?.z,
     p.silence,
     p.reflect,
     p.mark,

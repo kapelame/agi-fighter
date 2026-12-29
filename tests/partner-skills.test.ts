@@ -189,7 +189,7 @@ test('Interrupting or defeating a charging partner cancels the pending attack', 
   }
 })
 
-test('Four-seat skills lock the partner’s closest enemy and credit the correct teammate', () => {
+test('Four-seat skills stay on the original cast location and credit the correct teammate', () => {
   const b = new Battle([1, 2], 'vs', 1, () => {}, [3, 0], 'rival', [true, true, true, true])
   b.state = 'fight'
   const [blue, red, target, caster] = b.roster
@@ -326,6 +326,8 @@ test('Claude fields follow living models, affect both enemy seats, and never loc
   const [p, q, friend, foe] = b.roster
   p.x = friend.x = 440
   q.x = foe.x = 685
+  q.z = -25
+  foe.z = 25
   const first = attach(p, 570)
   const second = attach(friend, 570)
   b.step(idle)
@@ -345,4 +347,28 @@ test('Claude fields follow living models, affect both enemy seats, and never loc
   second.hp = 0
   b.step(idle)
   assert.ok(!q.banned && !foe.banned)
+})
+
+test('Only two living allied Claudes share coverage, including across rollback', () => {
+  const b = new Battle([1, 0], 'vs', 1, () => {}, [1, 1], 'rival', [true, true, true, true])
+  b.state = 'fight'
+  const [p, q, friend, foe] = b.roster
+  const first = attach(p, 490)
+  const second = attach(friend, 1000)
+  const rival = attach(foe, 280)
+  for (const a of [first, second, rival]) a.stun = 30
+  q.x = 666
+  q.z = 0
+  b.step(idle)
+  assert.equal(q.banned, false)
+  const undo = b.checkpoint()
+  second.hp = 0
+  b.step(idle)
+  assert.equal(q.banned, true)
+  undo()
+  b.step(idle)
+  assert.equal(q.banned, false)
+  q.x = 600
+  b.step(idle)
+  assert.equal(q.banned, true)
 })
