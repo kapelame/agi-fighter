@@ -16,10 +16,9 @@ export function help(hover: string, seat?: number) {
   txt('按键说明', 209, 101, 36, white, 'left', 220, false, 1, 3)
   const touch = touchLayout.matches
   const arcade = !touch && activeMode === 'arcade'
-  if (touch) en('CONTROLS', 383, 103, 18, ice)
-  else {
-    box(387, 86, 124, 34, '#263f70', 4)
-    txt(modeNames[activeMode], 449, 103, 22, ice, 'center', 114, false, 1)
+  box(387, 86, 124, 34, '#263f70', 4)
+  txt(modeNames[touch ? 'simple' : activeMode], 449, 103, 22, ice, 'center', 114, false, 1)
+  if (!touch) {
     key(labelFor('help'), 658, 106, 66)
     txt('开关说明', 736, 105, 20, '#c6d5fd')
     keyboardButton(864, 83, 152, hover)
@@ -36,8 +35,8 @@ export function help(hover: string, seat?: number) {
   key(touch ? '外圈' : labelFor('run'), 851, 174, 86, ice)
   txt('快跑', 950, 173, 22, white)
   rect(209, 207, 857, 2, '#394978')
-  txt(touch ? '直接点按' : '直接按', 230, 238, 23, ice, 'left', 240, false, 1)
-  txt(touch ? '点「技能」后再点' : skillInput() + (arcade ? '（对手在右）' : ''), 620, 238, 23, yellow, 'left', 426, false, 1)
+  txt(touch ? '拳脚与跳跃' : '直接按', 230, 238, 23, ice, 'left', 240, false, 1)
+  txt(touch ? '点按彩色技能键' : skillInput() + (arcade ? '（对手在右）' : ''), 620, 238, 23, yellow, 'left', 426, false, 1)
   for (let i = 0; i < 5; i++) {
     const y = 280 + i * 42
     if (i % 2 === 0) box(202, y - 20, 873, 40, '#334b8e52')
@@ -49,15 +48,15 @@ export function help(hover: string, seat?: number) {
       key(actionKeys[i], 230, y, 76, ice)
       txt(actionNames[i], 340, y, 23, white)
     }
-    if (touch) arrow(539, y, 1, 2, '#869ad7')
-    else rect(538, y - 12, 2, 24, '#455884')
+    rect(538, y - 12, 2, 24, '#455884')
     const single = !touch && i === 4
-    key(skillHint(i), 620, y, single ? 76 : 120, col)
+    const tint = touch ? ['#4cfbea', '#ffb56a', '#d29aff', '#ff799f', yellow][i] : col
+    key(skillHint(i), 620, y, single ? 76 : 120, tint)
     if (single) txt('单按', 703, y, 18, yellow)
-    txt(skillTypes[i], 770, y, 23, col)
+    txt(skillTypes[i], 770, y, 23, tint)
   }
   star(222, 502, 4, ice)
-  txt(touch ? '从技能键滑到招式也能施放。跳跃键会变成召唤键。'
+  txt(touch ? '点彩色图标直接出招，长按稀疏拳蓄力。算力满后点金色头像召唤。'
     : arcade ? '必杀一　' + motionExample() + '。松开快跑键，中间同时按住两个方向。'
     : '方向加拳脚可打出 16 种组合。连挨两击，按住后退或跳跃脱身。',
     244, 502, 22, white, 'left', 813)

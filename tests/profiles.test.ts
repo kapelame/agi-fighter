@@ -77,3 +77,14 @@ test('Invalid drafts never replace live bindings, and storage failure preserves 
   assert.equal(keyAction('KeyG'), 'hp')
   assert.equal(draftProfiles().arcade.hp, 'KeyG')
 })
+
+test('Phones start in simple mode, desktops use combo and explicit choices win on either', () => {
+  const store = useStorage()
+  assert.equal(loadMode(true), 'simple')
+  assert.equal(loadMode(false), 'combo')
+  store.set('agi-fighter:keys:mode', 'arcade')
+  assert.equal(loadMode(true), 'arcade')
+  assert.equal(loadMode(false), 'arcade')
+  store.set('agi-fighter:keys:mode', 'combo')
+  assert.equal(loadMode(true), 'combo')
+})

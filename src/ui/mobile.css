@@ -15,7 +15,7 @@ body {
   --w: 100vw;
   --h: 100vh;
   --h: 100dvh;
-  --u: min(calc(var(--w) * 0.00127), calc(var(--h) * 0.00258), 1.5px);
+  --u: min(calc((var(--w) - var(--safeL) - var(--safeR)) * 0.00127), calc(var(--h) * 0.00258), 1.5px);
   --bottom: max(calc(var(--safeB) * 0.65), calc(6 * var(--u)));
   --middle: calc(47% - 0.6 * var(--safeR));
   width: var(--w);
@@ -152,8 +152,8 @@ body {
   position: absolute;
   right: var(--safeR);
   bottom: var(--bottom);
-  width: calc(252 * var(--u));
-  height: calc(235 * var(--u));
+  width: calc(307 * var(--u));
+  height: calc(245 * var(--u));
   pointer-events: none;
 }
 #pad button {
@@ -220,79 +220,37 @@ body {
 #pad .defense.low path:last-child {
   transform: translateY(40px) scaleY(-1);
 }
-#pad .modifier {
-  --ring: #ffe879;
-  --base: #8d4612;
-  font-size: calc(15 * var(--u));
-}
-#pad.skills-open .modifier {
-  --base: #472747;
-  --ring: #ffe9ac;
-  opacity: 1;
-}
-#pad.skills-open .modifier svg {
-  visibility: hidden;
-}
-#pad.skills-open .modifier i {
-  background: linear-gradient(45deg, transparent 44%, currentColor 45% 55%, transparent 56%),
-    linear-gradient(-45deg, transparent 44%, currentColor 45% 55%, transparent 56%);
-  transform: scale(0.62);
-}
-#pad:not(.skills-open) .modifier.ready:after {
-  content: '可召唤';
-  position: absolute;
-  left: 50%;
-  top: -6%;
-  transform: translateX(-50%);
-  border-radius: calc(5 * var(--u));
-  background: #ffdc5f;
-  color: #26193f;
-  font-size: calc(13 * var(--u));
-  padding: calc(2 * var(--u)) calc(4 * var(--u));
-  white-space: nowrap;
-}
 #pad button * {
   pointer-events: none;
 }
-/* The button and its pointer capture stay mounted when the face changes. */
-#pad.skills-open [data-skill],
-#pad .basic.charging {
+#pad [data-skill] {
   --fill: var(--skill-fill, 360deg);
-}
-#pad.skills-open [data-skill] i {
-  background-image: var(--skill-art);
-}
-#pad:not(.skills-open) .skill-name,
-#pad:not(.skills-open) button:not(.charging) b,
-#pad.skills-open [data-skill] span:not(.skill-name),
-#pad.skills-open [data-skill] svg {
-  display: none;
-}
-#pad.skills-open [data-skill] {
   font-size: calc(14 * var(--u));
 }
-#pad.skills-open .s0 {
+#pad [data-skill] i {
+  background-image: var(--skill-art);
+}
+#pad .s0 {
   --ring: #40e7ff;
   --base: #128ab6;
 }
-#pad.skills-open .s1 {
+#pad .s1 {
   --ring: #ffac73;
   --base: #bc3b19;
 }
-#pad.skills-open .s2 {
+#pad .s2 {
   --ring: #c199ff;
   --base: #6c33b6;
 }
-#pad.skills-open .s3 {
+#pad .s3 {
   --ring: #ff81cf;
   --base: #ca3b6e;
 }
-#pad.skills-open .summon {
+#pad .summon {
   --ring: #ffda5b;
   --base: #ae6714;
 }
-#pad .modifier.ready,
-#pad.skills-open .summon.ready {
+#pad .summon.ready {
   opacity: 1;
   box-shadow:
     0 0 13px #ffb82c,
@@ -314,7 +272,7 @@ body {
   height: 100%;
   display: block;
 }
-#pad.skills-open .basic i {
+#pad .special i {
   inset: 6% 11% auto;
   width: 78%;
   height: 78%;
@@ -322,7 +280,7 @@ body {
   background-position: center;
   opacity: 0.9;
 }
-#pad.skills-open .summon i {
+#pad .summon i {
   inset: 8%;
   height: 84%;
   width: 84%;
@@ -339,13 +297,13 @@ body {
     -1px -1px 1px #060425,
     0 1px 3px #02051b;
 }
-#pad.skills-open .skill-name {
+#pad .skill-name {
   bottom: 4%;
   background: #051333cf;
   border-radius: 8px;
   line-height: 1.18;
 }
-#pad.skills-open .summon span {
+#pad .summon span {
   color: #fff49b;
 }
 #pad button b {
@@ -357,10 +315,10 @@ body {
   font-size: calc(18 * var(--u));
   text-shadow: 0 1px 3px black;
 }
-#pad.skills-open .dim i {
+#pad .dim i {
   opacity: 0.49;
 }
-#pad.skills-open .timed i {
+#pad .timed i {
   opacity: 0.2;
 }
 #pad button.pressed {
@@ -371,23 +329,34 @@ body {
     0 0 15px var(--ring);
   transform: scale(0.92);
 }
-#pad .basic.charging {
+#pad .special.charging {
   --ring: #ffe974;
   --base: #9b5122;
   box-shadow: 0 0 13px #ffbd4b8c;
 }
-#pad .basic.charging:before {
+#pad .special.charging:before {
   padding: max(3px, calc(4 * var(--u)));
 }
-#pad .basic.charging b {
+#pad .special.charging b {
   color: #fff692;
 }
-#pad:not(.skills-open) .basic.charging b {
-  top: -8%;
-  font-size: calc(13 * var(--u));
-  line-height: 1.24;
-  border-radius: calc(5 * var(--u));
-  background: #462414;
+#pad [data-skill] small {
+  position: absolute;
+  top: -4%;
+  right: -4%;
+  line-height: 1.2;
+  font-size: calc(12 * var(--u));
+  border-radius: 3px;
+  padding: 0 calc(3 * var(--u));
+  background: #080b2a;
+  color: var(--ring);
+}
+#pad .dim small {
+  color: #c1c6dd;
+}
+#pad [data-skill].timed small,
+#pad [data-skill] small:empty {
+  display: none;
 }
 #pad.spectator .field,
 #pad.spectator .actions {
@@ -473,11 +442,15 @@ body {
   background: #131e56;
 }
 
-#pad button.covered:not(.pressed) {
-  opacity: 0.36;
+#pad button.covered:not(.pressed, .charging) {
+  opacity: 0.4;
 }
-#pad.skills-open button.covered:not(.pressed) {
-  opacity: 0.78;
+/* Keep the skill name, cost and cooldown legible over a fighter. */
+#pad [data-skill].covered:not(.pressed, .charging) {
+  opacity: 0.65;
+}
+#pad [data-skill].covered:not(.pressed, .charging, .timed) i {
+  opacity: 0.42;
 }
 #pad .stick.covered:not(.dragging) {
   opacity: 0.38;
@@ -489,7 +462,7 @@ body {
   transition: opacity 0.12s;
 }
 
-#pad:not(.skills-open) .basic.directional span {
+#pad .basic.directional span {
   bottom: 8%;
   border-radius: 8px;
   background: #0a1035e6;

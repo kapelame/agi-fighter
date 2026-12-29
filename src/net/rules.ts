@@ -1,12 +1,12 @@
 import type { Battle, Player } from '../engine/battle'
 
-// Visual patches refresh the web client without splitting compatible rooms.
+// Room compatibility is separate from the permanent public game URL.
 export const rulesVersion = 13
-const webVersion = '16'
-export const hostedGame = 'https://kpae.ai/agi-fighter/?v=' + webVersion
+export const hostedGame = 'https://kpae.ai/agi-fighter/'
 export const roomEndpoint = './api/room'
 export function inviteUrl(kind: 'room' | 'team', code: string) {
-  return location.origin + location.pathname + '?v=' + webVersion + '#' + kind + '=' + code
+  const path = location.pathname.replace(/\/index\.html$/, '/')
+  return location.origin + path + '#' + kind + '=' + code
 }
 
 // Both room types send the same controller mask. During packet loss keep

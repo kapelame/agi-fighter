@@ -26,7 +26,38 @@ button:focus-visible{outline:2px dashed #fff5a6;outline-offset:2px}
 #github-star[hidden]{display:none}
 #cab.upright #github-star{top:90.15%;height:6.36%;width:27%;left:31.4%;font-size:min(4vw,2.18dvh)}
 /* MOBILE */
-@media (orientation:portrait){
+/* A modal dialog is in the browser's top layer, outside the rotated game.
+   Use the same logical viewport and orientation for both, including invites. */
+:root {
+  --view-x:1vw; --view-y:1dvh;
+  --safe-x:max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
+  --safe-y:max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px));
+}
+body {
+  --clear-w:calc(100 * var(--view-x) - 2 * var(--safe-x));
+  --clear-h:calc(100 * var(--view-y) - 2 * var(--safe-y));
+}
+body:not(.mobile-fight) #cab.mobile-arena {
+  width:min(var(--clear-w),calc(1.95 * var(--clear-h)));
+  height:min(var(--clear-h),calc(.64 * var(--clear-w)));
+}
+/* Increase the small toolbar hit areas without rescaling the canvas art. */
+body:not(.mobile-fight) #cab.mobile-arena #buttons :is(#full,#help,#sound,#close,#back)::after {
+  content:''; position:absolute; inset:-34% -5px;
+}
+#cab.mobile-arena #github-star {font-size:min(calc(1.75 * var(--view-x)),calc(3.3 * var(--view-y)))}
+@media (orientation:portrait) and (pointer:coarse), (orientation:portrait) and (max-width:740px) {
+  :root {
+    --view-x:1dvh; --view-y:1vw;
+    --safe-x:max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px));
+    --safe-y:max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
+  }
+  body :is(#star-card,#arena,#squad) {
+    inset:50% auto auto 50%; margin:0; transform:translate(-50%,-50%) rotate(90deg);
+  }
+  #loading {transform:rotate(90deg)}
+}
+@media (orientation:portrait) and (pointer:fine) and (min-width:741px){
  #rotate{display:block}
  .in-match #rotate{display:none}
 }

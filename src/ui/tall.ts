@@ -1,6 +1,6 @@
-// The portrait compositor uses the same rendered sprites, focused options
-// and live match as landscape. Each sampled rectangle maps its own buttons.
-import { canvas, keyart, actionKeys, actionNames, skillHint, skillTypes, skillInput, lowGuardHint, motionExample, touchLayout } from './draw'
+// Tall desktop windows keep their portrait compositor. Phones use the
+// landscape scene and its own touch targets from launch through results.
+import { canvas, keyart, actionKeys, actionNames, skillHint, skillTypes, skillInput, lowGuardHint, motionExample } from './draw'
 import { activeMode, labelFor, modeNames, moveLabels } from '../engine/bindings'
 import { logo, menus, modeIds, rowY } from './title'
 
@@ -264,42 +264,31 @@ function cover(t: number, current: number) {
   }
 }
 function guide() {
-  const touch = touchLayout.matches
-  const arcade = !touch && activeMode === 'arcade'
+  const arcade = activeMode === 'arcade'
   label('按键说明', 190, 102, 50)
-  if (touch) label('CONTROLS', 188, 158, 19, cyan, true)
-  else label(modeNames[activeMode], 188, 158, 30, cyan)
+  label(modeNames[activeMode], 188, 158, 30, cyan)
   rect(42, 192, 636, 3, '#697ac8')
-  label(touch ? '按住防御' : labelFor('guard') + ' 防御', 161, 252, 36, cyan, false, 238)
-  label(touch ? '摇杆下推可蹲防' : lowGuardHint(), 475, 252, 32, white)
-  label(touch ? '摇杆走位' : moveLabels() + ' 走位', 161, 321, 34, cyan, false, 238)
-  label(touch ? '推至外圈快跑' : labelFor('run') + ' 快跑', 475, 321, 32, white)
+  label(labelFor('guard') + ' 防御', 161, 252, 36, cyan, false, 238)
+  label(lowGuardHint(), 475, 252, 32, white)
+  label(moveLabels() + ' 走位', 161, 321, 34, cyan, false, 238)
+  label(labelFor('run') + ' 快跑', 475, 321, 32, white)
   rect(42, 372, 636, 2, '#697ac8')
-  label(touch ? '直接点按' : '直接按', 139, 430, 30, cyan)
-  label(touch ? '点「技能」后再点' : skillInput() + (arcade ? '（对手在右）' : ''), 471, 430, 30, gold)
+  label('直接按', 139, 430, 30, cyan)
+  label(skillInput() + (arcade ? '（对手在右）' : ''), 471, 430, 30, gold)
   for (let i = 0; i < 5; i++) {
     const y = 509 + i * 76
     if (i % 2 === 0) rect(39, y - 33, 642, 66, '#303f76b5')
-    label((touch ? '' : actionKeys[i] + '  ') + actionNames[i], 138, y, 34, white, false, 179)
-    if (touch) label('→', 242, y, 28, '#b3cafc')
-    else rect(242, y - 15, 2, 30, '#697ac8')
+    label(actionKeys[i] + '  ' + actionNames[i], 138, y, 34, white, false, 179)
+    rect(242, y - 15, 2, 30, '#697ac8')
     label(skillHint(i), 339, y, 30, i === 4 ? gold : cyan, false, 137)
-    label(!touch && i === 4 ? '满槽单按召唤' : skillTypes[i], 539, y, 30, i === 4 ? gold : white, false, 212)
+    label(i === 4 ? '满槽单按召唤' : skillTypes[i], 539, y, 30, i === 4 ? gold : white, false, 212)
   }
   rect(42, 878, 636, 3, '#697ac8')
-  if (!touch) {
-    label(arcade ? '必杀一　' + motionExample() : '方向加拳脚可打出 16 种组合。', 360, 948, 32, gold)
-    label(arcade ? '中间同时按住两个方向，换边后左右对调。' : '连挨两击，按住后退或跳跃脱身。', 360, 1012, 32, white)
-    label(labelFor('moves') + ' 出招表     ' + labelFor('help') + ' 开关说明', 360, 1088, 32, cyan)
-    label(labelFor('mute') + ' 音效     ' + labelFor('full') + ' 全屏', 360, 1156, 32, white)
-    label('右上角「键位设置」可调整按键。', 360, 1238, 29, '#ced6ff')
-    return
-  }
-  label('也能从技能键直接滑到招式上。', 360, 948, 32, gold)
-  label('点技能后，跳跃键会变成召唤键。', 360, 1012, 32, white)
-  label('推着摇杆点拳脚，打出方向组合。', 360, 1076, 32, white)
-  label('挨打时按住后退或跳跃，第二击后脱身。', 360, 1140, 31, cyan)
-  label('点「出招表」查招式，训练场可点按试招。', 360, 1238, 29, '#ced6ff')
+  label(arcade ? '必杀一　' + motionExample() : '方向加拳脚可打出 16 种组合。', 360, 948, 32, gold)
+  label(arcade ? '中间同时按住两个方向，换边后左右对调。' : '连挨两击，按住后退或跳跃脱身。', 360, 1012, 32, white)
+  label(labelFor('moves') + ' 出招表     ' + labelFor('help') + ' 开关说明', 360, 1088, 32, cyan)
+  label(labelFor('mute') + ' 音效     ' + labelFor('full') + ' 全屏', 360, 1156, 32, white)
+  label('右上角「键位设置」可调整按键。', 360, 1238, 29, '#ced6ff')
 }
 export function drawTall(tick: number, cursor: number) {
   if (!media.matches) return

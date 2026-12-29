@@ -399,10 +399,16 @@ export function title(t: number, current: number, hover = '') {
   })
   const tone = '#e3eaff'
   box(484, 670, 312, 42, '#080621da', 8)
+  if (touchLayout.matches) {
+    txt('简单模式', 557, 690, 23, ice, 'center')
+    rect(618, 680, 2, 21, '#5c6b9e')
+    txt('点按选择玩法', 701, 690, 22, tone, 'center')
+    return
+  }
   key('↑', 501, 687, 27, tone)
   key('↓', 534, 687, 27, tone)
   txt('选择', 572, 686, 22, tone)
   key('ENTER', 648, 687, 74, tone)
   txt('确认', 733, 686, 22, tone)
-  if (!touchLayout.matches) keyboardButton(186, 19, 260, hover)
+  keyboardButton(186, 19, 260, hover)
 }

@@ -1,11 +1,12 @@
 #arena {
-  width: min(92vw, 520px);
-  max-width: 100%;
-  max-height: 94dvh;
+  width: min(calc(.92 * var(--clear-w)), 520px);
+  max-width: none;
+  max-height: calc(.94 * var(--clear-h));
+  overscroll-behavior: contain;
   color: #fff;
   padding: 0;
   font:
-    normal clamp(16px, 2.9dvh, 20px)/1.4 Pixel,
+    normal clamp(16px, calc(2.9 * var(--view-y)), 20px)/1.4 Pixel,
     sans-serif;
   background: #080b25;
   border: 3px solid #84dbff;
@@ -19,7 +20,7 @@
 }
 #arena section {
   margin: 6px;
-  padding: clamp(10px, 3.8dvh, 29px) clamp(16px, 4vw, 35px);
+  padding: clamp(10px, calc(3.8 * var(--view-y)), 29px) clamp(16px, calc(4 * var(--view-x)), 35px);
   background: linear-gradient(160deg, #1e3161 0%, #0c1135 47%, #090b23 100%);
 }
 #arena,
@@ -56,7 +57,7 @@
   height: 18px;
 }
 #arena h2 {
-  font-size: clamp(27px, 5dvh, 40px);
+  font-size: clamp(27px, calc(5 * var(--view-y)), 40px);
   margin: 2px 0 0.65em;
   letter-spacing: 0.05em;
   text-shadow: 3px 3px #223375;
@@ -171,7 +172,7 @@
   color: #adcbff;
 }
 #arena strong {
-  font: clamp(19px, 6.4vw, 35px) Arcade;
+  font: clamp(19px, calc(6.4 * var(--view-x)), 35px) Arcade;
   color: #fff;
   user-select: text;
   -webkit-user-select: text;
@@ -190,7 +191,7 @@
 #arena #resume-room {
   margin-top: 1em;
 }
-@media (max-height: 510px) {
+@media (max-height: 510px), (max-width: 510px) {
   #arena section {
     padding: 8px 19px;
   }
@@ -200,6 +201,10 @@
   #arena p,
   #arena #copy-msg {
     margin: 0.44em 0;
+  }
+  #arena .ticket {
+    padding: .4em 0;
+    gap: 5px;
   }
   #arena header {
     float: right;
@@ -243,7 +248,7 @@
   color: #c9eaff;
 }
 #arena .match-modes .go small { color: #613619 }
-@media (max-height: 510px) {
+@media (max-height: 510px), (max-width: 510px) {
   #arena .match-modes { grid-template-columns: 1fr 1fr }
   #arena .match-modes button { padding: .25em; font-size: 16px }
   #arena .match-modes b { font-size: 11px }

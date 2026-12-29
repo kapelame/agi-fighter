@@ -165,7 +165,7 @@ export function moveList(b: Battle, hover: string, seat?: number, directional = 
       ? (training ? '点任意一格试招。' : seat !== undefined ? '联机对战继续。' : '') +
         '朝对手为前，远离为后。按住方向再按拳脚。'
       : (training ? '点我方招式试招。' : seat !== undefined ? '联机继续。' : '') +
-        (touchLayout.matches ? '点技能再点拳脚，跳跃键变召唤。' : skillInput() + '，满槽单按 ' + labelFor('summon') + ' 召唤。') +
+        (touchLayout.matches ? '点彩色图标出招，满槽点金色头像召唤。' : skillInput() + '，满槽单按 ' + labelFor('summon') + ' 召唤。') +
         '蓄力可打断，稀疏拳可长按。'
     txt(note, 80, 661, 22, training ? yellow : '#c6d5fd', 'left', 768, false, training ? 1 : 0)
   }

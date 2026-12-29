@@ -353,6 +353,15 @@ function reset() {
   b.resetTraining()
   play('confirm')
 }
+// Some browsers support orientation lock only in fullscreen. Request it on
+// a real gesture, then retry if the player explicitly enters fullscreen.
+// The rotated layout is already active while waiting or if lock is denied.
+async function preferLandscape() {
+  if (!touchLayout.matches || !navigator.maxTouchPoints) return
+  const orientation = screen.orientation as ScreenOrientation & { lock?: (mode: 'landscape') => Promise<void> }
+  try { await orientation?.lock?.('landscape') } catch { /* CSS handles portrait lock. */ }
+}
+
 function full() {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => show('可使用浏览器的全屏快捷键'))
   else if (document.documentElement.requestFullscreen)
@@ -455,12 +464,14 @@ function events(e: KeyboardEvent) {
     choose((cursor + dx + dy + n) % n)
   }
 }
-let mobileArena = false
+let mobileLayout = false
 function wire() {
   buttons()
   const playing = scene === 'play'
-  mobileArena = layoutMobile(playing, playing && !manual && !listing && !paused, sound.enabled, online())
-  if (mobileArena) {
+  // Keep menus and gameplay in the same coordinate system. Only a live
+  // fight needs the virtual stick and action buttons.
+  mobileLayout = layoutMobile(playing && !manual && !listing && !paused, sound.enabled, online())
+  if (mobileLayout) {
     canvas.parentElement!.classList.remove('upright')
     return
   }
@@ -705,12 +716,12 @@ function draw() {
         txt('等待玩家同步…', 640, 302, 28, white, 'center')
       }
     }
-    if (!mobileArena && b.state !== 'cutin') {
+    if (!mobileLayout && b.state !== 'cutin') {
       box(558, 612, 164, 42, hover === 'moves' ? '#313979' : '#050620d9', 5)
       key(labelFor('moves'), 565, 634, 61)
       txt('出招表', 635, 633, 23, white)
     }
-    if (!mobileArena) {
+    if (!mobileLayout) {
       tool('pad', 553, 652, hover === 'help')
       tool(online() ? 'back' : 'pause', 617, 652, hover === 'pause')
       tool(sound.enabled ? 'volume' : 'mute', 680, 652, hover === 'sound')
@@ -755,7 +766,7 @@ function draw() {
     txt(toast, 640, 32, 21, white, 'center')
   }
   c.restore()
-  if (!mobileArena) drawTall(tick, cursor)
+  if (!mobileLayout) drawTall(tick, cursor)
 }
 function step() {
   tick++
@@ -798,6 +809,14 @@ function animate(now: number) {
   requestAnimationFrame(animate)
 }
 async function boot() {
+  // Keep old bookmarks and room fragments usable on self-hosted copies.
+  if (/^https?:$/.test(location.protocol)) {
+    const url = new URL(location.href)
+    if (url.searchParams.has('v')) {
+      url.searchParams.delete('v')
+      history.replaceState(history.state, '', url)
+    }
+  }
   await Promise.all([
     ...Array.from(document.images, (img) => img.decode()),
     document.fonts.load('24px Pixel', 'AGI格斗'),
@@ -811,6 +830,10 @@ async function boot() {
     if (!online() && scene === 'play' && !paused && !manual && !listing) pause()
   })
   document.addEventListener('contextmenu', (e) => e.preventDefault())
+  document.addEventListener('click', preferLandscape, { once: true, capture: true })
+  document.addEventListener('fullscreenchange', () => {
+    if (document.fullscreenElement) void preferLandscape()
+  })
   initMobile(() => controls.clear(), wire)
   controls.touch(unlock, wireActions)
   initTall(wire)

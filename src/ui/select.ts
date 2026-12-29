@@ -293,7 +293,7 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
     else txt('Enter / 空格', 1089, 642, 21, '#723008', 'center', 239, false, 1)
     if (touchLayout.matches) {
       txt('按住防御，摇杆向下可蹲防', 39, 698, 21, ice)
-      txt('从技能键滑向招式', 340, 698, 21, yellow)
+      txt('点彩色图标直接出招', 340, 698, 21, yellow)
     } else {
       key(labelFor('guard'), 39, 698, 60, ice)
       txt('防御', 109, 698, 21, white)

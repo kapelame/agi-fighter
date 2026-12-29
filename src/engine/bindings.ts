@@ -37,16 +37,16 @@ export function comboLabel(map: KeyMap, slot: number, mode = activeMode, facing 
   return pairs[slot].map((id) => keyLabel(map[id])).join('+')
 }
 export const skillCode = (slot: number) => 'Skill' + slot
-export const padCodes = strikeIds.map((id) => defaults[id])
 // Keep v15's bindings intact as the combo profile. Modes never share a draft.
 const preference = (mode: ControlMode) => 'agi-fighter:keys:' + (mode === 'combo' ? 'v1' : mode)
 const lastMode = 'agi-fighter:keys:mode'
-export function loadMode(): ControlMode {
+export function loadMode(touch = typeof matchMedia === 'function' &&
+  matchMedia('(pointer:coarse),(max-width:740px)').matches): ControlMode {
   try {
     const value = localStorage.getItem(lastMode)
     if (value && Object.hasOwn(modeNames, value)) return value as ControlMode
-  } catch { /* Keep the current two-key layout when storage is unavailable. */ }
-  return 'combo'
+  } catch { /* Private tabs can still use the device defaults. */ }
+  return touch ? 'simple' : 'combo'
 }
 export let activeMode = loadMode()
 const specialKeys: Record<string, string> = {

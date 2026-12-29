@@ -90,8 +90,8 @@ function art(canvas: HTMLCanvasElement) {
 
 const css = `
 #star-card {
-  position:fixed; inset:0; margin:auto; padding:0; width:min(93vw,143dvh,660px);
-  max-width:none; max-height:none; font:normal min(3.1vw,4.76dvh,22px)/1 Pixel,sans-serif;
+  position:fixed; inset:0; margin:auto; padding:0; width:min(calc(.93 * var(--clear-w)),calc(1.43 * var(--clear-h)),660px);
+  max-width:none; max-height:none; font:normal min(calc(.031 * var(--clear-w)),calc(.0476 * var(--clear-h)),22px)/1 Pixel,sans-serif;
   text-align:center; color:#fff; background:#0b0e31;
   border:3px solid #d7e8ff;outline:4px solid #090421;
   box-shadow:0 0 0 6px #6785ff,0 12px 0 5px #0d164b,0 8px 60px #4e66fa69;
@@ -138,15 +138,8 @@ const css = `
 #star-card :is(button,a):active {transform:translateY(2px)}
 #star-card .timer {height:4px;background:#233166}
 #star-card .timer div {height:100%;background:#55eaff;transform-origin:left}
-@media (max-height:314px) {
-  #star-card {width:min(92vw,132dvh);font-size:min(3.2vw,4.25dvh)}
-}
-@media (max-width:500px) and (min-height:450px), (max-width:370px) and (min-height:340px){
-  #star-card {width:91vw;font-size:clamp(15px,4.6vw,21px)}
-  #star-card footer {flex-direction:column;gap:.75em}
-  #star-card a,#star-card button {flex:none;height:max(48px,2.7em)}
-  #star-card h1 {font-size:min(1.52em,8vw);margin-top:.58em}
-  #star-card .label {font-size:.62em}
+@media (max-height:314px), (max-width:314px) {
+  #star-card {width:min(calc(.92 * var(--clear-w)),calc(1.32 * var(--clear-h)));font-size:calc(.0425 * var(--clear-h))}
 }
 @media (prefers-reduced-motion:reduce) {#star-card .flash {animation:none}}
 `
