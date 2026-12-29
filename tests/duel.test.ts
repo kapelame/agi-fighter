@@ -522,6 +522,11 @@ test('Confirmed checks detect divergence in depth, cooldowns, status effects, pi
     (p: Player) => (p.guard = true),
     (p: Player) => (p.guardTap = 4),
     (p: Player) => (p.guardstun = 4),
+    (p: Player) => (p.controlGuard = 90),
+    (p: Player) => p.freeTicks++,
+    (p: Player) => p.pressureMoves++,
+    (p: Player) => p.consecutiveJabs++,
+    (p: Player) => p.lastSource++,
     (p: Player) => (p.crouch = true),
     (p: Player) => p.held.add('guard'),
     (p: Player) => p.cooldowns[1]++,
@@ -660,5 +665,39 @@ test('Duel predicts each eight-way sprint and restores the exact guard press aft
     assert.deepEqual(errors, [])
     assert.equal(players[0].me.checks[0][0], 90)
     assert.deepEqual(players[0].me.checks, players[1].me.checks)
+  }
+})
+
+test('A delayed chain breaks at the same tick on both clients and the defender can punish', () => {
+  for (const route of ['direct', 'relay'] as const) {
+    const { players, links, errors, sync } = pair()
+    for (const link of links) link.route = route
+    players[0].pick(5, 0, true)
+    players[1].pick(1, 0, true)
+    sync()
+    for (const d of players) {
+      const b = d.battle!
+      b.state = 'fight'
+      b.players[0].x = 400
+      b.players[1].x = 800
+    }
+    const started = [-1, -1]
+    for (let frame = 0; frame <= 136; frame++) {
+      players[0].step(() => [new Set(frame === 0 ? ['a'] : []), new Set()])
+      players[1].step(() => [new Set(frame === 99 ? ['lp'] : []), new Set()])
+      if (route === 'direct' || frame % 8 === 7) sync()
+      players.forEach((d, i) => {
+        if (d.battle!.players[1].controlGuard === 90) started[i] = d.battle!.tick
+      })
+    }
+    assert.ok(started[0] > 42)
+    assert.equal(started[0], started[1])
+    for (const d of players) {
+      const [p, q] = d.battle!.players
+      assert.ok(p.hp < p.maxHp && q.hp < q.maxHp)
+      assert.ok(q.controlGuard && !q.locked && q.escapes === 1)
+    }
+    assert.deepEqual(players[0].me.checks, players[1].me.checks)
+    assert.deepEqual(errors, [])
   }
 })
