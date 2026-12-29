@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Battle, Player } from '../src/engine/battle.ts'
+import { Battle } from '../src/engine/battle.ts'
 
 function duel(attacker: number, defender: number) {
   const b = new Battle([attacker, defender], 'vs', 1)
@@ -126,7 +126,7 @@ test('A timed mesh counters delayed Veo and cursor displacement after the warnin
   }
 })
 
-test('Immunity ends at 90 ticks, never unlocks Claude’s field and cannot protect a teammate', () => {
+test('Immunity ends at 90 ticks and cannot protect a teammate', () => {
   const b = new Battle([1, 7], 'vs', 1, () => {}, [3, 0], 'rival', [true, true, true, true])
   b.state = 'fight'
   const [p, q, , mate] = b.roster
@@ -137,10 +137,7 @@ test('Immunity ends at 90 ticks, never unlocks Claude’s field and cannot prote
   }
   ticks(q.data.specials[2].startup)
   assert.deepEqual([q.controlGuard, mate.controlGuard], [90, 0])
-  const a = (p.ally = new Player(1, 0))
-  Object.assign(a, { model: true, x: q.x, z: q.z, stun: 120 })
   ticks(89)
-  assert.ok(q.banned)
   assert.equal(q.controlGuard, 1)
   ticks(1)
   assert.equal(q.controlGuard, 0)

@@ -259,52 +259,47 @@ test('A different confirmed world terminates the match on every connected device
   assert.ok(errors.every((e) => e.includes('不同步')))
 })
 
-test('Late 2v2 input restores Claude’s field and sidestepping out re-enables skills on all seats', () => {
+test('Late 2v2 input rolls back a predicted silence after escaping Claude’s warning', () => {
   const { clients, sync, errors, out } = room(seats, [0, 0, 1, 2])
   for (const c of clients) {
     c.battle.state = 'fight'
     const [blue, red, dario, rival] = c.battle.roster
     Object.assign(blue, { x: 450, z: 35 })
-    Object.assign(red, { x: 580, z: 32, meter: 100 })
-    Object.assign(dario, { x: 672, z: -40, meter: 100 })
-    Object.assign(rival, { x: 827, z: -44 })
+    Object.assign(red, { x: 580, z: 0, meter: 100 })
+    Object.assign(dario, { x: 710, z: 0, meter: 100 })
+    Object.assign(rival, { x: 975, z: -44 })
   }
-  for (let t = 0; t < 95; t++) {
+  for (let t = 0; t < 102; t++) {
     for (const c of clients) {
       const keys = new Set<string>()
       if (c.seat === 2 && t === 0) keys.add('summon')
       if (c.seat === 1) {
-        if (t === 73 || t === 87) keys.add('a')
-        if (t >= 75 && t < 86) keys.add('south')
+        if (t >= 75 && t < 86) keys.add('south').add('run')
+        if (t === 87) keys.add('a')
       }
       c.step(() => [keys, new Set()])
     }
-    // Drop snapshots for the summon, then again around the escape.
-    if ((t >= 10 && t < 75) || t >= 89) sync()
-    if (t === 88) {
-      // The other clients still predict the fighter is standing inside.
-      assert.deepEqual(
-        clients.map((c) => c.battle.roster[1].banned),
-        [true, false, true, true],
-      )
-    }
+    // Delay the summon, then the sprint until after the predicted impact.
+    if ((t >= 10 && t < 75) || t >= 95) sync()
     if (t === 74) {
       for (const c of clients) {
-        const roster = c.battle.roster
-        assert.equal(roster[2].ally?.id, 1)
-        assert.deepEqual(
-          roster.map((p) => p.banned),
-          [false, true, false, false],
-        )
-        assert.equal(roster[1].meter, 100)
-        assert.equal(roster[1].cooldowns[0], 0)
+        const cue = c.battle.effects.find((e) => e.kind === 'warning')!
+        assert.deepEqual([cue.x, cue.z, cue.owner, cue.mate], [580, 0, 0, true])
+        assert(c.battle.roster.every((p) => p.silence === 0))
       }
+    }
+    if (t === 93) {
+      assert.deepEqual(
+        clients.map((c) => c.battle.roster[1].silence > 0),
+        [true, false, true, true],
+      )
     }
   }
   assert.deepEqual(errors, [])
   for (const c of clients) {
     const red = c.battle.roster[1]
-    assert.equal(red.banned, false)
+    assert.equal(red.hp, red.maxHp)
+    assert.equal(red.silence, 0)
     assert.ok(red.cooldowns[0] > 0)
     assert.equal(red.move, 'a')
     const checks = JSON.parse(out[c.seat]).checks

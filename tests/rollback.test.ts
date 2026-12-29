@@ -49,11 +49,7 @@ function branch(id: number, key: string, distance: number, lead: number) {
     }
     game.step(key)
     for (let i = 0; i < lead; i++) game.step()
-    if (key === 'summon')
-      assert.ok(
-        game.battle.effects.some((e) => e.kind === 'assist'),
-        label,
-      )
+    if (key === 'summon') assert.ok(game.p.assist > 0, label)
     else assert.ok(game.p.started, label)
   }
   const restore = predicted.battle.checkpoint()

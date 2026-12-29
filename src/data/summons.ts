@@ -21,7 +21,7 @@ type Profile = {
   title: string
   desc: string
   color: string
-  duration: number // visible ticks, excluding the cut-in
+  duration: number // spell duration in simulation ticks after the cut-in
   onCast: (fx: SummonActions) => void
   refs: string[]
 }
@@ -46,8 +46,8 @@ const profiles: Profile[] = [
     name: 'Claude娘',
     model: 'Claude',
     alias: '橘发持书大小姐',
-    title: '宪法圣裁 · 封号结界',
-    desc: '预警后打断圈内对手，小蟹贴地破防。离开橙圈或击倒她可解封。同队两只同时在场时圈会缩小。',
+    title: '宪法圣裁 · 拒答结界',
+    desc: '打断圈内地面对手，沉默 3 秒，禁用必杀和召唤技。小蟹贴地破防。可跳起或跑出预警圈。',
     color: '#ffab63',
     duration: 95,
     onCast: (fx) => fx.judge(),
@@ -58,7 +58,7 @@ const profiles: Profile[] = [
     model: 'Gemini',
     alias: '四角星猫耳娘',
     title: '多模态星爆 · 双瞳同步',
-    desc: '光弹、分身与音波轰击固定区域，以虹彩四角星引爆浮空。哈萨比斯获得 5 秒加速。',
+    desc: '光弹、双星斩与音波轰击固定区域，以虹彩四角星引爆浮空。哈萨比斯获得 5 秒加速。',
     color: '#d790ff',
     duration: 110,
     onCast: (fx) => fx.star(),
@@ -90,8 +90,8 @@ const profiles: Profile[] = [
     name: '智谱GLM娘',
     model: 'GLM',
     alias: '阔耳狐娘',
-    title: '阔耳聆听 · AutoGLM代打',
-    desc: '狐尾扫出矩阵波，随后代打 5 秒，直线发射方块并拦截一次飞行道具。Z 标记使对手多承受 25% 伤害。',
+    title: '阔耳聆听 · 矩阵增幅',
+    desc: '矩阵波后 5 秒内，唐杰向前发射方块并拦截一次飞行道具。Z 标记让对手多受 25% 伤害。',
     color: '#97d8ff',
     duration: 300,
     onCast: (fx) => fx.agent(),

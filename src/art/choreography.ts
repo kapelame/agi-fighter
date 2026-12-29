@@ -10,7 +10,6 @@ export type Motion = {
   runningBlow?: boolean
   sprinting?: boolean
   stride?: number
-  model?: boolean
   held?: ReadonlySet<string>
   landing?: number
   guard?: boolean
@@ -297,7 +296,7 @@ function attackPose(id: number, motion: Motion) {
 // change the simulation, and stay centred on the feet outside the strike.
 export function strikeWeight(motion: Motion, scale: number) {
   const m = motion.attack
-  if (!m || motion.model || motion.skill || scale >= 1) return 0
+  if (!m || motion.skill || scale >= 1) return 0
   const age = motion.moveAge - m.startup
   const load = clamp(1 + Math.min(age / Math.min(4, m.startup), (m.active - age) / 5, 0))
   const ratio = motion.directional ? 0.78 : 0.56
@@ -332,7 +331,7 @@ export function samplePose(id: number, pose: string, frame: number, phase: numbe
     case 'walk': {
       const stride = [5, 6, 6, 4, 5, 6, 5, 6, 4][id]
       if (motion?.sprinting) return sprintPose(id, motion.stride ?? frame * 9)
-      const t = motion?.stride !== undefined && !motion.model ? motion.stride / 36 : frame / stride
+      const t = motion?.stride !== undefined ? motion.stride / 36 : frame / stride
       const index = Math.floor(t) % 4
       const cel = [17, 1, 23, 18][index]
       return body(cel, 0, -2.5 * (1 + Math.cos(t * Math.PI)))

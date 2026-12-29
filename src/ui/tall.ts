@@ -281,7 +281,7 @@ function guide() {
     label(actionKeys[i] + '  ' + actionNames[i], 138, y, 34, white, false, 179)
     rect(242, y - 15, 2, 30, '#697ac8')
     label(skillHint(i), 339, y, 30, i === 4 ? gold : cyan, false, 137)
-    label(i === 4 ? '满槽单按召唤' : skillTypes[i], 539, y, 30, i === 4 ? gold : white, false, 212)
+    label(skillTypes[i], 539, y, 30, i === 4 ? gold : white, false, 212)
   }
   rect(42, 878, 636, 3, '#697ac8')
   label(arcade ? '必杀一　' + motionExample() : '方向加拳脚可打出 16 种组合。', 360, 948, 32, gold)
@@ -303,9 +303,9 @@ export function drawTall(tick: number, cursor: number) {
     rect(0, 150, 720, 5, '#82adff')
     rect(0, 590, 720, 5, '#82adff')
     label(labelFor('guard') + ' 防御，' + lowGuardHint(), 360, 641, 32, cyan)
-    label(skillInput() + '，满槽单按 ' + skillHint(4) + ' 召唤', 360, 699, 30, white)
+    label(skillInput() + '，满槽单按 ' + skillHint(4) + ' 放召唤技', 360, 699, 30, white)
     label(
-      mode === 2 ? labelFor('dummy') + ' 切换陪练模式' : '算力满槽后，可召唤模型并肩作战',
+      mode === 2 ? labelFor('dummy') + ' 切换陪练模式' : '召唤技可直接攻击或提供限时增益',
       360,
       755,
       29,

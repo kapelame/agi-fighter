@@ -6,6 +6,7 @@ import { padIcon } from './pad-icons'
 import { touchLayout as mobile } from './draw'
 import { skillCooldowns } from '../engine/battle'
 import { skillCode } from '../engine/bindings'
+import { summonReady, summonSeconds } from './summon'
 import { activePair } from './active-pair'
 import { chargeHint, chargeLabel } from './charge'
 
@@ -26,7 +27,7 @@ const layout: [string, string, string, number, number, number][] = [
   [skillCode(1), '必杀二', 'special s1', 241, 117, 64],
   [skillCode(2), '模型一', 'special s2', 190, 180, 64],
   [skillCode(3), '模型二', 'special s3', 117, 190, 64],
-  [skillCode(4), '召唤', 'summon', 40, 210, 70],
+  [skillCode(4), '召唤技', 'summon', 40, 210, 70],
 ]
 const tools: Record<string, string> = {
   help: '<path d="M8 9a4 4 0 1 1 6 3.5c-2 1-2 2-2 3M12 19h.1"/>',
@@ -185,23 +186,17 @@ function specials(p: Player) {
       button,
       name,
       cd ? 1 - cd / (move.cooldown ?? skillCooldowns[i]) : 1,
-      p.banned || p.silence ? '封' : cd ? (Math.ceil(cd / 6) / 10).toFixed(1) : '',
-      p.meter < move.cost || !!cd || !!p.silence || p.banned,
+      p.silence ? '封' : cd ? (Math.ceil(cd / 6) / 10).toFixed(1) : '',
+      p.meter < move.cost || !!cd || !!p.silence,
     )
   })
   const summon = arenaKeys.get(skillCode(4))!
   face(summon, 'model' + p.id, () => badge(p.id))
-  const ally = p.ally
-  const ready = !ally && p.meter >= 100 && !p.silence && !p.banned && !p.assist
+  const ready = summonReady(p)
   summon.classList.toggle('ready', ready)
-  setText(summon.querySelector('small')!, ally || ready ? '' : Math.floor(p.meter) + '%')
-  status(
-    summon,
-    ally ? '协战中' : '召唤',
-    ally ? ally.hp / ally.maxHp : p.meter / 100,
-    !ally && (p.banned || p.silence) ? '封' : '',
-    !ready && !ally,
-  )
+  setText(summon.querySelector('small')!, ready ? '' : Math.floor(p.meter) + '%')
+  const timer = p.silence ? '封' : p.assist ? summonSeconds(p) : ''
+  status(summon, p.assist ? '生效中' : '召唤技', p.meter / 100, timer, !ready)
 }
 let hitAreas: { btn: HTMLElement; x: number; y: number }[] = []
 function avoidActors(b: Battle) {
@@ -227,7 +222,7 @@ function avoidActors(b: Battle) {
       (p) =>
         !p.fallen &&
         Math.abs(x - p.x) < (x < 480 ? 162 : 88) &&
-        y > p.y - 64 + p.z - actorHeight(b, p) - (p.charging ? 92 : 18) &&
+        y > p.y - 64 + p.z - actorHeight(b) - (p.charging ? 92 : 18) &&
         y < p.y - 64 + p.z + 26,
     )
     btn.classList.toggle('covered', dim)

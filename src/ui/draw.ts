@@ -4,9 +4,9 @@ import type { CommandDirection } from '../engine/directions'
 // Match the actual touch controls, including a phone rotated into landscape.
 export const touchLayout = matchMedia('(pointer:coarse),(max-width:740px)')
 export const actionNames = ['轻拳', '重拳', '轻脚', '重脚', '跳跃']
-export const skillTypes = ['专属必杀一', '专属必杀二', '模型技能一', '模型技能二', '满槽召唤伙伴']
+export const skillTypes = ['专属必杀一', '专属必杀二', '模型技能一', '模型技能二', '满槽召唤技']
 export { actionLabels as actionKeys } from '../engine/bindings'
-const padSkills = ['必杀一', '必杀二', '模型一', '模型二', '召唤']
+const padSkills = ['必杀一', '必杀二', '模型一', '模型二', '召唤技']
 export function keyboardSkill(i: number, facing = 1) {
   return activeMode === 'arcade' && facing < 0 ? comboLabel(keyMap, i, activeMode, facing) : skillLabels[i]
 }

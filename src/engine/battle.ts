@@ -1,6 +1,5 @@
 import { fighters, type Move, type Special } from '../data/fighters.ts'
 import { summons } from '../data/summons.ts'
-import { partnerStep } from './partner.ts'
 import {
   readDirection,
   getDirectionMove,
@@ -11,30 +10,6 @@ import {
 import { inZone } from './zones.ts'
 import { CPU } from './ai.ts'
 import { occupied, signature } from './signatures.ts'
-
-// Two allied Claudes split their coverage while both are on the field.
-// Derive the radius from the live roster so a KO or rollback restores it immediately.
-const singleField = { rx: 180, rz: 54 }
-const sharedField = { rx: 172, rz: 50 }
-export function banField(claude: Player, roster: Player[]) {
-  return roster.some(
-    (p) =>
-      p.index === claude.index &&
-      !p.fallen &&
-      p.hp > 0 &&
-      p.ally &&
-      p.ally !== claude &&
-      p.ally.id === 1 &&
-      p.ally.hp > 0,
-  )
-    ? sharedField
-    : singleField
-}
-export function inBanField(claude: Player, target: Player, roster: Player[]) {
-  if (!claude.model || claude.id !== 1 || claude.hp <= 0 || claude.index === target.index) return false
-  const { rx, rz } = banField(claude, roster)
-  return inZone(target, claude.x, claude.z, rx, rz)
-}
 
 // All durations are simulation frames. The renderer and the AI see the same world.
 const slot = { a: 0, b: 1, c: 2, d: 3 } as const
@@ -56,7 +31,6 @@ export type Strike = {
   heavy?: boolean
   basic?: boolean
   status?: 'fracture' | 'slow' | 'jam'
-  partner?: boolean
   root?: number
   pull?: boolean
   mark?: boolean
@@ -114,8 +88,6 @@ export type Effect = {
 export const controlLimit = 42
 export const immunityDuration = 90
 export const skillCooldowns = [90, 120, 150, 240]
-// Claude can silence both enemies and inherits 12% defense. Make punching out the field viable.
-export const partnerHP = [540, 420, 360, 580, 400, 600, 530, 590, 420]
 const GROUND = 590
 const clamp = (x: number, a = 62, b = 1218) => Math.max(a, Math.min(x, b))
 const actions: Button[] = ['up', 'lp', 'lk', 'hp', 'hk', 'a', 'b', 'c', 'd', 'summon']
@@ -129,7 +101,6 @@ export class Player {
   y = GROUND
   // X and Z locate the feet. Y stays vertical for jumps and knockups.
   z = 0
-  model = false
   mate = false
   // Pilots identify input streams. The index still identifies the team.
   pilot?: 0 | 1 | 2 | 3
@@ -138,16 +109,12 @@ export class Player {
   jam = 0
   fallen = false
   lastAttacker = -1
-  ally?: Player
-  partnerRetry = false
-  partnerAge = 0
-  partnerWait = 0
   cooldowns = [0, 0, 0, 0]
   directional: DirectionMove | undefined = undefined
   lastDirectional = ''
   runningBlow = false
   get maxHp() {
-    return this.model ? partnerHP[this.id] : this.data.hp
+    return this.data.hp
   }
   vx = 0
   vy = 0
@@ -230,8 +197,6 @@ export class Player {
   haste = 0
   pro = 0
   armor = 0
-  ward = 0
-  banned = false
   shield = 0
   reward = 0
   reflect = 0
@@ -257,7 +222,7 @@ export class Player {
   // Travel facing is independent of the target used for directional attacks.
   // Releasing the stick or passing the opponent doesn't snap the sprite around.
   get look(): Direction {
-    return (!this.model && this.heading) || this.dir
+    return this.heading || this.dir
   }
   crouch = false
   mistake = 0
@@ -310,10 +275,8 @@ export class Player {
   }
   get statuses(): string[] {
     const b: string[] = []
-    if (this.banned) b.push('封号中')
     if (this.controlGuard) b.push('免控')
     if (this.resolveBuff) b.push('高韧')
-    if (this.ward) b.push('法典护甲')
     if (this.protection) b.push('脱身保护')
 
     if (this.fracture) b.push('破甲')
@@ -335,7 +298,7 @@ export class Player {
     if (this.drain) b.push('算力吞噬')
     if (this.haste) b.push('双瞳同步')
     if (this.meal) b.push('带薪干饭')
-    if (this.follow) b.push('代打中')
+    if (this.follow) b.push('矩阵增幅')
     if (this.recordsAttacks && this.assist) b.push('回放中')
     if (this.reflect) b.push('太极反弹')
     if (this.nextBoost) b.push('最优解')
@@ -346,7 +309,7 @@ export class Player {
   anim(pose: string, phase = 0) {
     if (pose !== 'walk') this.sprinting = false
     if (pose !== 'walk' && pose !== 'dash' && pose !== 'idle' && pose !== 'jump') this.heading = 0
-    else if (!this.heading && !this.model) this.heading = this.dir
+    else if (!this.heading) this.heading = this.dir
     if (this.pose !== pose) {
       this.pose = pose
       this.frame = 0
@@ -449,7 +412,7 @@ export class Battle {
       deferred: this.deferred.slice(),
     }
     const undoAI = this.bots.map((cpu) => cpu.checkpoint())
-    const actors = this.roster.flatMap((p) => (p.ally ? [p, p.ally] : [p]))
+    const actors = this.roster
     const players = actors.map((p) => ({
       ...p,
       cooldowns: p.cooldowns.slice(),
@@ -528,14 +491,6 @@ export class Battle {
     if (q.fallen || q.hp <= 0) return r
     const distance = (f: Player) => Math.hypot(x - f.x, (z - f.z) * 2.5) + (Math.abs(z - f.z) > 34 ? 85 : 0)
     return distance(r) < distance(q) ? r : q
-  }
-  // Recompute before commands and after movement / KOs. No lingering silence
-  // when stepping out of the circle, and allied Claudes never lock teammates.
-  private refreshFields() {
-    const roster = this.roster
-    for (const p of roster)
-      p.banned =
-        p.hp > 0 && roster.some((o) => o.hp > 0 && !o.fallen && o.ally && inBanField(o.ally, p, roster))
   }
   private fx(p: Player, kind: string, x: number, y: number, life: number, extra: Partial<Effect> = {}) {
     const e: Effect = { owner: p.index, mate: p.mate, kind, x, y, z: p.z, dir: p.dir, age: 0, life, ...extra }
@@ -640,7 +595,6 @@ export class Battle {
         this.state = 'fight'
         this.age = 0
         this.castAssist(this.caster)
-        this.refreshFields()
       }
       return
     }
@@ -653,7 +607,6 @@ export class Battle {
     this.tick++
     this.age++
     this.clock++
-    this.refreshFields()
     if (this.mates) {
       this.roster.forEach((p, i) => {
         if (!p.fallen && p.pilot === undefined)
@@ -699,7 +652,6 @@ export class Battle {
           b.z = clamp(b.z - dir * 2, -88, 88)
         }
       }
-    for (const p of active) if (p.ally) this.drivePartner(p, p.ally)
     const due = this.deferred.filter((job) => job.frame <= this.clock)
     this.deferred = this.deferred.filter((job) => job.frame > this.clock)
     for (const job of due) job.run()
@@ -719,10 +671,14 @@ export class Battle {
       )
     for (const p of order) if (p.move && p.hp > 0) this.execute(p, normals)
     for (const [p, a, q] of normals) this.land(p, a, q)
-    for (const p of active) if (p.ally) this.partnerHit(p, p.ally)
-    this.refreshFields()
     this.effects = this.effects.filter((e) => e.age < e.life)
     for (const p of this.living) {
+      // A second player's cut-in can stop a step before effects advance.
+      // Keep the cast window and buffs in sync with the actual spell frames.
+      if (p.assist) p.assist--
+      if (p.haste) p.haste--
+      if (p.reflect) p.reflect--
+      if (p.follow && --p.follow === 0) p.intercept = false
       if (p.meal && --p.meal === 0) {
         p.hp = Math.min(p.hp + Math.round(p.data.hp * 0.2), p.data.hp)
         this.add(p, 40)
@@ -753,7 +709,6 @@ export class Battle {
               ['hit', 'heavy', 'blast', 'dust', 'label'].includes(e.kind),
           )
           p.stopAttack()
-          p.ally = undefined
           this.fx(p, 'blast', p.x, p.y - 90, 26)
           this.label(p, p.data.short + ' 退场')
           if (p.pilot !== undefined && survivor.hp > 0 && survivor.pilot === undefined) {
@@ -812,7 +767,7 @@ export class Battle {
     // A single sustained skill loses control but can still hit its original area.
     const breakCombo = manual || repeat || p.pressureMoves > 1
     if (automatic) {
-      p.slow = 0
+      p.slow = p.silence = 0
       // Unlike the short escape invulnerability, this stays on when the
       // player attacks. advance() consumes the first tick immediately.
       p.controlGuard = Math.max(p.controlGuard, immunityDuration + 1)
@@ -853,7 +808,6 @@ export class Battle {
     for (const key of [
       'flash',
       'attackRest',
-      'ward',
       'fracture',
       'slow',
       'jam',
@@ -865,11 +819,7 @@ export class Battle {
       'root',
       'silence',
       'mark',
-      'haste',
       'pro',
-      'follow',
-      'reflect',
-      'assist',
       'recovery',
       'mistake',
       'cast',
@@ -889,7 +839,6 @@ export class Battle {
       if (p[key] > 0) p[key]--
     }
     if (p.comboClock > 0 && --p.comboClock === 0) p.combo = 0
-    if (!p.follow) p.intercept = false
     if (p.drain > 0 && --p.drain % 60 === 0) {
       const victim = (p.drainTarget && this.mates ? this.mates : this.players)[1 - p.index]
       if (victim.hp <= 0 || victim.fallen) p.drain = 0
@@ -986,13 +935,6 @@ export class Battle {
         this.fx(p, 'dust', p.x, GROUND, 16)
         break
       }
-      if (p.banned && (isSpecial(k) || k === 'summon')) {
-        if (!p.mistake) {
-          this.label(p, '封号中 · 离开橙圈')
-          p.mistake = 32
-        }
-        continue
-      }
       const special = isSpecial(k) ? p.data.specials[slot[k]] : undefined
       if (isSpecial(k) && p.cooldowns[slot[k]] > 0) {
         if (p.cooldowns[slot[k]] <= 9) {
@@ -1002,13 +944,6 @@ export class Battle {
         if (!p.mistake) {
           this.label(p, '冷却 ' + (p.cooldowns[slot[k]] / 60).toFixed(1) + 's')
           p.mistake = 24
-        }
-        continue
-      }
-      if (k === 'summon' && p.ally && (p.ally.hp > 0 || p.ally.pose === 'ko')) {
-        if (!p.mistake) {
-          this.label(p, '队友在场')
-          p.mistake = 32
         }
         continue
       }
@@ -1022,7 +957,7 @@ export class Battle {
       }
       if (cost && (p.silence || p.meter < cost || (k === 'summon' && p.assist > 0))) {
         if (!p.mistake) {
-          this.label(p, p.silence ? '沉默中' : p.assist && k === 'summon' ? '助战中' : '需要 ' + cost + '%')
+          this.label(p, p.silence ? '沉默中' : p.assist && k === 'summon' ? '召唤技生效中' : '需要 ' + cost + '%')
           p.mistake = 45
         }
         continue
@@ -1044,6 +979,8 @@ export class Battle {
       p.attackRest = 0
       p.dashRequest = 0
       p.frame = 0
+      p.hits = p.contacts = 0
+      p.sequence++
       if (k === 'summon') {
         this.summoner = p.index + (p.mate ? 2 : 0)
         this.state = 'cutin'
@@ -1064,8 +1001,6 @@ export class Battle {
         p.lastDirectional = p.directional.name
         p.specialTimer = 46
       }
-      p.hits = p.contacts = 0
-      p.sequence++
       if (special && isSpecial(k)) {
         p.lastSpecial = slot[k]
         if (this.mode !== 'training' || (p.index === 1 && this.dummy === 2))
@@ -1251,8 +1186,8 @@ export class Battle {
     if (q.meal) {
       q.meal = q.assist = q.cast = 0
       q.inv = 20
-      const helper = this.effects.find((e) => e.owner === q.index && e.mate === q.mate && e.kind === 'assist')
-      if (helper) helper.life = 0
+      const meal = this.effects.find((e) => e.owner === q.index && e.mate === q.mate && e.kind === 'assist')
+      if (meal) meal.life = 0
       this.label(q, '进食中断')
       const { x, z } = p
       const retaliate = () => {
@@ -1317,12 +1252,6 @@ export class Battle {
       this.sound('break')
       this.label(q, '破防！')
     }
-    if (q.ward && !a.bypass && a.damage > 0) {
-      q.ward = 0
-      a = { ...a, damage: a.damage * 0.5 }
-      this.fx(q, 'perfect', impactX, impactY, 18)
-      this.label(q, '法典减伤')
-    }
     const heavy = a.heavy || a.damage >= 75
     const defense = a.basic ? (1 + p.data.power / 100) * (1 - q.data.defense / 100) : 1
     const base = Math.max(1, Math.round(a.damage * defense * (q.mark ? 1.25 : 1) * (q.fracture ? 1.12 : 1)))
@@ -1379,7 +1308,7 @@ export class Battle {
       this.label(q, '霸体')
       return true
     }
-    const source = p.sequence * 4 + (p.mate ? 1 : 0) + (a.partner ? 2 : 0)
+    const source = p.sequence * 2 + (p.mate ? 1 : 0)
     if (q.lastSource !== source) q.pressureMoves++
     q.lastSource = source
     q.consecutiveJabs = a.basic && p.move === 'lp' ? q.consecutiveJabs + 1 : 0
@@ -1481,17 +1410,6 @@ export class Battle {
       if (f.x < -135 || f.x > 1415 || f.y < -140 || f.y > GROUND + 80) {
         f.life = 0
         return
-      }
-      if (!target.busy && !target.reflect && !target.intercept && !target.mesh) {
-        for (const foe of this.mates ? this.living : [target]) {
-          const buddy = foe.ally
-          if (foe.index === owner.index || !buddy || buddy.hp <= 0 || buddy.partnerAge < 35 || buddy.inv)
-            continue
-          if (Math.abs(buddy.z - f.z) > 34 || !this.overlaps(buddy, f.x, f.y, w, h)) continue
-          this.hurtPartner(owner, buddy, a.damage, a.level)
-          f.life = 0
-          return
-        }
       }
       if (target.mesh) {
         const wall = this.effects.find(
@@ -1769,24 +1687,7 @@ export class Battle {
     // performs a new collision check against the opponent's current position.
     if (p.recordsAttacks && (!skill ? t === 0 : skill.spacing && t % skill.spacing === 0))
       p.recorded.push({ attack: a, hitbox: m.hitbox, depth: p.directional?.depth })
-    let caught = false
-    for (const foe of this.mates ? this.living : [q]) {
-      if (foe.index === p.index) continue
-      const buddy = foe.ally
-      if (
-        !buddy ||
-        buddy.hp <= 0 ||
-        buddy.inv ||
-        !this.melee(p, p.x, p.y, p.dir, m.hitbox, p.z, buddy, p.directional?.depth ?? 34)
-      )
-        continue
-      this.hurtPartner(p, buddy, a.damage, a.level)
-      caught = true
-    }
-    if (!touching) {
-      if (caught) p.contacts++
-      return
-    }
+    if (!touching) return
     p.contacts++
     if (basic) normals.push([p, a, touching])
     else this.land(p, a, touching)
@@ -1802,106 +1703,6 @@ export class Battle {
     }
   }
 
-  private drivePartner(owner: Player, a: Player) {
-    if (a.hp <= 0) {
-      if (++a.frame >= 28) {
-        owner.ally = undefined
-        owner.assist = 0
-        this.effects = this.effects.filter(
-          (e) => e.owner !== owner.index || e.mate !== owner.mate || e.kind !== 'assist',
-        )
-      }
-      return
-    }
-    if (a.inv) a.inv--
-    if (a.flash) a.flash--
-    a.x = clamp(a.x + a.vx)
-    a.vx *= 0.74
-    if (a.stun || a.guardstun) {
-      a.frame++
-      if (a.stun) a.stun--
-      if (a.guardstun) a.guardstun--
-      return
-    }
-    partnerStep(a, owner, this.opponent(a), this.tick, {
-      teammate: this.mates && (owner.mate ? this.players : this.mates)[owner.index],
-      label: (target, text) => this.label(target, text),
-      fx: (kind, x, y, life, extra) => this.fx(owner, kind, x, y, life, extra),
-      hit: (target, attack) => this.strike(owner, attack, target),
-      sound: this.sound,
-      add: (target, n) => this.add(target, n),
-    })
-  }
-  private partnerHit(owner: Player, a: Player) {
-    const m = a.attack
-    if (
-      !m ||
-      a.contacts ||
-      a.hp <= 0 ||
-      owner.hp <= 0 ||
-      a.moveAge < m.startup ||
-      a.moveAge >= m.startup + m.active
-    )
-      return
-    const q = this.opponent(a)
-    const targets = [q, q.ally].filter(
-      (t): t is Player =>
-        !!t &&
-        t.hp > 0 &&
-        !t.inv &&
-        !t.protection &&
-        (t.model || (!t.throwAge && t.pressureHits < 2)) &&
-        this.melee(a, a.x, a.y, a.dir, m.hitbox, a.z, t, 34),
-    )
-    targets.sort((b, c) => Math.abs(b.x - a.x) - Math.abs(c.x - a.x))
-    const t = targets[0]
-    if (!t) return
-    const heavy = a.move === 'hp' || a.move === 'hk'
-    const level = a.move === 'lk' ? 'low' : a.move === 'hk' ? 'high' : 'mid'
-    const damage = a.boosted ? 82 : heavy ? 72 : 48
-    a.contacts++
-    if (t.model) this.hurtPartner(a, t, damage, level)
-    else
-      this.strike(
-        owner,
-        {
-          damage,
-          level,
-          stun: heavy ? 12 : 8,
-          push: a.boosted ? 3 : 6,
-          launch: a.boosted ? 11 : 0,
-          partner: true,
-          dir: a.dir,
-        },
-        t,
-      )
-  }
-  private hurtPartner(p: Player, a: Player, damage: number, level?: Level) {
-    if (a.hp <= 0 || a.inv) return
-    const guard = a.guard && (level === 'low' ? a.crouch : level === 'high' ? !a.crouch : true)
-    const loss = Math.max(1, Math.round(damage * (1 - a.data.defense / 100) * (guard ? 0.2 : 1)))
-    a.hp = Math.max(0, a.hp - loss)
-    a.stopAttack()
-    if (a.cast) a.partnerRetry = true
-    a.cast = 0
-    a.inv = guard ? 5 : 8
-    a.flash = guard ? 0 : 4
-    a.vx = (p.x < a.x ? 1 : -1) * (guard ? 3 : 9)
-    a.stun = guard ? 0 : 10
-    a.guardstun = guard ? 6 : 0
-    a.anim(!a.hp ? 'ko' : guard ? 'guard' : 'hit')
-    a.frame = 0
-    const kind = guard ? 'block' : damage >= 75 ? 'heavy' : 'hit'
-    this.fx(a, kind, a.x, a.y - 92, 11)
-    this.sound(kind)
-    if (!p.model) this.add(p, guard ? 2 : 6)
-    if (!a.hp) {
-      this.fx(a, 'blast', a.x, a.y - 75, 21)
-    }
-  }
-
-  // Assisted attacks are scheduled in simulation time. No JS timers survive
-  // a round reset, and hitstop freezes the support actor and its targets alike.
   private castAssist(p: Player) {
     const q = this.opponent(p)
     const aimX = q.x,
@@ -1920,28 +1721,18 @@ export class Battle {
       }
     }
     const summon = summons[p.id]
-    const buddy = (p.ally = new Player(p.id, p.index))
-    buddy.mate = p.mate
-    buddy.model = true
-    buddy.hp = buddy.maxHp
-    buddy.inv = 24
-    buddy.dir = p.dir
-    buddy.x = clamp(p.x - p.dir * 106)
-    buddy.z = clamp(p.z + (p.z > 0 ? -40 : 40), -88, 88)
     p.assist = summon.duration
     p.inv = 12
-    const floating = () => clamp(p.x - p.dir * 106, 100, 1180)
-    const helper = this.fx(p, 'assist', floating(), GROUND - 30, p.assist)
+    // Scripted shots use the cast position and facing. Buffs such as GLM
+    // use the moving fighter’s position on each pulse.
+    const origin = p.x
+    const clock = this.fx(p, 'assist', origin, p.y, p.assist)
     const scripted = (run: (age: number) => void) => {
-      helper.update = (f) => {
-        if (buddy.hp <= 0 || p.fallen) {
+      clock.update = (f) => {
+        if (p.fallen || p.hp <= 0) {
           f.life = 0
           return
         }
-        f.x = buddy.x
-        f.y = buddy.y - 30
-        f.z = buddy.z
-        f.dir = buddy.dir
         run(f.age)
       }
     }
@@ -1961,15 +1752,15 @@ export class Battle {
       ...opts,
     })
     const cast = (kind: string, speed: number, w: number, h: number, a: Strike, y = GROUND - 100) => {
-      const missile = this.missile(p, kind, helper.x, y, speed * facing, Math.ceil(1360 / speed), w, h, a)
-      missile.z = kind === 'matrix' ? helper.z : lane
+      const missile = this.missile(p, kind, origin, y, speed * facing, Math.ceil(1360 / speed), w, h, a)
+      missile.z = lane
     }
     summon.onCast({
       sora: () => {
         const occupant = area(136, 48, 18)
         const rain = this.fx(p, 'rain', aimX, 230, 78, { z: aimZ })
         rain.update = (f) => {
-          if (!buddy.hp || p.fallen) {
+          if (!p.hp || p.fallen) {
             f.life = 0
             return
           }
@@ -1983,9 +1774,6 @@ export class Battle {
             p.drain = 240
           }
         }
-        scripted(() => {
-          helper.y = GROUND - 105
-        })
       },
       judge: () => {
         const occupant = area(114, 40, 20)
@@ -1994,8 +1782,10 @@ export class Battle {
           const foe = occupant()
           if (!foe || foe.inv || foe.protection || foe.throwAge || !foe.grounded) return
           this.fx(p, 'bars', aimX, GROUND - 115, 34, { z: aimZ })
-          if (this.strike(p, quick(25, { push: 0, stun: 18, dir: facing }), foe) && !foe.controlGuard)
-            this.label(foe, '宪法圣裁 · 打断')
+          if (this.strike(p, quick(25, { push: 0, stun: 18, dir: facing }), foe) && !foe.controlGuard) {
+            foe.silence = 180
+            this.label(foe, '沉默 3s')
+          }
           // The low follow-up can break a guard, but only travels across
           // the original lane and never turns around to chase a sidestep.
           const crab = this.missile(
@@ -2041,13 +1831,6 @@ export class Battle {
       rice: () => {
         p.meal = 90
         p.inv = 0
-        helper.y = GROUND
-        helper.x = clamp(p.x + p.dir * 75)
-        scripted(() => {
-          helper.y = GROUND
-          helper.x = clamp(p.x + p.dir * 75)
-          if (!p.meal) helper.life = 0
-        })
       },
       replay: () => {
         const samples = p.trace.slice()
@@ -2085,21 +1868,10 @@ export class Battle {
         p.follow = 300
         p.intercept = true
         scripted((t) => {
-          helper.y = GROUND - 66
           if (t === 8) cast('matrix', 23, 56, 81, quick(72, { mark: true }))
           if (t % 48 === 0) {
-            const cube = this.missile(
-              p,
-              'cube',
-              helper.x,
-              helper.y - 105,
-              12 * helper.dir,
-              105,
-              23,
-              23,
-              quick(21, { mark: true, stun: 11 }),
-            )
-            cube.z = helper.z
+            const hit = quick(21, { mark: true, stun: 11 })
+            this.missile(p, 'cube', p.x, p.y - 110, 12 * p.dir, 105, 23, 23, hit)
           }
         })
       },
@@ -2132,20 +1904,14 @@ export class Battle {
         })
       },
       flash: () => {
-        const start = p.x
-        const end = clamp(aimX - facing * 188)
         scripted((t) => {
-          helper.x = start + (end - start) * clamp(t / 13, 0, 1) * (1 - clamp((t - 55) / 15, 0, 1))
-          helper.y = GROUND - 21
-          helper.z = lane
-          helper.dir = facing
           if (t === 14 || t === 27 || t === 40) {
             const bomb = this.missile(
               p,
               'bomb',
-              helper.x,
+              origin,
               GROUND - 105,
-              facing * clamp(Math.abs(aimX - helper.x) / 24, 6, 30),
+              facing * clamp(Math.abs(aimX - origin) / 24, 6, 30),
               40,
               26,
               26,
@@ -2155,13 +1921,13 @@ export class Battle {
             bomb.z = lane
           }
           if (t === 72) {
-            this.fx(p, 'laser', helper.x, GROUND - 116, 30, { dir: facing, z: lane })
+            this.fx(p, 'laser', origin, GROUND - 116, 30, { dir: facing, z: lane })
             const foe = this.roster.find(
               (f) =>
                 f.index !== p.index &&
                 !f.fallen &&
                 f.hp > 0 &&
-                (f.x - helper.x) * facing >= 0 &&
+                (f.x - origin) * facing >= 0 &&
                 Math.abs(f.z - lane) < 54 &&
                 f.y > GROUND - 224,
             )

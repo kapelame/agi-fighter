@@ -21,8 +21,9 @@ const MELEE = 32
 const SHOT = 34
 const LANE_EDGE = 88
 const depthSpeed = (p: Player) => p.speed * 0.62
-const supported = (p: Player) => p.assist > 0 || (p.ally?.hp ?? 0) > 0 || p.ally?.pose === 'ko'
-const canSummon = (p: Player) => p.meter >= 100 && !p.banned && !p.silence && !supported(p)
+// Seconds before each CPU starts saving for the next ultimate. Sam can
+// refill quickly. Tang and Yao should spend meter on empowered follow-ups.
+const savingDelay = [9, 13, 15, 15, 15, 20, 13, 25, 15]
 
 export class CPU {
   private level: (typeof LEVELS)[number]
@@ -36,6 +37,7 @@ export class CPU {
   private previousAge = -1
   private lastAttack: Button | null = null
   private spendDelay = 0
+  private summonDelay = 0
   private rushDelay = 0
   private dodging?: Effect
   private airborneAttack = false
@@ -79,10 +81,6 @@ export class CPU {
 
   private press(key: Button, direction?: string) {
     this.lastAttack = key
-    if (key === 'summon') {
-      this.saving = false
-      this.casts = 0
-    }
     // Separate attack edges even if the previous command didn't connect.
     this.hold('attack', this.level.think)
     return new Set<string>(direction ? [direction, key] : [key])
@@ -95,24 +93,27 @@ export class CPU {
     return new Set<string>()
   }
 
+  private canSummon(p: Player) {
+    return !this.summonDelay && p.meter >= 100 && !p.silence && !p.assist
+  }
+
   private canSpend(p: Player, key: Technique) {
     const slot = SLOT[key]
     if (
-      p.banned ||
       p.silence ||
       p.cooldowns[slot] > 0 ||
       p.meter < p.data.specials[slot].cost ||
-      canSummon(p)
+      this.canSummon(p)
     )
       return false
     if (p.nextBoost) return key !== 'c' // keep the damage bonus for an attack, not a wall
-    return (!this.saving || supported(p)) && this.spendDelay <= 0
+    return (!this.saving || p.assist > 0) && this.spendDelay <= 0
   }
 
   // Weights describe the current opening, not a pre-recorded string. Defensive
   // specials are triggered in danger() so the CPU doesn't shield empty space.
   private special(p: Player, e: Player, d: number): Technique | null {
-    if (p.banned || p.silence || (!p.nextBoost && (this.spendDelay > 0 || (this.saving && !supported(p)))))
+    if (p.silence || (!p.nextBoost && (this.spendDelay > 0 || (this.saving && !p.assist))))
       return null
     const high = e.y < GROUND - 45
     const blocking = e.guard || this.guardHabit > 0.32
@@ -126,9 +127,10 @@ export class CPU {
         weights.d = high || d > 300 ? 14 : 7
         break
       case 1:
-        weights.b = d < 600 ? 5 : 0
-        weights.c = !p.rewind && !e.stun && d < 500 ? 3 : 0
-        weights.d = d < 550 ? (e.meter > 65 ? 26 : 10) : 0
+        // Use the beam at close range. Compression needs room to charge.
+        weights.b = d < 625 ? 12 : 0
+        weights.c = !p.rewind && !e.stun && d < 300 ? 1 : 0
+        weights.d = d > 335 && d < 550 && e.meter > 60 ? 14 : 0
         break
       case 2:
         weights.a = d > 205 || e.stun ? 4 : 0
@@ -179,7 +181,7 @@ export class CPU {
 
   private confirm(p: Player, e: Player, distance: number) {
     if (Math.abs(p.z - e.z) > MELEE) return null
-    if (canSummon(p) && !e.meal && !e.locked && !e.protection) return this.press('summon')
+    if (this.canSummon(p) && !e.meal && !e.locked && !e.protection) return this.press('summon')
     if (!this.roll(this.level.combo)) return null
     const inRange = (key: Normal) => {
       const attack = p.data.basics[key]
@@ -198,7 +200,7 @@ export class CPU {
     // A bot can react only after the floor marker is visible. Move toward
     // open ground, then stay clear until the indicated strike has landed.
     const hazard = effects.find((f) =>
-      (f.kind === 'warning' || f.kind === 'partnerCast') &&
+      f.kind === 'warning' &&
       f.owner !== p.index && f.rx && f.rz && f.age >= level.think / 2 &&
       inZone(p, f.x, f.z, f.rx, f.rz),
     )
@@ -290,17 +292,7 @@ export class CPU {
     return this.hold('guard', level.think + 4, stance ? 'down' : 'guard')
   }
 
-  act(p: Player, rival: Player, effects: Effect[]): Set<string> {
-    // The fighter faces the opposing captain. Hit an exposed companion
-    // blocking that path, but never turn away to chase it or ignore a duel.
-    const ally = rival.ally
-    const screen =
-      ally &&
-      ally.hp > 0 &&
-      (ally.x - p.x) * (rival.x - p.x) > 0 &&
-      Math.abs(ally.z - p.z) <= AIM &&
-      Math.abs(ally.x - p.x) < Math.min(200, Math.abs(rival.x - p.x) - 36)
-    const e = screen ? ally : rival
+  act(p: Player, e: Player, effects: Effect[]): Set<string> {
     const d = Math.abs(p.x - e.x)
     const forward = p.x < e.x ? 'right' : 'left'
     const back = forward === 'right' ? 'left' : 'right'
@@ -310,6 +302,12 @@ export class CPU {
     if (grounded) this.airborneAttack = false
     this.spendDelay--
     this.rushDelay--
+    // Wait for a confirmed cast. A simultaneous cut-in can drop a queued O.
+    if (p.cast && p.assist && !this.summonDelay) {
+      this.summonDelay = savingDelay[p.id] * 60
+      this.casts = 0
+    }
+    if (this.summonDelay) this.summonDelay--
     // One big technique, or two smaller techniques, then bank the next full
     // gauge. Count only casts that the input buffer actually accepted.
     if (p.skill && p.move !== this.previousMove) {
@@ -317,7 +315,8 @@ export class CPU {
       this.spendDelay = 95 + Math.floor(this.random() * 80)
       if (p.move === 'd' || this.casts >= 2) this.saving = true
     }
-    if (p.meter >= 70 && !supported(p)) this.saving = true
+    if (this.summonDelay) this.saving = false
+    else if (p.meter >= 70 && !p.assist) this.saving = true
     this.guardHabit = this.guardHabit * 0.986 + (/guard/.test(e.pose) ? 0.014 : 0)
 
     // Novices leave a punish window at the end of a string. The CPU is
@@ -394,7 +393,7 @@ export class CPU {
       const frames = Math.min(interval, Math.ceil((gap - 6) / speed))
       return this.hold('approach', frames, p.z < e.z ? 'south' : 'north', ...(diagonal ? [forward] : []))
     }
-    if (canSummon(p) && !p.dash && !e.locked) {
+    if (this.canSummon(p) && !p.dash && !e.locked) {
       if (p.id !== 6 || d < 730) return this.press('summon')
     }
     // Stay near the drop point, or wait out a reasoning beam instead of
@@ -404,7 +403,7 @@ export class CPU {
     if (!e.stun && this.roll(level.hesitate))
       return this.hold('feint', interval, ...(this.roll(0.55) ? [back] : []))
 
-    const skill = !screen && this.special(p, e, d)
+    const skill = this.special(p, e, d)
     if (skill && (p.nextBoost || this.roll(level.tech + (p.id === 2 && this.guardHabit > 0.28 ? 0.3 : 0))))
       return this.press(skill)
     const normals = p.data.basics
@@ -420,13 +419,13 @@ export class CPU {
       return this.press('hp')
     // Choose a direction and a normal through the same input path as the
     // player. Avoid converting an existing dash into a different attack.
-    if (!p.dash && !screen && e.y >= GROUND - 142 && d <= 313) {
+    if (!p.dash && e.y >= GROUND - 142 && d <= 313) {
       if (d < 160 && (e.dash || !e.grounded) && this.roll(level.counter))
         return this.press(e.grounded ? 'hp' : 'hk', back)
       if (d < 212 && e.guard && this.roll(level.chase)) return this.press(e.crouch ? 'hp' : 'hk', 'south')
       if (d > reach('hk') && this.roll(level.chase * 0.65))
         return this.press(e.crouch || !e.grounded ? 'hk' : this.roll(0.5) ? 'lk' : 'hp', forward)
-      if (p.banned && d <= 185 && this.roll(level.tech))
+      if (p.silence && d <= 185 && this.roll(level.tech))
         return this.press(p.z > 0 ? 'hp' : 'hk', p.z > 0 ? 'north' : 'south')
     }
     if (d <= reach('hk') && e.y >= GROUND - 142) {

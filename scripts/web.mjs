@@ -12,7 +12,7 @@ mkdirSync(dir + '/media', { recursive: true })
 let html = '', cursor = 0, count = 0, total = 0
 for (const match of page.matchAll(image)) {
   const id = match[1]
-  const width = id === 'keyart' ? 1600 : ({ m: 1160, r: 900, s: 946 })[id[0]] ?? 1280
+  const width = id === 'keyart' ? 1600 : ({ m: 1160, s: 946 })[id[0]] ?? 1280
   const data = await sharp(Buffer.from(match[2], 'base64'))
     .resize({ width, withoutEnlargement: true })
     .webp({ quality: id === 'keyart' ? 88 : 80, alphaQuality: 92 }).toBuffer()
@@ -24,6 +24,7 @@ for (const match of page.matchAll(image)) {
   count++
 }
 html += page.slice(cursor)
-if (count < 35 || /data:image\/(webp|png);base64,/.test(html)) throw Error('Incomplete sprite extraction')
+// Cover, nine fighter and nine motion atlases, three portraits, three effects and cut-ins.
+if (count !== 26 || /data:image\/(webp|png);base64,/.test(html)) throw Error('Incomplete sprite extraction')
 writeFileSync(dir + '/index.html', html)
 console.log('Prepared', count, 'images,', (total / 1048576).toFixed(2), 'MiB for web')

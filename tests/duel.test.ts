@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Controls } from '../src/engine/control.ts'
 import { Duel } from '../src/net/duel.ts'
-import { Player } from '../src/engine/battle.ts'
+import type { Player } from '../src/engine/battle.ts'
+import { rulesVersion } from '../src/net/rules.ts'
 import { directionMoves } from '../src/engine/directions.ts'
 import type { Link } from '../src/net/link.ts'
 
@@ -192,7 +193,7 @@ test('Malformed peer data and inconsistent results stop the game cleanly', () =>
 })
 
 test('Rooms with older attack timing or network rules cannot start a mixed-version match', () => {
-  for (const v of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]) {
+  for (let v = 1; v < rulesVersion; v++) {
     const { players, errors } = pair()
     players[0].pick(0, 0, true)
     players[0].receive(JSON.stringify({ ...players[1].me, ready: true, v }))
@@ -534,12 +535,15 @@ test('Confirmed checks detect divergence in depth, cooldowns, status effects, pi
     (p: Player) => (p.fracture = 7),
     (p: Player) => (p.jam = 7),
     (p: Player) => (p.pilot = 1),
-    (p: Player) => p.ally!.hp--,
-    (p: Player) => p.ally!.z++,
-    (p: Player) => p.ally!.cast++,
-    (p: Player) => p.ally!.cooldowns[0]++,
-    (p: Player) => (p.banned = true),
-    (p: Player) => (p.ward = 90),
+    (p: Player) => (p.assist = 90),
+    (p: Player) => (p.silence = 90),
+    (p: Player) => (p.haste = 90),
+    (p: Player) => (p.meal = 90),
+    (p: Player) => (p.drain = 90),
+    (p: Player) => (p.follow = 90),
+    (p: Player) => (p.intercept = true),
+    (p: Player) => (p.nextBoost = true),
+    (p: Player) => (p.pro = 90),
     (p: Player) => (p.reflect = 90),
     (p: Player) => (p.mark = 90),
     (p: Player) => (p.directional = directionMoves.north.hp),
@@ -551,7 +555,6 @@ test('Confirmed checks detect divergence in depth, cooldowns, status effects, pi
     for (const d of players) {
       const b = d.battle!
       b.step = () => {}
-      b.players[0].ally = new Player(1, 0)
     }
     change(players[0].battle!.players[0])
     for (let t = 0; t < 91; t++) {
@@ -562,7 +565,7 @@ test('Confirmed checks detect divergence in depth, cooldowns, status effects, pi
   }
 })
 
-test('Full teams with four summons fit the mailbox and detect a changed AI teammate', () => {
+test('Full teams with four active buffs fit the mailbox and detect a changed AI teammate', () => {
   const { players, sync, errors } = pair()
   players[0].team(true, 2)
   players.forEach((d, i) => d.pick(i, 0, true))
@@ -570,7 +573,7 @@ test('Full teams with four summons fit the mailbox and detect a changed AI teamm
   for (const d of players) {
     const b = d.battle!
     b.step = () => {}
-    for (const p of [...b.players, ...b.mates!]) p.ally = new Player(1, p.index)
+    for (const p of b.roster) p.assist = p.haste = 70
   }
   for (let t = 0; t < 181; t++) {
     if (t === 91) {
@@ -584,35 +587,34 @@ test('Full teams with four summons fit the mailbox and detect a changed AI teamm
   assert.match(errors[0], /战况不一致/)
 })
 
-test('Delayed inputs replay a summon and its automatic ward with one summon sound and no dialogue', () => {
+test('Delayed inputs replay Gemini’s haste with one summon sound and no dialogue', () => {
   const { players, sync, sounds, errors } = pair()
-  players[0].pick(1, 0, true)
+  players[0].pick(2, 0, true)
   players[1].pick(0, 0, true)
   sync()
   for (const d of players) {
     const b = d.battle!
     b.state = 'fight'
-    b.players[0].meter = 100
+    b.players[0].meter = b.players[1].meter = 100
   }
   for (let t = 0; t < 280; t++) {
     players[0].step(() => [new Set(t === 0 ? ['summon'] : []), new Set()])
     // The second player initially predicts a sidestep, then receives
-    // the cut-in. Keep correcting the target while Claude charges.
-    players[1].step(() => [new Set(t % 46 < 23 ? ['south'] : ['north']), new Set()])
+    // the cut-in. Keep correcting movement throughout the haste buff.
+    players[1].step(() => [new Set(t % 46 < 23 ? ['south'] : ['north']), new Set(t === 191 ? ['a'] : [])])
     if (t % 13 === 12 || t >= 265) sync()
   }
   assert.deepEqual(errors, [])
   for (const [side, duel] of players.entries()) {
     const owner = duel.battle!.players[0]
-    assert.equal(owner.ally?.id, 1)
-    assert.ok(owner.ward > 0)
+    assert.equal(owner.assist, 0)
+    assert.ok(owner.haste > 0 && owner.haste < 300)
     assert.equal(sounds[side].filter((s) => s === 'summon').length, 1)
-    assert.ok(sounds[side].includes('special'))
-    assert.ok(sounds[side].includes('perfect'))
+    assert.equal(sounds[side].filter((s) => s === 'special').length, 1)
     assert.ok(!sounds[side].some((s) => /^(voice|caption):/.test(s)))
   }
   assert.deepEqual(players[0].me.checks, players[1].me.checks)
-  assert.equal(players[0].battle!.players[0].ward, players[1].battle!.players[0].ward)
+  assert.equal(players[0].battle!.players[0].haste, players[1].battle!.players[0].haste)
 })
 
 test('Duel predicts each eight-way sprint and restores the exact guard press after dropped snapshots', () => {

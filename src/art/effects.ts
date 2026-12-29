@@ -6,8 +6,7 @@ import type { Battle, Effect, Player } from '../engine/battle.ts'
 import { citations, inZone } from '../engine/zones'
 import { samplePose, strikeWeight } from './choreography.ts'
 import { drawFighter } from './fighters.ts'
-import { actorHeight as height, companionH, gaugeGap, gaugeHalf, pilotOffset } from './battle-layout.ts'
-import { drawSummon } from './summons.ts'
+import { actorHeight as height, pilotOffset } from './battle-layout.ts'
 
 type Ctx = CanvasRenderingContext2D
 const pilotTags = (b: Battle) => !!b.mates || b.players[0].id === b.players[1].id || b.tick < 160
@@ -61,7 +60,7 @@ function clearTop(b: Battle, x: number, halfWidth: number) {
     const mate = b.mates?.[p.index]
     const banner = b.state === 'fight' && !!(p.specialTimer || mate?.specialTimer)
     const combo = max(p.combo, mate?.combo ?? 0) > 1
-    const top = mate ? 141 : p.ally && hasStatus(p) ? 158 : 132
+    const top = mate ? 141 : 132
     if (banner) bottom = max(bottom, top + 39)
     if (combo) bottom = max(bottom, mate ? (banner ? 246 : 211) : top + (banner ? 110 : 98))
   }
@@ -302,11 +301,13 @@ function bodyMotion(c: Ctx, p: Player, scale: number) {
     }
     c.restore()
   }
-  if (pose === 'dash') {
+  if (p.meal) {
+    drawProp(c, 'rice', 84, -146, 1, t)
+  } else if (pose === 'dash') {
     c.translate(-28, -76)
     streaks(c, t, color, 150, 130, 17)
   } else if (
-    (pose === 'cast' && !p.meal && !p.shield && ![26, 27, 11, 14, 25].includes(cel)) ||
+    (pose === 'cast' && !p.shield && ![26, 27, 11, 14, 25].includes(cel)) ||
     pose === 'upper'
   ) {
     const rise = pose === 'upper'
@@ -534,7 +535,7 @@ function special(c: Ctx, e: Effect, b: Battle) {
       break
     }
     case 'candles': {
-      const fighterH = height(b, p)
+      const fighterH = height(b)
       const width = abs(e.vx ?? 290)
       const count = max(4, min(30, round(width / 17)))
       for (let i = 0; i < count; i++) {
@@ -550,8 +551,7 @@ function special(c: Ctx, e: Effect, b: Battle) {
       for (let i = 0; i < 3; i++) {
         const x = (i * width) / 3
         const y = 75 + ((p.z - e.z) * i) / 3
-        if (p.model) drawSummon(c, p.id, x, y, fighterH, 1, 'cast', t)
-        else drawFighter(c, p.id, x, y, fighterH, 1, 'dash', t)
+        drawFighter(c, p.id, x, y, fighterH, 1, 'dash', t)
       }
       break
     }
@@ -559,7 +559,7 @@ function special(c: Ctx, e: Effect, b: Battle) {
       scroll(c, t)
       break
     case 'chain': {
-      const scale = height(b, p) / 248
+      const scale = height(b) / 248
       const dx = (p.x - e.x) * e.dir + 38 * scale,
         dy = screenY(p) - 99 * scale - screenY(e)
       const count = max(3, round(Math.hypot(dx, dy) / 34))
@@ -626,13 +626,12 @@ function rain(c: Ctx, e: Effect, b: Battle) {
   c.translate(0, inset)
   const q = t % 9
   if (t < 18) {
-    const caster = actor(b, e)
-    const source = caster.ally?.hp ? caster.ally : caster
-    const start = (source.x + source.look * height(b, source) * 0.18 - e.x) * e.dir
+    const source = actor(b, e)
+    const start = (source.x + source.look * height(b) * 0.18 - e.x) * e.dir
     const p = t / 18
     const x = start * (1 - p),
       y =
-        (1 - p) * (screenY(source) - height(b, source) * (source.model ? 0.67 : 0.84) - screenY(e) - inset) -
+        (1 - p) * (screenY(source) - height(b) * 0.84 - screenY(e) - inset) -
         min(100, ground * 0.23) * sin(p * PI)
     c.translate(x, y)
     c.scale(0.35 + 0.65 * p, 0.35 + 0.65 * p)
@@ -814,10 +813,10 @@ function camera(c: Ctx, t: number) {
 }
 
 function project(c: Ctx, e: Effect, b: Battle) {
-  const source = actor(b, e).ally
-  if (!source || source.hp <= 0) return
-  const x = (source.x + 0.31 * companionH * source.dir - e.x) * e.dir
-  const y = screenY(source) - screenY(e) - 0.56 * companionH
+  const source = actor(b, e)
+  if (source.fallen) return
+  const x = (source.x + 0.22 * height(b) * source.look - e.x) * e.dir
+  const y = screenY(source) - screenY(e) - 0.56 * height(b)
   const r = clamp(e.age / 9)
   c.globalAlpha *= 0.7 + 0.15 * sin(e.age * 0.29)
   poly(c, '#fc82c026', x, y, 156, -112 * r, 156, 112 * r)
@@ -877,13 +876,19 @@ function summonMove(c: Ctx, e: Effect, b: Battle) {
       text(c, e.text ?? 'Aa', 0, 0, WHITE, 46, '#9638cb')
       glint(c, 22, -25, 24, GOLD)
       break
-    case 'clone':
-      c.globalAlpha *= 0.58
-      aura(c, 0, -88, 142, '#cb75ff')
-      drawSummon(c, 2, 0, 0, companionH, 1, 'cast', t)
-      c.translate(30, -96)
-      trail(c, t / life, 88, '#fa8fff', true)
+    case 'clone': {
+      // The two star slashes flank the marked lane in sequence.
+      const step = t / life
+      const color = e.dir > 0 ? '#fa8fff' : '#74c8ff'
+      c.translate(32, -94)
+      aura(c, 0, 0, 94, color)
+      trail(c, step, 95, color, e.dir === 1)
+      c.translate(64 * step - 18, sin(PI * step) * e.dir * 36)
+      c.rotate((step - 0.5) * PI * 0.4)
+      glint(c, 0, 0, 58, color)
+      glint(c, 0, 0, 36, WHITE)
       break
+    }
     case 'star':
       gemini(c, t, life)
       break
@@ -927,14 +932,10 @@ function summonMove(c: Ctx, e: Effect, b: Battle) {
       break
     case 'laser': {
       const length = e.dir > 0 ? 1280 - e.x : e.x
-      const companion = actor(b, e).ally
-      const start = min(companion ? 108 : 194, length * 0.67)
-      // Fork the beam above the ears before it converges beyond the face.
-      const mx = companion ? (companion.x - e.x) * e.dir : 125
-      const my = companion ? screenY(companion) - screenY(e) - companionH + 11 : -156
-      lightning(c, mx - 23, my, mx + 53, my - 4, t, '#ff7710', 12)
-      lightning(c, mx + 53, my - 4, start, 0, t + 3, '#ff7710', 12)
-      lightning(c, mx + 31, my + 13, start, 0, t + 1, '#ff9b0d', 10)
+      const start = min(44, length * 0.67)
+      // Twin bolts meet at the origin of the fixed-lane beam.
+      lightning(c, -6, -90, start, 0, t + 3, '#ff7710', 12)
+      lightning(c, 56, -96, start, 0, t + 1, '#ff9b0d', 10)
       c.translate(start, 0)
       beam(c, t, length - start, true)
       break
@@ -944,68 +945,42 @@ function summonMove(c: Ctx, e: Effect, b: Battle) {
   }
 }
 
-// The character renderer owns the autonomous companion. Only the entrance
-// and its class effects follow the ally, even if the cast left an old anchor.
+// A brief pulse at the fighter's feet signals activation. Spells keep
+// their own target coordinates while buffs move with the fighter.
+const castPulse = 26
 function assist(c: Ctx, e: Effect, b: Battle) {
   const caster = actor(b, e)
-  const ally = caster.ally
-  if (!ally || ally.hp <= 0) return
-  const id = caster.id
-  const t = e.age
-  const h = companionH
-  const color = tone[id]
-  c.translate(pixel((ally.x - e.x) * e.dir), pixel(screenY(ally) - screenY(e)))
-  c.scale(e.dir * ally.dir, 1)
-  if (t < 42) {
-    // Sparks pass from the summoner's hands into a dissolving halo.
-    c.save()
-    c.globalAlpha *= clamp((42 - t) / 23) * 0.82
-    const dx = (caster.x - ally.x) * ally.dir
-    const dy = screenY(caster) - screenY(ally) - height(b, caster) * 0.56
-    for (let i = 0; i < 6; i++) {
-      const f = (t - i * 1.8) / 16
-      if (f < 0 || f >= 1) continue
-      const x = dx * (1 - f)
-      const y = dy * (1 - f) - h * 0.49 * f - sin(f * PI) * 51
-      glint(c, x, y, 16 - i * 1.8, i % 2 ? color : WHITE)
-    }
-    aura(c, 0, -h * 0.51, h * 0.78, color)
-    for (let i = 0; i < 12; i++) {
-      const a = (i * tau) / 12 + t * 0.052
-      const y = sin(a) * h * 0.51 - h * 0.52
-      glint(c, cos(a) * h * 0.5, y, 6 + hash(i) * 13, i % 3 ? color : WHITE)
-    }
-    ring(c, 0, -7, 80, 18, color, 4)
-    ring(c, 0, -7, 66, 12, WHITE, 2)
-    c.restore()
-  }
-  if (id === 5 && caster.intercept) {
-    ring(c, h * 0.36, -h * 0.49, h * 0.17, h * 0.36, CYAN, 3, -PI * 0.47, PI * 0.47)
-    const a = sin(t * 0.1)
-    glint(c, h * (0.36 + 0.17 * cos(a)), -h * (0.49 + 0.36 * sin(a)), 13, WHITE)
-  }
-  if (id === 3 && caster.meal) {
-    // Charge at ground level so the companion's life gauge remains legible.
-    ring(c, 0, -5, 67, 17, INK, 7)
-    ring(c, 0, -5, 67, 17, CYAN, 5, -PI / 2, -PI / 2 + tau * clamp(t / e.life))
+  const t = e.age / castPulse
+  const color = tone[caster.id]
+  const r = height(b) * (0.24 + 0.22 * t)
+  c.translate(pixel((caster.x - e.x) * e.dir), pixel(screenY(caster) - screenY(e)))
+  c.globalAlpha *= 1 - t * t
+  ring(c, 0, -5, r, r * 0.22, color, 4)
+  ring(c, 0, -5, r * 0.88, r * 0.18, WHITE, 2)
+  for (let i = 0; i < 9; i++) {
+    const a = (i * tau) / 9 + t
+    const y = sin(a) * r * 0.22 - t * height(b) * (0.55 + 0.45 * hash(i))
+    glint(c, cos(a) * r, y, 5 + hash(i) * 9, i % 3 ? color : WHITE)
   }
 }
 
 function phantom(c: Ctx, e: Effect, b: Battle) {
   const owner = actor(b, e)
-  const fighterH = height(b, owner)
+  const fighterH = height(b)
   const id = owner.id
   const q = e.age / e.life
   const moon = id === 4
   const color = moon ? '#adbdff' : '#f472a8'
   const pose = e.pose ?? 'idle'
+  // Kimi replays attack frames only. The recording never shows a second
+  // idle, walking or guarding fighter.
+  if (moon && !['lp', 'lk', 'hp', 'hk', 'cast', 'upper'].includes(pose)) return
   const phase = moon ? (e.phase ?? 0) : min(1, 0.35 + q * 0.8)
   const scale = fighterH / 248
   c.save()
-  c.globalAlpha *= 0.44
+  c.globalAlpha *= moon ? 0.31 : 0.44
   aura(c, 0, -105 * scale, 145 * scale, color)
-  if (owner.model) drawSummon(c, id, 0, 0, fighterH, 1, pose === 'idle' ? 'idle' : 'cast', e.age)
-  else drawFighter(c, id, 0, 0, fighterH, 1, pose, e.age, phase)
+  drawFighter(c, id, 0, 0, fighterH, 1, pose, e.age, phase)
   c.restore()
   for (let i = 0; i < 8; i++) {
     const y = (i * 30 + e.age * 3) % fighterH
@@ -1103,12 +1078,9 @@ function labels(c: Ctx, b: Battle, roster: Player[]) {
   const used: { x: number; y: number; w: number }[] = []
   for (const p of roster) {
     if (p.fallen || !p.hp) continue
-    const tag = screenY(p) - height(b, p) - pilotOffset
+    const tag = screenY(p) - height(b) - pilotOffset
     if (p.charging) used.push({ x: p.x, y: tag - 6, w: 53 })
     else if (pilotTags(b) && tag >= 147) used.push({ x: p.x, y: tag, w: 30 })
-    if (p.ally?.hp) {
-      used.push({ x: p.ally.x, y: max(153, screenY(p.ally) - companionH - gaugeGap - 10), w: gaugeHalf(b) + 2 })
-    }
   }
   for (let i = b.effects.length - 1; i >= 0; i--) {
     const e = b.effects[i]
@@ -1149,7 +1121,8 @@ function hasStatus(p: Player) {
     p.pro ||
     p.mark ||
     p.silence ||
-    p.banned ||
+    p.meal ||
+    p.follow ||
     p.armor ||
     p.root ||
     p.nextBoost ||
@@ -1160,9 +1133,9 @@ function hasStatus(p: Player) {
 }
 
 function status(c: Ctx, b: Battle, p: Player) {
-  const fighterH = height(b, p)
+  const fighterH = height(b)
   const iconHeight =
-    fighterH + (p.model ? gaugeGap + 22 : p.charging ? pilotOffset + 31 : pilotTags(b) ? pilotOffset + 20 : 0)
+    fighterH + (p.charging ? pilotOffset + 31 : pilotTags(b) ? pilotOffset + 20 : 0)
   const auraScale = fighterH / 220
   const t = b.tick
   c.save()
@@ -1200,6 +1173,33 @@ function status(c: Ctx, b: Battle, p: Player) {
       else glint(c, x, -y, i % 3 ? 8 : 14, color)
     }
     c.globalAlpha = 1
+  }
+  if (p.meal) {
+    const start = -PI / 2
+    const end = start + tau * clamp(1 - p.meal / 90)
+    ring(c, 0, -5, 67, 17, INK, 9)
+    ring(c, 0, -5, 67, 17, CYAN, 5, start, end)
+    glint(c, 67 * cos(end), 17 * sin(end) - 5, 13, WHITE)
+  }
+  if (p.follow) {
+    c.save()
+    c.scale(auraScale * p.look, auraScale)
+    // The orbit lasts for the whole matrix buff. The shield arc vanishes
+    // as soon as the first projectile is intercepted.
+    const pulse = (p.follow % 48) / 48
+    for (let i = 0; i < 6; i++) {
+      const a = (i * tau) / 6 + t * 0.05
+      const x = cos(a) * 88
+      const y = sin(a) * 16 - 16 - 18 * (1 - pulse)
+      rect(c, x - 6, y - 6, 12, 12, CYAN)
+      rect(c, x - 3, y - 3, 6, 6, INK)
+    }
+    if (p.intercept) {
+      ring(c, 74, -108, 38, 83, CYAN, 4, -PI * 0.47, PI * 0.47)
+      const a = sin(t * 0.1)
+      glint(c, 74 + 38 * cos(a), -108 + 83 * sin(a), 13, WHITE)
+    }
+    c.restore()
   }
   if (p.drain) {
     const target = (p.drainTarget && b.mates ? b.mates : b.players)[1 - p.index]
@@ -1239,7 +1239,7 @@ function status(c: Ctx, b: Battle, p: Player) {
     }
   }
   c.save()
-  const locked = p.silence || p.banned
+  const locked = p.silence
   if (crowding || (p.mark && locked && ceiling > -iconHeight - 70))
     c.translate(p.x < 640 ? 100 : -100, ceiling + iconHeight + (p.mark && locked ? 70 : 26))
   if (p.mark) {
@@ -1249,11 +1249,10 @@ function status(c: Ctx, b: Battle, p: Player) {
   }
   if (locked) {
     const y = -(iconHeight + (p.mark ? 66 : 19)) + sin(t * 0.11) * 6
-    const color = p.banned ? '#ffa45a' : GOLD
     ring(c, 0, y - 5, 11, 11, INK, 11, PI, tau)
-    ring(c, 0, y - 5, 11, 11, color, 5, PI, tau)
+    ring(c, 0, y - 5, 11, 11, GOLD, 5, PI, tau)
     slab(c, -21, y - 9, 42, 30, INK)
-    slab(c, -17, y - 5, 34, 22, color, 4)
+    slab(c, -17, y - 5, 34, 22, GOLD, 4)
     ring(c, 0, y + 3, 5, 5, INK)
     rect(c, -2, y + 5, 5, 8, INK)
   }
@@ -1274,6 +1273,7 @@ const backLayer = new Set([
   'echo',
   'clone',
   'taiji',
+  'laser',
   'candles',
   'dust',
   'rewind',
@@ -1315,22 +1315,14 @@ function dangerZone(c: Ctx, e: Effect) {
 
 function onLayer(e: Effect, b: Battle, front: boolean) {
   if (e.kind === 'warning') return !front
-  if (e.kind === 'partnerCast' || e.kind === 'partnerBlast') return false
   if (e.kind === 'camera' || e.kind === 'decode') return true
-  if (e.kind === 'assist') {
-    if (front) return false
-    const caster = actor(b, e)
-    return !caster.fallen && !!caster.ally?.hp && (e.age < 42 || caster.intercept || !!caster.meal)
-  }
+  if (e.kind === 'assist') return !front && e.age < castPulse && !actor(b, e).fallen
   if (e.projectile) {
-    const rival = b.opponent(actor(b, e), e.x, e.z)
-    let nearest = rival
-    // Either enemy's model can intercept, even when its own pilot is far away.
-    for (const foe of b.mates ? [b.players[rival.index], b.mates[rival.index]] : [rival]) {
-      const ally = foe.ally
-      if (foe.fallen || !ally?.hp) continue
-      if (abs(ally.x - e.x) < abs(nearest.x - e.x)) nearest = ally
-    }
+    const caster = actor(b, e)
+    // The enlarged spell sprites emerge from behind the caster's hands.
+    const rising = e.kind === 'matrix' || e.kind === 'prism' || e.kind === 'cube' || e.kind === 'penguin'
+    if (rising && abs(e.x - caster.x) < height(b) * 0.56 && abs(e.z - caster.z) < 24) return !front
+    const nearest = b.opponent(caster, e.x, e.z)
     const behind = e.z < nearest.z - (e.kind === 'matrix' || e.kind === 'prism' ? 50 : 34)
     return front !== behind
   }
@@ -1338,16 +1330,16 @@ function onLayer(e: Effect, b: Battle, front: boolean) {
 }
 
 function hasMotion(p: Player) {
-  return !p.fallen && !p.model && !p.directional && ['hp', 'hk', 'lp', 'lk', 'dash', 'cast', 'upper'].includes(p.pose)
+  return !p.fallen && !p.directional && ['hp', 'hk', 'lp', 'lk', 'dash', 'cast', 'upper'].includes(p.pose)
 }
 
 export function drawEffects(c: Ctx, b: Battle, front: boolean) {
   const roster = b.roster
   const moving = front && roster.some(hasMotion)
-  const buffs = !front && roster.some((p) => !p.fallen && (hasStatus(p) || (p.ally?.hp && hasStatus(p.ally))))
-  if (!(front ? moving : buffs) && !b.effects.some((e) => (!front && (e.projectile || e.kind === 'partnerCast')) || onLayer(e, b, front)))
+  const buffs = !front && roster.some((p) => !p.fallen && hasStatus(p))
+  if (!(front ? moving : buffs) && !b.effects.some((e) => (!front && e.projectile) || onLayer(e, b, front)))
     return
-  // Keep the complete atlas resolution of the fighters, shadows and assists.
+  // Keep the complete atlas resolution of the fighters, shadows and afterimages.
   // Spark geometry is still snapped to a two-pixel grid by the helpers above.
   if (!surface) {
     const sheet = document.createElement('canvas')
@@ -1360,12 +1352,12 @@ export function drawEffects(c: Ctx, b: Battle, front: boolean) {
   const ink = surface
   ink.clearRect(0, 0, 1280, 720)
   if (moving) {
-    for (const p of roster) if (hasMotion(p)) bodyMotion(ink, p, height(b, p) / 248)
+    for (const p of roster) if (hasMotion(p)) bodyMotion(ink, p, height(b) / 248)
   }
   if (!front) {
     for (const e of b.effects) {
       if (e.projectile) projectileFootprint(ink, e, b)
-      if (e.kind === 'warning' || e.kind === 'partnerCast') dangerZone(ink, e)
+      if (e.kind === 'warning') dangerZone(ink, e)
     }
   }
   for (const e of b.effects) {
@@ -1388,7 +1380,6 @@ export function drawEffects(c: Ctx, b: Battle, front: boolean) {
     for (const p of roster) {
       if (p.fallen) continue
       if (hasStatus(p)) status(ink, b, p)
-      if (p.ally?.hp && hasStatus(p.ally)) status(ink, b, p.ally)
     }
   }
   c.save()
@@ -1407,6 +1398,7 @@ function drawProp(c: CanvasRenderingContext2D, kind: string, x: number, y: numbe
     bunny: [28, 32, 3],
     cloud: [49, 29, 3],
     whale: [82, 62, 4],
+    rice: [31, 32, 2],
   }
   if (!sizes[kind]) return
   const [w, h, pixel] = sizes[kind]
@@ -1764,6 +1756,27 @@ function drawProp(c: CanvasRenderingContext2D, kind: string, x: number, y: numbe
         oval('#85cfff', 37, 19, 3, 1)
         break
       }
+      case 'rice': {
+        // Steam and chopsticks stay between the fighter's hands.
+        for (const i of [7, 12, 17]) {
+          const x = i + bob
+          const y = 5 + (frame + i) % 3
+          line(ice, x, y, x - 2, y - 2)
+          line(white, x - 2, y - 2, x, y - 4)
+        }
+        line('#ff8f49', 17, 15, 24 + bob, 2, 2)
+        line(gold, 19, 15, 29 + bob, 6, 2)
+        oval(white, 14, 16, 10, 6)
+        oval(white, 11, 11, 4, 2)
+        oval('#fb635e', 16, 12, 3, 3)
+        poly('#1f5cda', 2, 17, 26, 17, 24, 23, 18, 27, 10, 27, 4, 23)
+        box(ice, 2, 16, 25, 3)
+        box(white, 3, 16, 14)
+        box(ice, 9, 27, 11, 2)
+        box(white, 12, 22, 5)
+        box(white, 14, 20, 1, 5)
+        break
+      }
       case 'whale': {
         // The two lobes meet in a deep V at the top of the flukes.
         const dark = '#163685',
@@ -1986,7 +1999,7 @@ function checkpoint(c: Ctx, e: Effect, b: Battle) {
   const t = e.age,
     k = t / e.life
   const owner = actor(b, e)
-  const fighterH = height(b, owner)
+  const fighterH = height(b)
   const col = '#ffbf73',
     dark = '#552933'
   const y = 119
@@ -1994,8 +2007,7 @@ function checkpoint(c: Ctx, e: Effect, b: Battle) {
   const dy = screenY(owner) - screenY(e) - y
   c.save()
   c.globalAlpha *= 0.27 + 0.12 * sin(t * 0.3)
-  if (owner.model) drawSummon(c, owner.id, 0, y, fighterH, 1, 'idle', t)
-  else drawFighter(c, owner.id, 0, y, fighterH, 1, 'idle', t, 0.5)
+  drawFighter(c, owner.id, 0, y, fighterH, 1, 'idle', t, 0.5)
   c.restore()
   if (Math.hypot(dx, dy) > 85) {
     for (let n = 0; n < 7; n++) {
@@ -2094,7 +2106,7 @@ function videoStrip(c: Ctx, e: Effect, b: Battle) {
     p = clamp(t / 44)
   const opponent = captured(b, e)
   const offset = (opponent.x - e.x) * e.dir
-  const fighterH = height(b, opponent)
+  const fighterH = height(b)
   const dy = screenY(opponent) - screenY(e) - 119
   const distance = Math.hypot(offset, dy)
   const w = 132,
@@ -2113,8 +2125,7 @@ function videoStrip(c: Ctx, e: Effect, b: Battle) {
   }
   if (distance > 84) {
     c.globalAlpha *= 0.38
-    if (opponent.model) drawSummon(c, opponent.id, 0, 114, fighterH, -1, 'idle', t)
-    else drawFighter(c, opponent.id, 0, 114, fighterH, -1, 'idle', t)
+    drawFighter(c, opponent.id, 0, 114, fighterH, -1, 'idle', t)
     c.globalAlpha *= 1.7
   }
   rect(c, -w, -h + ((t * 6) % 265), w * 2, 5, col)
@@ -2389,13 +2400,12 @@ function laugh(c: Ctx, e: Effect) {
 function longTake(c: Ctx, e: Effect, b: Battle) {
   const t = e.age
   const who = actor(b, e)
-  const fighterH = height(b, who)
+  const fighterH = height(b)
   const color = '#ff9063'
   c.save()
   c.globalAlpha *= 0.34
   for (let i = 1; i <= 3; i++) {
-    if (who.model) drawSummon(c, who.id, -62 * i, 119, fighterH, 1, 'cast', t)
-    else drawFighter(c, who.id, -62 * i, 119, fighterH, 1, who.pose, who.frame, who.phase, 0, who)
+    drawFighter(c, who.id, -62 * i, 119, fighterH, 1, who.pose, who.frame, who.phase, 0, who)
     c.globalAlpha *= 0.55
   }
   c.restore()
@@ -2492,12 +2502,11 @@ function decode(c: Ctx, e: Effect, b: Battle) {
   const t = e.age,
     p = t / e.life
   const owner = actor(b, e)
-  const fighterH = height(b, owner)
+  const fighterH = height(b)
   c.save()
   c.globalAlpha *= 0.63
   const x = -137 + 104 * p
-  if (owner.model) drawSummon(c, owner.id, x, 112, fighterH, 1, 'cast', t)
-  else drawFighter(c, owner.id, x, 112, fighterH, 1, 'hp', t, min(1, 0.4 + p * 0.56))
+  drawFighter(c, owner.id, x, 112, fighterH, 1, 'hp', t, min(1, 0.4 + p * 0.56))
   c.restore()
   for (let i = 0; i < 3; i++) {
     const y = -136 + 13 * i

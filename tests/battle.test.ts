@@ -31,7 +31,7 @@ function duel(id = 0, enemy = 0, distance = 115) {
     for (let i = 0; i < 72; i++) step()
     assert.equal(b.tick, initial)
     assert.equal(b.state, 'fight')
-    assert(b.effects.some((e) => e.kind === 'assist'))
+    assert.ok(p.assist > 0)
   }
   return { b, p, q, sounds, step, ticks, summon }
 }
@@ -207,7 +207,6 @@ test('Sora strikes six times and drains four 15-point meter pulses', () => {
   const { p, q, ticks, summon } = duel(0)
   q.meter = 80
   summon()
-  p.ally!.cooldowns[0] = 250 // isolate entry pulses from GPT's recurring drain
   ticks(17)
   assert.equal(p.drain, 0)
   ticks(1)
@@ -221,7 +220,7 @@ test('Sora strikes six times and drains four 15-point meter pulses', () => {
   assert(q.meter < 80)
 })
 
-test('Claude interrupts after the warning and the crab breaks guard without global silence', () => {
+test('Claude interrupts and silences on hit, while a guarded verdict only allows the crab to break guard', () => {
   const { p, q, step, ticks, summon } = duel(1, 0, 350)
   summon()
   ticks(18)
@@ -230,19 +229,22 @@ test('Claude interrupts after the warning and the crab breaks guard without glob
   assert.equal(q.hp, q.maxHp)
   ticks(1)
   assert.equal(q.move, null)
-  assert.equal(q.silence, 0)
+  assert.equal(q.silence, 180)
   ticks(38)
   assert.equal(q.maxHp - q.hp, 185)
-  ticks(40)
-  assert.equal(q.silence, 0)
+  ticks(141)
+  assert.equal(q.silence, 1)
   assert.equal(p.assist, 0)
+  ticks(1)
+  assert.equal(q.silence, 0)
   const guard = duel(1, 0, 350)
   guard.summon()
   guard.ticks(37, '', 'down')
   assert(guard.sounds.includes('block') && guard.sounds.includes('break'))
+  assert.equal(guard.q.silence, 0)
 })
 
-test('Gemini alternates clone positions and accelerates for 300 ticks', () => {
+test('Gemini alternates star slashes and accelerates for 300 ticks', () => {
   const { b, p, ticks, summon } = duel(2)
   summon()
   assert.equal(p.haste, 300)
@@ -281,7 +283,8 @@ test('Kimi 240-frame recording replays actual attacks alongside the prism', () =
   const { b, p, q, ticks, step, summon } = duel(4, 0, 105)
   ticks(20)
   step('lp')
-  ticks(30)
+  ticks(50)
+  assert.equal(p.combo, 0)
   const lost = q.data.hp - q.hp
   const raw = p.data.basics.lp.damage
   assert.equal(lost, Math.round(raw * (1 + p.data.power / 100) * (1 - q.data.defense / 100)))
@@ -314,19 +317,15 @@ test('GLM blocks a projectile once, applies Z, then shoots its own lane', () => 
   const health = q.hp
   ticks(29)
   assert(b.effects.some((e) => e.kind === 'cube'))
-  // The moving ally closes the gap before the second cube. Separate the two
-  // marked projectiles from its first independent melee attack.
+  // The matrix buff fires once per 48 ticks, from the current lane.
+  // The first two marked shots hit before the third has time to spawn.
   const cubeDamage = Math.round(21 * 1.25)
-  ticks(23)
+  ticks(38)
   assert.equal(health - q.hp, cubeDamage)
-  ticks(22)
+  ticks(48)
   assert.equal(health - q.hp, 2 * cubeDamage)
-  assert.equal(q.mark, 180)
-  assert.equal(p.ally?.contacts, 0)
-  ticks(21)
-  assert.equal(p.ally?.contacts, 1)
-  assert.equal(health - q.hp, 2 * cubeDamage + Math.round(48 * 1.25))
-  ticks(179)
+  assert(q.mark > 0)
+  ticks(159)
   assert.equal(p.follow, 0)
 })
 
@@ -356,7 +355,7 @@ test('Hunyuan reflects, then empowers exactly one guard-piercing skill', () => {
   ticks(31)
   assert(b.effects.some((e) => e.kind === 'wave' && e.owner === 0))
   ticks(137)
-  // Hold before the ally's swing so this tests ordinary block rather than a perfect guard.
+  // Hold early to test ordinary block rather than a perfect guard.
   ticks(12, '', 'down')
   assert.equal(p.reflect, 0)
   assert(p.nextBoost)
@@ -364,20 +363,17 @@ test('Hunyuan reflects, then empowers exactly one guard-piercing skill', () => {
   p.x = q.x - 120
   const hp = q.hp
   step('a', 'down')
-  // The ally's rising strike is guarded just before the player's empowered strike.
   const startup = p.data.specials[0].startup
   ticks(startup - 1, '', 'down')
-  assert(p.ally?.boosted && p.ally.contacts === 1)
-  assert(q.guardstun > 0 && sounds.includes('block'))
-  assert.equal(hp - q.hp, Math.ceil(82 * 0.075))
+  assert(q.guard)
+  assert.equal(q.hp, hp)
   assert.equal(q.fracture, 0)
-  const guarded = q.hp
   ticks(1, '', 'down')
   assert(sounds.includes('break'))
-  assert.equal(guarded - q.hp, Math.round(p.data.specials[0].damage * 1.4))
+  assert.equal(hp - q.hp, Math.round(p.data.specials[0].damage * 1.4))
   assert.equal(q.fracture, Math.round(90 * (1 - q.data.tenacity / 100)))
   ticks(32 - startup, '', 'down')
-  assert.equal(guarded - q.hp, Math.round(p.data.specials[0].damage * 1.4))
+  assert.equal(hp - q.hp, Math.round(p.data.specials[0].damage * 1.4))
   assert(!p.nextBoost)
 })
 

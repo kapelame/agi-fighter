@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Battle, Player, partnerHP } from '../src/engine/battle.ts'
+import { Battle } from '../src/engine/battle.ts'
 import { citations } from '../src/engine/zones.ts'
 import { checksum } from '../src/net/rules.ts'
 
@@ -103,26 +103,6 @@ test('A 2v2 crossing before release cannot move the circle to a different player
   assert.equal(enemy.hp, enemy.maxHp)
 })
 
-test('Offensive partners aim on windup. Only friendly boosts travel with their owner', () => {
-  for (const id of [0, 2, 4, 5, 6, 8]) {
-    const b = new Battle([id, 0], 'vs', 1)
-    const [p, q] = b.players
-    b.state = 'fight'
-    const a = (p.ally = new Player(id, 0))
-    Object.assign(a, { model: true, x: q.x - 180, partnerAge: 320, hp: partnerHP[id] })
-    b.step([blank, blank])
-    const cue = b.effects.find((e) => e.kind === 'partnerCast')!
-    assert.equal(cue.rx, 100)
-    const aim = [cue.x, cue.y, cue.z]
-    for (let i = 0; i < 40; i++) {
-      b.step([blank, new Set(['north'])])
-      assert.deepEqual([cue.x, cue.y, cue.z], aim)
-    }
-    assert.equal(q.hp, q.maxHp)
-    assert.equal(q.jam + q.mark + q.fracture + q.slow + q.root, 0)
-  }
-})
-
 test('MiniMax shadows cannot hit from across the screen and a blink cannot jump lanes', () => {
   for (const id of [3, 6]) {
     const b = new Battle([id, 0], 'vs', 1)
@@ -137,27 +117,4 @@ test('MiniMax shadows cannot hit from across the screen and a blink cannot jump 
     assert.equal(p.z, 0)
     assert.ok(p.x < q.x)
   }
-})
-
-test('Six clean Sam heavy punches defeat Claude and remove the seal on the last hit', () => {
-  const b = new Battle([0, 1], 'vs', 1)
-  b.state = 'fight'
-  const [p, q] = b.players
-  const a = (q.ally = new Player(1, 1))
-  a.model = true
-  a.hp = a.maxHp
-  assert.equal(a.hp, 420)
-  assert.equal(q.hp, 2120)
-  for (let i = 1; i <= 6; i++) {
-    // Reset spacing and hold the dummy still to isolate damage from its automatic guard.
-    Object.assign(a, { x: p.x + 115, z: p.z, vx: 0, stun: 120, guard: false })
-    b.step([new Set(['hp']), blank])
-    assert.ok(p.banned)
-    const before = a.hp
-    for (let j = 0; j < 22 && a.hp === before; j++) b.step([blank, blank])
-    assert.equal(a.hp, Math.max(0, 420 - i * 73))
-    assert.equal(p.banned, i < 6)
-    if (i < 6) for (let j = 0; j < 50; j++) b.step([blank, blank])
-  }
-  assert.equal(q.hp, q.maxHp)
 })

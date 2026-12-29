@@ -284,9 +284,9 @@ ROW 2, left to right, the FOUR phases of a striking action, EACH unique: (1) PUN
 ROW 3, left to right: (1) Balancing upright on one foot, front KNEE RAISED to chest at kick preparation, both fists up. (2) A dynamic airborne flying side kick, entire body horizontal in mid air, right leg fully stretched to RIGHT, opposite leg tucked, head lifted, chin tucked. Keep torso crisp with readable face. (3) Sprinter start pose, very low to ground, one hand touching floor in a 3 point stance, opposite elbow up, poised to DASH right. (4) Low powerful crouching dash to the RIGHT, lean way forward and punch with BOTH fists EXTENDED forward staggered one behind the other. Feet remain touching ground.
 NO extra people, sets, props except where specified, visible grid, panels, labels, lettering, shadows on ground, speed lines, glows, halos or trails. Keep exact 4 by 3 grid of twelve separate game sprites.
 
-## 伙伴战斗动作图集
+## 旧版伙伴战斗动作图集
 
-以下九张图集使用内置 ImageGen 和提供的角色参考图制作，每名模型单独绘制 12 个战斗动作。
+以下九张图集使用内置 ImageGen 和提供的角色参考图制作，每名模型单独绘制 12 个战斗动作。现版将它们作为旧版素材存档，网页和离线游戏均不再载入。
 
 ### r0.webp
 
