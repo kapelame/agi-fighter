@@ -23,14 +23,14 @@ type PartnerSkill = {
 export const partnerSkills: PartnerSkill[] = [
   {
     name: '帧间落雷',
-    desc: '偷6算力，敌方回能减半',
+    desc: '偷6算力，敌方限流减半',
     cooldown: 270,
     hit: { damage: 90, stun: 11, push: 6, launch: 4, status: 'jam' },
     drain: 6,
   },
   {
     name: '法典护身',
-    desc: '封号圈禁敌技，护甲抵半伤',
+    desc: '封号圈禁技，护甲抵半伤',
     cooldown: 300,
     support(owner, _, hooks) {
       owner.ward = 180
@@ -39,14 +39,14 @@ export const partnerSkills: PartnerSkill[] = [
   },
   {
     name: '双星夹击',
-    desc: '双星重击，第二击浮空',
+    desc: '猫爪双星连打，二击挑空',
     cooldown: 288,
     hit: { damage: 55, stun: 8, push: 1.5, launch: 0 },
     followup: { damage: 75, stun: 10, push: 5, launch: 10 },
   },
   {
     name: '缓存补给',
-    desc: '回血回能，溢出治疗队友',
+    desc: 'KV缓存回血能，溢出奶队友',
     cooldown: 360,
     support(owner, ally, hooks) {
       const healed = Math.min(owner.maxHp - owner.hp, 54)
@@ -71,7 +71,7 @@ export const partnerSkills: PartnerSkill[] = [
   },
   {
     name: '长文回响',
-    desc: '按近4秒攻击数增伤并破甲',
+    desc: '按近4秒记仇增伤并破甲',
     cooldown: 288,
     hit: { damage: 40, stun: 7, push: 2, launch: 0 },
     followup: { damage: 42, stun: 9, push: 4, launch: 0, status: 'fracture' },
@@ -84,19 +84,19 @@ export const partnerSkills: PartnerSkill[] = [
   },
   {
     name: '漏洞标记',
-    desc: '标记3秒，受伤增加25%',
+    desc: '贴上Z标签3秒，易伤+25%',
     cooldown: 324,
     hit: { damage: 60, stun: 8, push: 5, launch: 0, mark: true },
   },
   {
     name: '定格快门',
-    desc: '快门命中，短暂定身',
+    desc: '喀嚓定格镜头，短暂定身',
     cooldown: 300,
     hit: { damage: 70, stun: 6, push: 1, launch: 0, root: 15 },
   },
   {
     name: '阴阳返照',
-    desc: '2秒内反弹飞行道具',
+    desc: '太极借力，2秒反弹弹道',
     cooldown: 300,
     support(owner, _, hooks) {
       owner.reflect = Math.max(owner.reflect, 120)
@@ -105,7 +105,7 @@ export const partnerSkills: PartnerSkill[] = [
   },
   {
     name: '闪算光束',
-    desc: '闪算光束命中减速',
+    desc: '兔耳闪电光束，命中减速',
     cooldown: 258,
     hit: { damage: 76, stun: 9, push: 7, launch: 0, status: 'slow' },
   },

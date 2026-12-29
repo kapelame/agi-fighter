@@ -27,6 +27,7 @@ import { drawFighter, drawFace } from '../art/fighters'
 import { drawSummon } from '../art/summons'
 import { fighters } from '../data/fighters'
 import { summons } from '../data/summons'
+import { fighterBios } from '../data/lore'
 import { partnerHP, skillCooldowns } from '../engine/battle'
 import { statusHint } from './movelist'
 import { partnerSkills } from '../engine/partner-skills'
@@ -304,8 +305,8 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
     }
   } else {
     const f = fighters[id]
-    txt(f.en, 40, 594, 31, white, 'left', 470, false, 1)
-    txt('韧性可缩短破甲、减速和封能的持续时间。', 40, 642, 21, ice, 'left', 465)
+    txt(f.en, 40, 588, 28, white, 'left', 468, false, 1)
+    para(fighterBios[id], 40, 622, 465, 24, 19, ice, 2)
     bevel(530, 575, 337, 73, false, hover === 'demo')
     txt(s.skill === 4 ? '演示召唤动作' : '演示出招动作', 699, 611, 26, white, 'center')
     bevel(892, 575, 349, 73, true)

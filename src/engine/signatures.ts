@@ -234,7 +234,7 @@ export function signature(s: Script) {
         nearest.hp = Math.min(nearest.maxHp, nearest.hp + 90)
         nearest.caffeine = 135
         sound('heal')
-        label(nearest, nearest === p ? '外卖已送达！' : '截胡成功！')
+        label(nearest, nearest === p ? '冰美式已送达！' : '外卖被截胡了！')
         f.life = 0
         p.coffee = 0
       }

@@ -4,6 +4,7 @@ import {
   poly,
   en,
   txt,
+  panel,
   ice,
   rose,
   yellow,
@@ -29,6 +30,7 @@ import { drawStage } from '../art/stages'
 import { drawEffects } from '../art/effects'
 import type { Battle, Player } from '../engine/battle'
 import { summons } from '../data/summons'
+import { summonLines, victoryQuote } from '../data/lore'
 import { levels, stages } from './select'
 export const dummyNames = ['待机', '防御', 'AI 对练']
 export const sideName = (b: Battle, i: number) =>
@@ -241,15 +243,17 @@ function cutin(b: Battle) {
   c.restore()
   c.restore()
   let x = right ? 367 : 913
-  poly([x - 284, 231, x + 313, 231, x + 288, 282, x - 310, 282], ink)
-  en('SUMMON ASSIST', x, 258, 26, a.color, 'center')
+  poly([x - 284, 219, x + 313, 219, x + 288, 268, x - 310, 268], ink)
+  en('SUMMON ASSIST', x, 244, 24, a.color, 'center')
   c.save()
-  c.translate(x, 341)
+  c.translate(x, 326)
   c.transform(1, 0, -0.12, 1, 0, 0)
-  txt(a.name, 0, 0, 72, white, 'center', 614, false, 3, 7)
+  txt(a.name, 0, 0, 68, white, 'center', 614, false, 3, 7)
   c.restore()
-  box(x - 311, 406, 622, 70, ink, 9)
-  txt(a.title, x, 439, 36, yellow, 'center', 591, false, 2)
+  box(x - 311, 388, 622, 64, ink, 9)
+  txt(a.title, x, 420, 34, yellow, 'center', 591, false, 2)
+  box(x - 302, 464, 604, 44, '#080724dc', 6)
+  txt(summonLines[p.id], x, 486, 22, '#fffce6', 'center', 576, false, 0, 2)
   for (let i = 0; i < 8; i++) star((237 * i + t * 6) % 1260, 190 + i * 41, 4 + (i % 6), white)
   rect(0, 143, 1280, 6, a.color)
   rect(0, 564, 1280, 6, a.color)
@@ -436,10 +440,17 @@ export function victory(b: Battle, stage: number, t: number) {
   banner('VICTORY', 158, 73, ['#fff799', yellow, '#ff741a'])
   c.restore()
   const names = b.mates ? squad.map((p) => p.data.short).join(' & ') : f.name
-  txt(sideName(b, b.winner) + '  ' + names, 940, 262, 41, white, 'center', 521, false, 2, 4)
-  en(b.wins[0] + ' - ' + b.wins[1], 940, 319, 26, b.winner ? rose : ice, 'center', 309, 3)
-  box(660, 356, 560, 64, '#090929df')
+  txt(sideName(b, b.winner) + '  ' + names, 940, 246, 41, white, 'center', 521, false, 2, 4)
+  en(b.wins[0] + ' - ' + b.wins[1], 940, 294, 25, b.winner ? rose : ice, 'center', 309, 3)
   const life = squad.reduce((sum, fighter) => sum + Math.max(0, fighter.hp), 0)
   const hp = squad.reduce((sum, fighter) => sum + fighter.maxHp, 0)
-  txt('剩余生命   ' + life + ' / ' + hp, 940, 388, 27, white, 'center', 540)
+  txt('剩余生命  ' + life + ' / ' + hp, 940, 330, 21, '#c3d5fa', 'center', 520)
+  const losers = b.roster.filter((fighter) => fighter.index !== b.winner)
+  const quote = victoryQuote(
+    squad.map((fighter) => fighter.id),
+    losers.map((fighter) => fighter.id),
+  )
+  panel(664, 354, 552, 68, f.color, '#0a0c2ee6', 6, 2)
+  rect(670, 360, 4, 56, f.color)
+  txt(quote, 942, 388, 22, '#fff8d4', 'center', 520, false, 0, 2)
 }

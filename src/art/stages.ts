@@ -865,18 +865,18 @@ function summit(c: C, anim: C, teams = false): StageLoop {
   const beams: { x: number; y: number; cyan: boolean }[] = []
   const fans: { x: number; y: number; col: string; up: number; dir: number; ink: string }[] = []
   const cheer = [
-    '好帅！',
-    '冲啊！',
-    '666',
+    '开卷！',
+    '快开源！',
+    '不服跑分',
     '满算力了！',
-    '召唤！',
-    'AGI!',
-    '快格挡',
+    '要召唤了！',
+    'AGI来了',
+    '又503了？',
     '神操作',
-    '起飞！',
+    '显卡冒烟',
     '再来一局',
   ]
-  const sign = [side(-1), 'AGI', side(1), 'GO!']
+  const sign = [side(-1), 'AGI', side(1), 'GPU']
   const led = ['#ffffff', '#ffe1a6', '#ff7ab8', '#20eeff', '#ae8bff']
   rect(grad(0, 0, 0, 193, '#070c25', '#281754', '#604592', '#fc6398'), 0, 0, 512, 198)
   glow('#8770ff70', 256, 98, 180, 115)
@@ -1151,13 +1151,13 @@ function summit(c: C, anim: C, teams = false): StageLoop {
       left === 0 || right === 0
         ? 'K.O. !'
         : left === 1 && right === 1
-          ? '开局！'
+          ? '发布会开始'
           : left < 0.25 || right < 0.25
             ? '残血反杀？'
-            : '好帅！'
-    cheer[3] = combo > 1 ? combo + ' 连击！' : '冲啊！'
-    cheer[5] = Math.abs(left - right) < 0.1 ? '势均力敌！' : side(left > right ? -1 : 1) + ' 领先！'
-    cheer[8] = combo > 3 ? '稳住！' : '起飞！'
+            : '含金量拉满'
+    cheer[3] = combo > 1 ? combo + ' 连击！' : '快发新模型'
+    cheer[5] = Math.abs(left - right) < 0.1 ? '刷榜打平！' : side(left > right ? -1 : 1) + ' 登顶！'
+    cheer[8] = combo > 3 ? '血压飙升！' : '显卡冒烟！'
     for (let i = 0; i < cheer.length; i++) {
       const x = 402 - ((i * 79 + tick * 0.53) % (cheer.length * 79))
       if (x < 90) continue
