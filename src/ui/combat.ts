@@ -36,6 +36,7 @@ import { drawSummonFace, drawSummon } from '../art/summons'
 import { actorHeight, gaugeGap, gaugeHalf, pilotOffset } from '../art/battle-layout'
 import { drawStage } from '../art/stages'
 import { drawEffects } from '../art/effects'
+import { showFinishCard, drawFinishCard, drawStrike } from '../art/finish'
 import type { Battle, Player } from '../engine/battle'
 import { summons } from '../data/summons'
 import { levels, stages } from './select'
@@ -286,6 +287,11 @@ export function fight(
 ) {
   const [a, d] = b.players,
     ko = b.state === 'ko'
+  const finisher = b.finisher
+  if (finisher && showFinishCard(b)) {
+    drawFinishCard(b, finisher, b.state === 'end' ? 124 : b.age)
+    return
+  }
   c.save()
   const s = b.shake
   // Zoom the finish around the pair, easing off for long-distance knockouts.
@@ -312,6 +318,13 @@ export function fight(
   drawStage(c, stage, b.tick, b.teamHealth(0), b.teamHealth(1), combo, !!b.mates)
   c.translate(shift, 0)
   const actors = project(b, seat, remoteOffset)
+  const stageView = finisher && c.getTransform()
+  if (finisher) {
+    c.save()
+    c.globalAlpha = Math.min(0.78, b.age / 16)
+    rect(-600, -600, 2480, 1920, ink)
+    c.restore()
+  }
   if (!ko) drawBanFields(c, b)
   for (const actor of actors) footprint(actor)
   drawEffects(c, b, false)
@@ -362,6 +375,13 @@ export function fight(
   if (!ko) markers(actors, b, !!b.mates || a.id === d.id || b.tick < 160)
   drawEffects(c, b, true)
   c.restore()
+  if (finisher && stageView) {
+    const loser = b.players[1 - b.winner]
+    const target = actors.find(({ p }) => p === loser)!
+    const point = stageView.transformPoint({ x: target.x, y: target.y - target.h * 0.51 })
+    drawStrike(finisher, b.age, point.x, point.y, loser.x < finisher.x ? -1 : 1)
+    return
+  }
   hud(b, t, stage, seat)
   if (b.mode === 'training') {
     box(366, 133, 548, 41, '#090823e6')

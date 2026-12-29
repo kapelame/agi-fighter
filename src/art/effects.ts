@@ -1399,7 +1399,7 @@ export function drawEffects(c: Ctx, b: Battle, front: boolean) {
 
 // Props use a one-pixel ink border baked with each animation frame.
 const propFrames = new Map<string, HTMLCanvasElement>()
-function drawProp(c: CanvasRenderingContext2D, kind: string, x: number, y: number, dir: number, t: number) {
+export function drawProp(c: CanvasRenderingContext2D, kind: string, x: number, y: number, dir: number, t: number) {
   const sizes: Record<string, number[]> = {
     crab: [35, 24, 3],
     car: [62, 24, 3],

@@ -414,6 +414,13 @@ export class Battle {
   get time() {
     return this.mode === 'training' ? 99 : Math.max(0, 99 - Math.floor(this.clock / 60))
   }
+  // Resolve from the settled round, after simultaneous hits, partners and healing.
+  // An online duel may hold the last frame in 'end' until both peers catch up.
+  get finisher(): Player | undefined {
+    if ((this.state !== 'ko' && this.state !== 'end') || this.mode === 'training' || this.mates) return
+    if (this.winner < 0 || !this.time || this.players[1 - this.winner].hp > 0) return
+    return this.players[this.winner]
+  }
   constructor(
     ids: [number, number],
     mode: Mode,
@@ -780,7 +787,8 @@ export class Battle {
     this.state = 'ko'
     this.age = 0
     this.shake = 15
-    this.sound('ko')
+    const finisher = this.finisher
+    this.sound(finisher ? 'finish' + finisher.id : 'ko')
     this.effects = this.effects.filter((e) => ['hit', 'heavy', 'blast', 'dust'].includes(e.kind))
     for (const p of this.living) {
       p.stopAttack()

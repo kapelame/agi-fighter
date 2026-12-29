@@ -249,15 +249,16 @@ test('Batched inputs restore a missed parry before showing KO, without replaying
     assert.equal(d.battle!.players[1].hp, 1)
     assert.equal(sounds[i].filter((s) => s === 'jab').length, 1)
     assert.equal(sounds[i].filter((s) => s === 'perfect').length, 1)
-    assert(!sounds[i].includes('ko'))
+    assert.equal(d.battle!.finisher, undefined)
+    assert(!sounds[i].some((s) => s === 'ko' || s.startsWith('finish')))
   }
   assert.deepEqual(errors, [])
   assert.deepEqual(players[0].me.checks, players[1].me.checks)
 })
 
 test('A real KO and result are committed exactly once across a high-jitter match', () => {
-  const { players, sync, errors, wins } = pair()
-  players.forEach((d) => d.pick(0, 0, true))
+  const { players, sync, errors, wins, sounds } = pair()
+  players.forEach((d, i) => d.pick(i ? 0 : 3, 0, true))
   sync()
   for (const d of players) {
     const b = d.battle!
@@ -271,14 +272,20 @@ test('A real KO and result are committed exactly once across a high-jitter match
     players[0].step(() => [new Set(!t ? ['lp'] : []), new Set()])
     players[1].step(() => [new Set(), new Set()])
     if (t % 17 === 16) sync()
-    if (t < 17)
+    if (t < 17) {
       assert.deepEqual(
         players.map((d) => d.battle!.state),
         ['fight', 'fight'],
       )
+      assert(!sounds.flat().some((s) => s === 'ko' || s.startsWith('finish')))
+    }
   }
   assert.deepEqual(errors, [])
   assert.deepEqual(wins, [1, 1])
+  for (const [i, d] of players.entries()) {
+    assert.equal(d.battle!.finisher, d.battle!.players[0])
+    assert.deepEqual(sounds[i].filter((s) => s === 'ko' || s.startsWith('finish')), ['finish3'])
+  }
   assert.deepEqual(players[0].me.checks, players[1].me.checks)
   assert.equal(players[0].battle!.winner, 0)
 })

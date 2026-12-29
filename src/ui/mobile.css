@@ -367,6 +367,11 @@ body {
 #pad.cinematic .gauges {
   opacity: 0.15;
 }
+/* Keep the stick mounted so fingers already down can still release. */
+body.finishing #pad,
+body.finishing #buttons {
+  visibility: hidden;
+}
 #pad .gauges {
   position: absolute;
   display: flex;

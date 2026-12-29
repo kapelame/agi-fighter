@@ -320,10 +320,12 @@ export function drawSelect(s: Selection, t: number, hover: string, net?: Duel) {
     const f = fighters[id]
     txt(f.en, 40, 594, 31, white, 'left', 470, false, 1)
     txt('韧性可缩短破甲、减速和封能的持续时间。', 40, 642, 21, ice, 'left', 465)
-    bevel(530, 575, 337, 73, false, hover === 'demo')
-    txt(s.skill === 4 ? '演示召唤动作' : '演示出招动作', 699, 611, 26, white, 'center')
-    bevel(892, 575, 349, 73, true)
-    txt('进入训练场', 1066, 611, 28, ink, 'center', 300, false, 1)
+    bevel(530, 575, 225, 73, false, hover === 'demo')
+    txt(s.skill === 4 ? '演示召唤' : '演示出招', 643, 611, 26, white, 'center')
+    bevel(773, 575, 225, 73, false, hover === 'finish-demo')
+    txt('预览斩杀', 886, 611, 27, yellow, 'center', 200, false, 1)
+    bevel(1016, 575, 225, 73, true)
+    txt('进入训练场', 1129, 611, 27, ink, 'center', 200, false, 1)
     txt(
       touchLayout.matches
         ? '轻触头像切换角色，点选招式查看效果'

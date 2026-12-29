@@ -37,6 +37,7 @@ let listing = false,
   menu = 0,
   opponent = 8,
   returnToGallery = false
+let previewKO: Battle | undefined
 const unlock = () => sound.unlock()
 const play = (name: string) => sound.play(name)
 const show = (s: string) => {
@@ -192,6 +193,19 @@ function confirmFighter() {
     opponent = select.id
     start()
   }
+}
+// A disposable round uses the selected fighter's real punch, KO clock and
+// sound. Never borrow the live match or change a saved training setup.
+function previewFinish() {
+  select.perform = 0
+  const demo = new Battle([select.id, select.id === 0 ? 1 : 0], 'vs', 1, play)
+  demo.state = 'fight'
+  demo.tick = 180
+  demo.players[0].x = 568
+  demo.players[1].x = 688
+  demo.players[1].hp = 1
+  demo.step([new Set(['lp']), new Set()])
+  previewKO = demo
 }
 function home() {
   scene = 'home'
@@ -387,6 +401,11 @@ function events(e: KeyboardEvent) {
   if (k === 'Space' || k === 'Enter' || k.startsWith('Arrow') || k.startsWith('Numpad')) e.preventDefault()
   if (e.repeat) return
   unlock()
+  if (previewKO) {
+    if (k === 'Escape') previewKO = undefined
+    else if (keyAction(k) === 'mute') mute()
+    return
+  }
   if (k === 'Escape') {
     e.preventDefault()
     back()
@@ -637,8 +656,9 @@ function buttons() {
         confirmFighter,
       )
     } else {
-      button('demo', '演示召唤动作', 530, 575, 337, 73, confirmFighter)
-      button('try', '进入训练场', 892, 575, 349, 73, () => {
+      button('demo', '演示出招或召唤', 530, 575, 225, 73, confirmFighter)
+      button('finish-demo', '预览斩杀', 773, 575, 225, 73, previewFinish)
+      button('try', '进入训练场', 1016, 575, 225, 73, () => {
         select.first = select.id
         select.mode = 2
         opponent = select.first === 8 ? 0 : 8
@@ -687,7 +707,11 @@ function buttons() {
 }
 function draw() {
   c.save()
-  if (scene === 'home') title(tick, cursor, hover)
+  const finishing = !!previewKO || (scene === 'play' && !!b.finisher)
+  const fullFrame = finishing && !manual && !listing && !paused
+  document.body.classList.toggle('finishing', fullFrame)
+  if (previewKO) fight(previewKO, select.stage, select.level, tick)
+  else if (scene === 'home') title(tick, cursor, hover)
   else if (scene === 'choose') {
     if (duel?.link.side && duel.other) select.stage = duel.other.stage
     drawSelect(select, tick, hover, duel)
@@ -696,7 +720,7 @@ function draw() {
     rect(0, 0, 1280, 720, ink)
     const seat = localSeat()
     fight(b, select.stage, select.level, tick, seat, duel?.remoteOffset ?? squad.offsets)
-    if (seat !== undefined && b.state !== 'cutin') {
+    if (seat !== undefined && b.state !== 'cutin' && (!finishing || duel?.waiting)) {
       const { route, ping } = duel?.link ?? squad
       const side = seat % 2
       const who = (duel ? '' : side ? '红队 ' : '蓝队 ') + (seat + 1) + 'P'
@@ -716,16 +740,16 @@ function draw() {
         txt('等待玩家同步…', 640, 302, 28, white, 'center')
       }
     }
-    if (!mobileLayout && b.state !== 'cutin') {
+    if (!mobileLayout && b.state !== 'cutin' && !finishing) {
       box(558, 612, 164, 42, hover === 'moves' ? '#313979' : '#050620d9', 5)
       key(labelFor('moves'), 565, 634, 61)
       txt('出招表', 635, 633, 23, white)
     }
-    if (!mobileLayout) {
+    if (!mobileLayout && !finishing) {
       tool('pad', 553, 652, hover === 'help')
       tool(online() ? 'back' : 'pause', 617, 652, hover === 'pause')
       tool(sound.enabled ? 'volume' : 'mute', 680, 652, hover === 'sound')
-    } else drawMobile(b, seat)
+    } else if (mobileLayout && !finishing) drawMobile(b, seat)
     if (paused) options(cursor, true, tick)
   } else {
     victory(b, select.stage, tick)
@@ -745,7 +769,7 @@ function draw() {
       }
     }
   }
-  if (scene !== 'play') {
+  if (scene !== 'play' && !previewKO) {
     tool('pad', scene === 'home' ? 24 : 982, 19, hover === 'help', 146, '按键说明')
     if (scene === 'home')
       tool(
@@ -766,11 +790,17 @@ function draw() {
     txt(toast, 640, 32, 21, white, 'center')
   }
   c.restore()
-  if (!mobileLayout) drawTall(tick, cursor)
+  if (!mobileLayout) drawTall(tick, cursor, fullFrame)
 }
 function step() {
   tick++
   if (toastTime > 0) toastTime--
+  if (previewKO) {
+    previewKO.step([new Set(), new Set()])
+    // Also release the menu if a future change to punch reach makes the demo miss.
+    if (previewKO.state !== 'ko' && (previewKO.state !== 'fight' || previewKO.age > 60)) previewKO = undefined
+    return
+  }
   if (online() && scene === 'play') {
     const match = duel ?? squad
     match.step(() =>

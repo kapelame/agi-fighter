@@ -291,9 +291,14 @@ function guide() {
   label(labelFor('mute') + ' 音效     ' + labelFor('full') + ' 全屏', 360, 1185, 32, white)
   label('右上角「键位设置」可调整按键。', 360, 1238, 29, '#ced6ff')
 }
-export function drawTall(tick: number, cursor: number) {
+export function drawTall(tick: number, cursor: number, finishing = false) {
   if (!media.matches) return
   horizon(tick)
+  if (finishing) {
+    g.drawImage(logo, 107, 221, 506, 158)
+    sample([0, 0, 1280, 720], [0, 445, 720, 405])
+    return
+  }
   if (view === 'home') cover(tick, cursor)
   else if (view === 'choose') {
     rect(0, 0, 720, 90, '#060920')

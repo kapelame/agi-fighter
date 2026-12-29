@@ -3,6 +3,7 @@
 const RATE = 24000
 const TAU = 2 * Math.PI
 type Wave = 'tri' | 'pulse' | 'sine' | 'saw' | 'noise'
+const finisher = /^finish[0-8]$/
 
 function synthesize(ctx: AudioContext, cue: string): AudioBuffer | undefined {
   const mix = new Float32Array(2 * RATE)
@@ -70,6 +71,86 @@ function synthesize(ctx: AudioContext, cue: string): AudioBuffer | undefined {
       for (let j = 1; j <= repeats; j++) mix[i + n * j] += mix[i] * level ** j
     }
     end += n * repeats
+  }
+
+  // Render the entire sting as one clip. Rollback only needs to deduplicate
+  // the opening hit, and muting the bus also stops the delayed impacts.
+  function finish() {
+    const impact = 41 / 60
+    const stamp = 56 / 60
+    layer('noise', 0, 0.09, 16000, 3600, 0.38, 0.001)
+    layer('sine', 0, 0.28, 176, 40, 0.51)
+    switch (cue) {
+      case 'finish0': // GPT: coins spinning up inside a charged beam
+        for (const at of [0.09, 0.24, 0.36, 0.45, 0.51])
+          layer('sine', at, 0.11, 2740, 2320, 0.11)
+        layer('tri', 0.14, 0.55, 82, 1370, 0.28, 0.34, 0.45)
+        layer('pulse', impact, 0.29, 1520, 49, 0.22)
+        break
+      case 'finish1': // Claude: ratcheting lock, then a heavy rubber seal
+        for (const at of [0.16, 0.24, 0.32, 0.39]) {
+          layer('noise', at, 0.041, 12000, 750, 0.27)
+          layer('tri', at, 0.055, 620, 184, 0.15)
+        }
+        layer('noise', 0.46, 0.22, 1030, 8900, 0.36, 0.16, 0.45)
+        layer('tri', impact + 0.026, 0.145, 274, 43, 0.36)
+        break
+      case 'finish2': // Gemini: opposing sweeps meet, two starbursts
+        layer('sine', 0.1, 0.58, 255, 1360, 0.2, 0.26, 0.8)
+        layer('sine', 0.1, 0.58, 2080, 614, 0.16, 0.26, 0.8)
+        for (const at of [impact - 0.06, impact + 0.055])
+          for (const hz of [750, 1573, 2617]) layer('tri', at, 0.21, hz, hz * 1.44, 0.11)
+        break
+      case 'finish3': // DeepSeek: breaching whale and a broken wave
+        layer('sine', 0.035, 0.62, 67, 293, 0.27, 0.22, 0.8)
+        layer('noise', 0.16, 0.95, 620, 10500, 0.42, 0.55, 0.7)
+        for (let i = 0; i < 12; i++)
+          layer('sine', impact + 0.035 * i, 0.074, 560 + noise() * 370, 1820, 0.1)
+        break
+      case 'finish4': // Kimi: successive crescent cuts
+        for (const at of [0.12, 0.34, 0.51, impact]) {
+          layer('noise', at - 0.06, 0.17, 970, 13600, 0.33, 0.061, 1.2)
+          layer('tri', at, 0.132, 1870, 200, 0.18)
+        }
+        break
+      case 'finish5': // GLM: mouse click, drag, digital crumble
+        for (const at of [0.13, 0.19, impact - 0.034]) {
+          layer('noise', at, 0.029, 12400, 3270, 0.34)
+          layer('pulse', at, 0.028, 940, 481, 0.19)
+        }
+        layer('pulse', 0.24, 0.43, 321, 1720, 0.15, 0.09, 0.65)
+        for (let i = 0; i < 8; i++)
+          layer('noise', impact + i * 0.031, 0.034, 7400 / (i + 1), 240, 0.32)
+        break
+      case 'finish6': // MiniMax: film sprockets and shutter blades
+        for (let i = 0; i < 11; i++)
+          layer('noise', 0.115 + i * 0.044, 0.032, 4100, 1800, 0.24)
+        for (const at of [impact - 0.08, impact, impact + 0.12]) {
+          layer('noise', at, 0.078, 15600, 730, 0.48)
+          layer('tri', at, 0.055, 947, 221, 0.25)
+        }
+        break
+      case 'finish7': // Hunyuan: spreading ice fractures, falling shards
+        for (let i = 0; i < 22; i++) {
+          const at = 0.09 + i * 0.045 + noise() * 0.017
+          const hz = 2130 + noise() * 1430
+          layer('noise', at, 0.038, 13500, 1200, 0.24)
+          layer('sine', at, at < impact ? 0.088 : 0.26, hz, hz * 0.89, 0.11)
+        }
+        break
+      case 'finish8': // MiMo: electric drive winding up, skid, pass-by
+        layer('saw', 0.05, 0.65, 82, 569, 0.32, 0.39, 0.46)
+        layer('sine', 0.19, 0.52, 298, 1580, 0.17, 0.19, 0.63)
+        layer('noise', 0.38, 0.71, 9300, 1460, 0.28, 0.18, 1)
+        layer('saw', impact, 0.46, 468, 54, 0.32)
+        break
+    }
+    layer('noise', impact, 0.263, 16900, 370, 0.45)
+    layer('sine', impact, 0.39, 144, 33, 0.6)
+    layer('noise', stamp, 0.13, 12200, 1180, 0.38)
+    layer('tri', stamp, 0.35, 170, 37, 0.34)
+    for (const hz of [459, 1094, 1831])
+      layer('sine', stamp, 0.58, hz, hz * 0.974, 0.087, 0.001, 2.9)
   }
 
   switch (cue) {
@@ -216,7 +297,8 @@ function synthesize(ctx: AudioContext, cue: string): AudioBuffer | undefined {
       echo(0.118, 0.3, 3)
       break
     default:
-      return
+      if (!finisher.test(cue)) return
+      finish()
   }
   const buffer = ctx.createBuffer(1, end, RATE)
   const output = buffer.getChannelData(0)
@@ -311,7 +393,8 @@ export class ArcadeAudio {
     const ctx = this.context
     if (!this.on || !ctx || !this.bus || ctx.state === 'closed') return
     const now = ctx.currentTime
-    if (now - (this.recent.get(name) ?? -1) < (cooldown[name] ?? 0.033)) return
+    const delay = finisher.test(name) ? cooldown.ko : cooldown[name] ?? 0.033
+    if (now - (this.recent.get(name) ?? -1) < delay) return
     if (this.active.size >= 12 && (movementCues.has(name) || name === 'hit')) return
     const clip = this.clips.get(name) || synthesize(ctx, name)
     if (!clip) return
